@@ -1,75 +1,80 @@
-# React + TypeScript + Vite
+# Frontend – Regesta Chatbot
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Das Frontend ist die browserbasierte Benutzeroberfläche des Regesta Chatbots im Modul **Graphbasierte Systeme**.
 
-Currently, two official plugins are available:
+Die Anwendung ermöglicht die Eingabe historischer Fragen und zeigt die Antworten des Backends in einer Chatansicht an.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Technologien
 
-## React Compiler
+- React mit TypeScript
+- Vite
+- CSS
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Voraussetzungen
 
-## Expanding the ESLint configuration
+- Node.js und npm
+- Laufendes FastAPI-Backend auf `http://127.0.0.1:8000`
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## Installation und Start
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+Im Verzeichnis `frontend/`:
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm install
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Anschließend ist die Anwendung standardmäßig unter `http://localhost:5173` erreichbar.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+Für einen Produktionsbuild:
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm run build
 ```
+
+## Projektstruktur
+
+```text
+src/
+├── components/
+│   ├── ChatInput.tsx
+│   ├── ChatMessage.tsx
+│   └── Sources.tsx
+├── services/
+│   └── chatApi.ts
+├── types/
+│   └── chat.ts
+├── App.tsx
+├── App.css
+└── index.css
+```
+
+## Kommunikation mit dem Backend
+
+Das Frontend sendet Chatnachrichten über `POST /api/chat` an das FastAPI-Backend.
+
+Während der lokalen Entwicklung leitet der Vite-Proxy Anfragen mit dem Präfix `/api` an `http://127.0.0.1:8000` weiter.
+
+Die API liefert aktuell eine Mock-Antwort im folgenden Format:
+
+```json
+{
+  "answer": "Mock response for: Hallo",
+  "sources": [],
+  "visualization": null
+}
+```
+
+## Aktueller Stand
+
+Bereits umgesetzt:
+
+- Chatoberfläche mit Nachrichtenverlauf
+- Eingabe und Versand von Nachrichten
+- Kommunikation mit dem FastAPI-Backend
+- Ladeanzeige und grundlegende Fehlerbehandlung
+- Automatisches Scrollen zu neuen Nachrichten
+- Darstellung von Quellenlinks, sofern vorhanden
+- Responsives Layout
+
+Die Anbindung an LLM und MCP sowie die Darstellung von Karten, Zeitleisten und Personennetzwerken sind für die weitere Entwicklung vorgesehen.
