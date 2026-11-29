@@ -1,11 +1,9 @@
-import { useState, type SubmitEvent } from 'react'
+import { useState } from 'react'
+import {ChatMessage} from './components/ChatMessage'
+import {ChatInput} from './components/ChatInput'
+import type { Message } from './types/chat'
 import './App.css'
-
-type Message = {
-  id: string,
-  role: 'user' | 'assistant',
-  content: string
-}
+import { sendChatMessage } from './services/chatApi'
 
 const initialMessages: Message[] = [
   {
@@ -17,14 +15,10 @@ const initialMessages: Message[] = [
 
 function App() {
   const [messages, setMessages] = useState<Message[]>(initialMessages)
-  const [input, setInput] = useState('')
+  const [isLoading, setIsLoading] = useState(false)
 
-  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault()
-
-    const question = input.trim()
-
-    if (!question) return
+  async function handleSend(question: string) {
+    if (isLoading) return
 
     const userMessage: Message = {
       id: crypto.randomUUID(),
@@ -32,14 +26,39 @@ function App() {
       content: question
     }
 
-    const assistantMessage: Message = {
-      id: crypto.randomUUID(),
-      role: 'assistant',
-      content: 'Testantwort vom Regesta Chatbot: ' + question
-    }
+    setMessages(prevMessages => [
+      ...prevMessages, 
+      userMessage, 
+      ])
+    setIsLoading(true)
 
-    setMessages(prev => [...prev, userMessage, assistantMessage])
-    setInput('')
+    try {
+      const response = await sendChatMessage(question)
+      const assistantMessage: Message = {
+        id: crypto.randomUUID(),
+        role: 'assistant',
+        content: response.answer
+      }
+
+      setMessages(prevMessages => [
+        ...prevMessages, 
+        assistantMessage, 
+      ])
+    } catch (error) {
+     console.error('Failed to send chat message:', error)
+
+     const errorMessage: Message = {
+        id: crypto.randomUUID(),
+        role: 'assistant',
+        content: 'Die Anfrage konnte nicht verarbeitet werden. Bitte versuche es erneut.'
+      }
+      setMessages(prevMessages => [
+        ...prevMessages, 
+        errorMessage, 
+      ])
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   return (
@@ -62,21 +81,16 @@ function App() {
 
         <section className="chat-messages">
           {messages.map(message => (
-            <div key={message.id} className={`message ${message.role}`}>
-              <p>{message.content}</p>
-            </div>
+            <ChatMessage key={message.id} message={message} />
           ))}
         </section>
+        {isLoading && (
+          <div className="loading-indicator">
+            <p>Der Chatbot denkt nach...</p>
+          </div>
+        )}
 
-        <form className="chat-input" onSubmit={handleSubmit}>
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Stelle eine Frage zu den Regesta Imperii ..."
-          />
-          <button type="submit" disabled={!input.trim()}>Senden</button>
-        </form>
+        <ChatInput onSend={handleSend} disabled={isLoading} />
       </main>
     </div>
   )

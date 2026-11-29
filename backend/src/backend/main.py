@@ -14,7 +14,7 @@ async def health():
 @app.post("/api/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
     return ChatResponse(
-        answer="Mock response for: {request.message}",
+        answer=f"Mock response for: {request.message}",
         source=[],
         visualization=None
     )
