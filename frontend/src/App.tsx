@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import {ChatMessage} from './components/ChatMessage'
 import {ChatInput} from './components/ChatInput'
 import type { Message } from './types/chat'
@@ -9,13 +9,21 @@ const initialMessages: Message[] = [
   {
     id:"welcome",
     role: 'assistant',
-    content: 'Willkommen beim Regesta Chatbot! Stelle eine Frage zu Friedrich III. und den Regesta Imperii.'
+    content: 'Willkommen beim Regesta Chatbot! Stelle eine Frage zu Friedrich III. und den Regesta Imperii.',
   }
 ]
 
 function App() {
   const [messages, setMessages] = useState<Message[]>(initialMessages)
   const [isLoading, setIsLoading] = useState(false)
+
+  const messagesEndRef = useRef<HTMLDivElement | null>(null)
+  
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ 
+      behavior: 'smooth',
+      block: 'end',})
+  }, [messages, isLoading])
 
   async function handleSend(question: string) {
     if (isLoading) return
@@ -37,7 +45,11 @@ function App() {
       const assistantMessage: Message = {
         id: crypto.randomUUID(),
         role: 'assistant',
-        content: response.answer
+        content: response.answer,
+        sources: response.sources.map((url) => ({
+          title: url, // Assuming the title is the same as the URL for now
+          url: url
+        }))
       }
 
       setMessages(prevMessages => [
@@ -83,12 +95,15 @@ function App() {
           {messages.map(message => (
             <ChatMessage key={message.id} message={message} />
           ))}
-        </section>
-        {isLoading && (
+
+          {isLoading && (
           <div className="loading-indicator">
             <p>Der Chatbot denkt nach...</p>
           </div>
         )}
+
+        <div ref={messagesEndRef} />
+        </section>
 
         <ChatInput onSend={handleSend} disabled={isLoading} />
       </main>

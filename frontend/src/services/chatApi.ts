@@ -1,6 +1,6 @@
 export type ChatResponse = {
     answer: string
-    source: string[]
+    sources: string[]
     visualization: Record<string, unknown> | null
 }
 

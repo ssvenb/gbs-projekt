@@ -6,5 +6,5 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     answer: str
-    source: list[str]
+    sources: list[str]
     visualization: dict | None = None

@@ -15,6 +15,6 @@ async def health():
 async def chat(request: ChatRequest):
     return ChatResponse(
         answer=f"Mock response for: {request.message}",
-        source=[],
+        sources=[],
         visualization=None
     )
