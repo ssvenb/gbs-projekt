@@ -6,6 +6,7 @@ from mcp.types import CallToolResult, Tool
 
 from backend.config import settings
 
+
 class MCPClient:
     def __init__(self):
         self.server_url = settings.mcp_neo4j_url
@@ -17,14 +18,13 @@ class MCPClient:
         ):
             async with ClientSession(read, write) as session:
                 await session.initialize()
-
                 result = await session.list_tools()
                 return result.tools
 
     async def call_tool(
-            self,
-            name: str,
-            arguments: dict[str, Any],
+        self,
+        name: str,
+        arguments: dict[str, Any],
     ) -> CallToolResult:
         async with streamable_http_client(self.server_url) as (
             read,
@@ -32,6 +32,7 @@ class MCPClient:
         ):
             async with ClientSession(read, write) as session:
                 await session.initialize()
-
-                result = await session.call_tool(name, arguments=arguments)
-                return result
+                return await session.call_tool(
+                    name,
+                    arguments=arguments,
+                )

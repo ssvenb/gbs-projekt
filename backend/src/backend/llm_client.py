@@ -1,4 +1,5 @@
-from openai import AsyncOpenAI
+
+from openai import AsyncOpenAI, NOT_GIVEN
 from openai.types.chat import (
     ChatCompletionMessage,
     ChatCompletionMessageParam,
@@ -6,6 +7,7 @@ from openai.types.chat import (
 )
 
 from backend.config import settings
+
 
 class LLMClient:
     def __init__(self):
@@ -23,11 +25,10 @@ class LLMClient:
         response = await self.client.chat.completions.create(
             model=self.model,
             messages=messages,
-            tools=tools,
+            tools=tools if tools else NOT_GIVEN,
         )
-        return response.choices[0].message
 
-    
+        return response.choices[0].message
 
     async def generate(
         self,
