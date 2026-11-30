@@ -2,14 +2,14 @@
 
 Python-Backend für den Regesta-Imperii-Chatbot auf Basis von **FastAPI**.
 
-Das Backend verarbeitet Chatnachrichten über einen Agenten, der ein LLM über eine OpenAI-kompatible API anbindet und bei Bedarf MCP-Tools zur Datenabfrage verwendet.
+Das Backend verarbeitet Chatnachrichten über einen Agenten, der ein LLM über eine OpenAI-kompatible API anbindet und bei Bedarf MCP-Tools zur Datenabfrage verwendet. Antworten und Agent-Aktivitäten können über Server-Sent Events (SSE) in Echtzeit übertragen werden.
 
 ## Voraussetzungen
 
 - Python 3.15+
 - [uv](https://docs.astral.sh/uv/)
 - Ein erreichbarer LLM-Server mit OpenAI-kompatibler API (z. B. Unsloth Studio)
-- Ein erreichbarer MCP-Server mit Streamable-HTTP-Unterstützung
+- Optional: Ein MCP-Server mit Streamable-HTTP-Unterstützung für Datenbankabfragen
 
 ## Installation und Start
 
@@ -29,7 +29,7 @@ LLM_API_KEY=your-api-key
 MCP_NEO4J_URL=http://127.0.0.1:8001/mcp/
 ```
 
-Die URLs und Zugangsdaten müssen an die verwendeten Server angepasst werden. Der LLM-Server und der MCP-Server müssen erreichbar sein.
+Die URLs und Zugangsdaten müssen an die verwendeten Server angepasst werden. Der LLM-Server muss erreichbar sein. Ohne MCP-Server kann der Streaming-Agent allgemeine Fragen beantworten, jedoch keine Datenbankergebnisse verifizieren.
 
 Anschließend das Backend starten:
 
@@ -46,25 +46,45 @@ Die interaktive API-Dokumentation befindet sich unter http://127.0.0.1:8000/docs
 | Methode | Endpunkt | Beschreibung |
 |---|---|---|
 | GET | `/api/health` | Prüft, ob das Backend erreichbar ist |
-| POST | `/api/chat` | Verarbeitet Chatnachrichten über den Agenten mit LLM- und MCP-Anbindung |
+| POST | `/api/chat` | Verarbeitet Chatnachrichten und liefert eine JSON-Antwort |
+| POST | `/api/chat/stream` | Überträgt Antworten, Reasoning und Agent-Aktivitäten über SSE |
 
-Beispielanfrage an `/api/chat`:
+Beispielanfrage an `/api/chat/stream`:
 
-```json
-{
-  "message": "Wie viele Regesten gibt es insgesamt in der Datenbank?"
-}
+```bash
+curl -N -X POST http://127.0.0.1:8000/api/chat/stream \
+  -H "Content-Type: application/json" \
+  -d '{"message":"Erkläre in drei kurzen Sätzen, was ein Wissensgraph ist."}'
 ```
 
-Beispielantwort (abhängig von den verfügbaren MCP-Tools und Daten):
+Beispiel für SSE-Events:
 
-```json
-{
-  "answer": "Die Datenbank enthält insgesamt 212.176 Regesten.",
-  "sources": [],
-  "visualization": null
-}
+```text
+event: reasoning_delta
+data: {"text":"..."}
+
+event: answer_delta
+data: {"text":"Ein Wissensgraph ist..."}
+
+event: done
+data: {}
 ```
+
+Die Events werden während der Generierung schrittweise übertragen. Reasoning-Texte werden nur gesendet, wenn das verwendete Modell bzw. der LLM-Server sie bereitstellt.
+
+Weitere unterstützte Events:
+
+| Event | Beschreibung |
+|---|---|
+| `tool_start` | Beginn eines MCP-Tool-Aufrufs |
+| `tool_end` | Erfolgreicher oder fehlgeschlagener Tool-Aufruf |
+| `sources` | Quellenlinks |
+| `visualization` | Strukturierte Visualisierungsdaten |
+| `error` | Fehler während der Verarbeitung |
+
+Die Events `sources` und `visualization` sind bereits im Datenvertrag vorgesehen, werden aber noch nicht mit realen historischen Daten befüllt.
+
+Der bisherige Endpunkt `/api/chat` bleibt verfügbar und liefert weiterhin eine JSON-Antwort mit `answer`, `sources` und `visualization`.
 
 ## Projektstruktur
 
@@ -72,15 +92,16 @@ Beispielantwort (abhängig von den verfügbaren MCP-Tools und Daten):
 backend/
 ├── src/backend/
 │   ├── __init__.py
-│   ├── main.py        # FastAPI-Anwendung und Endpunkte
-│   ├── models.py      # Request- und Response-Modelle
-│   ├── config.py      # LLM- und MCP-Konfiguration
-│   ├── llm_client.py  # Kommunikation mit dem LLM
-│   ├── mcp_client.py  # Kommunikation mit dem MCP-Server
-│   └── agent.py       # Orchestrierung von LLM und MCP-Tools
-├── .env.example       # Beispielkonfiguration
-├── pyproject.toml     # Projektkonfiguration und Abhängigkeiten
-└── uv.lock            # Fixierte Abhängigkeitsversionen
+│   ├── main.py           # FastAPI-Anwendung und Endpunkte
+│   ├── models.py         # Request- und Response-Modelle
+│   ├── config.py         # LLM- und MCP-Konfiguration
+│   ├── llm_client.py     # LLM-Kommunikation und Streaming
+│   ├── mcp_client.py     # Kommunikation mit dem MCP-Server
+│   ├── agent.py          # Agent-Orchestrierung und Tool Calling
+│   └── stream_events.py  # SSE-Event-Modelle und Formatierung
+├── .env.example          # Beispielkonfiguration
+├── pyproject.toml        # Projektkonfiguration und Abhängigkeiten
+└── uv.lock               # Fixierte Abhängigkeitsversionen
 ```
 
 ## Aktueller Stand
@@ -89,20 +110,25 @@ Bereits implementiert:
 
 - REST-API mit FastAPI
 - Konfigurierbarer LLM-Client über eine OpenAI-kompatible API
+- Streaming von LLM-Antworten über SSE
+- Übertragung von Reasoning-Texten, sofern vom Modell bereitgestellt
 - MCP-Client auf Basis des offiziellen Python MCP SDK
 - Dynamische Erkennung verfügbarer MCP-Tools
-- Agent-Orchestrierung mit LLM Tool Calling und MCP-Tool-Ausführung
-- Grundlegende Fehlerbehandlung bei MCP-Aufrufen
-- JSON-Antworten für das Frontend
+- Agent-Orchestrierung mit Tool Calling
+- SSE-Events für MCP-Tool-Aufrufe und deren Ausführungsstatus
+- Grundlegende Fehlerbehandlung
+- JSON-Antworten und Streaming-Endpunkt für das Frontend
 
-Die MCP-Kommunikation wurde mit einem temporären Neo4j-MCP-Server und einer lokalen RI-alles-Datenbank erfolgreich getestet.
+Die MCP-Kommunikation wurde mit einem temporären Neo4j-MCP-Server und einer lokalen RI-alles-Datenbank erfolgreich getestet. Das Streaming von Antworten und Reasoning wurde mit einem lokalen LLM getestet.
 
-**Noch nicht implementiert:**
+**Noch ausstehend:**
 
 - Integration der projektspezifischen MCP-Tools des Teams
+- End-to-End-Test von MCP-Tool-Aufrufen im Streaming-Modus
 - Anbindung der Wikidata-Tools
 - Quellenvalidierung und strukturierte Quellenangaben
-- Aufbereitung von Karten-, Zeitleisten- und Netzwerkdaten
+- Aufbereitung von Karten-, Zeitleisten-, Steckbrief- und Netzwerkdaten
 - Erweiterte Tests und Absicherung der Agent-Orchestrierung
+- Unterstützung weiterer modellabhängiger Reasoning-Formate
 
-Die projektspezifischen Tools werden im MCP-Server bereitgestellt. Das Backend erkennt diese dynamisch und enthält keine eigenen Cypher-Abfragen oder fest definierten MCP-Tools.
+Die projektspezifischen Tools werden im MCP-Server bereitgestellt. Das Backend erkennt sie dynamisch und enthält keine eigenen Cypher-Abfragen oder fest definierten MCP-Tools.

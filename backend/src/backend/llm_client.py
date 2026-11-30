@@ -1,6 +1,8 @@
+from collections.abc import AsyncIterator
 
 from openai import AsyncOpenAI, NOT_GIVEN
 from openai.types.chat import (
+    ChatCompletionChunk,
     ChatCompletionMessage,
     ChatCompletionMessageParam,
     ChatCompletionToolParam,
@@ -36,3 +38,20 @@ class LLMClient:
     ) -> str:
         message = await self.complete(messages)
         return message.content or ""
+
+    async def stream(
+            self,
+            messages: list[ChatCompletionMessageParam],
+            tools: list[ChatCompletionToolParam] | None = None,
+    ) -> AsyncIterator[ChatCompletionChunk]:
+        response = await self.client.chat.completions.create(
+            model=self.model,
+            messages=messages,
+            tools=tools if tools else NOT_GIVEN,
+            stream=True,
+        )
+
+        async for chunk in response:
+            yield chunk
+
+       

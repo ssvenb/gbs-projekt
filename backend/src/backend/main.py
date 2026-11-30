@@ -1,6 +1,7 @@
 from backend.models import ChatRequest, ChatResponse
 from backend.agent import RegestaAgent
 from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
 
 
 app = FastAPI(
@@ -16,10 +17,21 @@ async def health():
 
 @app.post("/api/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
-    answer = await agent.chat(request.message)
+    answer, sources = await agent.chat_with_sources(request.message)
 
     return ChatResponse(
         answer=answer,
-        sources=[],  # TODO: Implement source retrieval
+        sources=sources,
         visualization=None,  # TODO: Implement visualization if needed
+    )
+
+@app.post("/api/chat/stream")
+async def chat_stream(request: ChatRequest):
+    return StreamingResponse(
+        agent.stream_chat(request.message),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
     )
