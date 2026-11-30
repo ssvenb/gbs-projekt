@@ -1,6 +1,13 @@
-from openai import AsyncOpenAI
+
+from openai import AsyncOpenAI, NOT_GIVEN
+from openai.types.chat import (
+    ChatCompletionMessage,
+    ChatCompletionMessageParam,
+    ChatCompletionToolParam,
+)
 
 from backend.config import settings
+
 
 class LLMClient:
     def __init__(self):
@@ -10,18 +17,22 @@ class LLMClient:
         )
         self.model = settings.llm_model
 
-    async def generate(self, message: str) -> str:
+    async def complete(
+        self,
+        messages: list[ChatCompletionMessageParam],
+        tools: list[ChatCompletionToolParam] | None = None,
+    ) -> ChatCompletionMessage:
         response = await self.client.chat.completions.create(
             model=self.model,
-            messages=[
-                {
-                    "role": "system",
-                    "content": "Du bist ein hilfreicher Assistent, der auf Fragen antwortet und relevante Quellen bereitstellt."
-                },
-                {
-                    "role": "user", 
-                    "content": message
-                }
-            ],
+            messages=messages,
+            tools=tools if tools else NOT_GIVEN,
         )
-        return response.choices[0].message.content or ""
+
+        return response.choices[0].message
+
+    async def generate(
+        self,
+        messages: list[ChatCompletionMessageParam],
+    ) -> str:
+        message = await self.complete(messages)
+        return message.content or ""
