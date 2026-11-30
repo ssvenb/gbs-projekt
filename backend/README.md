@@ -2,13 +2,14 @@
 
 Python-Backend für den Regesta-Imperii-Chatbot auf Basis von **FastAPI**.
 
-Das Backend verarbeitet Chatnachrichten und verwendet einen LLM-Client mit OpenAI-kompatibler API. Ein einfacher Agent übernimmt die Verarbeitung der Anfragen.
+Das Backend verarbeitet Chatnachrichten über einen Agenten, der ein LLM über eine OpenAI-kompatible API anbindet und bei Bedarf MCP-Tools zur Datenabfrage verwendet.
 
 ## Voraussetzungen
 
 - Python 3.15+
 - [uv](https://docs.astral.sh/uv/)
 - Ein erreichbarer LLM-Server mit OpenAI-kompatibler API (z. B. Unsloth Studio)
+- Ein erreichbarer MCP-Server mit Streamable-HTTP-Unterstützung
 
 ## Installation und Start
 
@@ -18,15 +19,17 @@ Im Verzeichnis `backend/` ausführen:
 uv sync
 ```
 
-Die Datei `.env` im Verzeichnis `backend/` erstellen und die Zugangsdaten des LLM-Servers eintragen:
+Die Datei `.env` im Verzeichnis `backend/` erstellen und die Verbindungsdaten eintragen:
 
 ```dotenv
 LLM_BASE_URL=http://127.0.0.1:8888/v1
 LLM_MODEL=your-model-id
 LLM_API_KEY=your-api-key
+
+MCP_NEO4J_URL=http://127.0.0.1:8001/mcp/
 ```
 
-Die URL ist ein Beispiel und muss gegebenenfalls angepasst werden. Der konfigurierte LLM-Server muss gestartet und das Modell verfügbar sein.
+Die URLs und Zugangsdaten müssen an die verwendeten Server angepasst werden. Der LLM-Server und der MCP-Server müssen erreichbar sein.
 
 Anschließend das Backend starten:
 
@@ -43,21 +46,21 @@ Die interaktive API-Dokumentation befindet sich unter http://127.0.0.1:8000/docs
 | Methode | Endpunkt | Beschreibung |
 |---|---|---|
 | GET | `/api/health` | Prüft, ob das Backend erreichbar ist |
-| POST | `/api/chat` | Verarbeitet eine Chatnachricht über den Agenten und das konfigurierte LLM |
+| POST | `/api/chat` | Verarbeitet Chatnachrichten über den Agenten mit LLM- und MCP-Anbindung |
 
 Beispielanfrage an `/api/chat`:
 
 ```json
 {
-  "message": "Wie viele Regesten Friedrichs III. stammen aus dem Jahr 1470?"
+  "message": "Wie viele Regesten gibt es insgesamt in der Datenbank?"
 }
 ```
 
-Beispielantwort (inhaltlich abhängig vom Modell):
+Beispielantwort (abhängig von den verfügbaren MCP-Tools und Daten):
 
 ```json
 {
-  "answer": "Die genaue Anzahl kann ohne Zugriff auf die Regesta-Datenbank nicht verifiziert werden.",
+  "answer": "Die Datenbank enthält insgesamt 212.176 Regesten.",
   "sources": [],
   "visualization": null
 }
@@ -71,9 +74,10 @@ backend/
 │   ├── __init__.py
 │   ├── main.py        # FastAPI-Anwendung und Endpunkte
 │   ├── models.py      # Request- und Response-Modelle
-│   ├── config.py      # LLM-Konfiguration
+│   ├── config.py      # LLM- und MCP-Konfiguration
 │   ├── llm_client.py  # Kommunikation mit dem LLM
-│   └── agent.py       # Einfache Agent-Orchestrierung
+│   ├── mcp_client.py  # Kommunikation mit dem MCP-Server
+│   └── agent.py       # Orchestrierung von LLM und MCP-Tools
 ├── .env.example       # Beispielkonfiguration
 ├── pyproject.toml     # Projektkonfiguration und Abhängigkeiten
 └── uv.lock            # Fixierte Abhängigkeitsversionen
@@ -85,15 +89,20 @@ Bereits implementiert:
 
 - REST-API mit FastAPI
 - Konfigurierbarer LLM-Client über eine OpenAI-kompatible API
-- Einfacher Agent mit System-Prompt
-- Verarbeitung von Chatnachrichten über das LLM
+- MCP-Client auf Basis des offiziellen Python MCP SDK
+- Dynamische Erkennung verfügbarer MCP-Tools
+- Agent-Orchestrierung mit LLM Tool Calling und MCP-Tool-Ausführung
+- Grundlegende Fehlerbehandlung bei MCP-Aufrufen
 - JSON-Antworten für das Frontend
+
+Die MCP-Kommunikation wurde mit einem temporären Neo4j-MCP-Server und einer lokalen RI-alles-Datenbank erfolgreich getestet.
 
 **Noch nicht implementiert:**
 
-- MCP-Client und Anbindung an MCP-Server
-- Tool Calling und erweiterte Agent-Orchestrierung
-- Zugriff auf RI-alles und Wikidata
-- Quellenvalidierung und Aufbereitung von Visualisierungsdaten
+- Integration der projektspezifischen MCP-Tools des Teams
+- Anbindung der Wikidata-Tools
+- Quellenvalidierung und strukturierte Quellenangaben
+- Aufbereitung von Karten-, Zeitleisten- und Netzwerkdaten
+- Erweiterte Tests und Absicherung der Agent-Orchestrierung
 
-Diese Komponenten werden in den nächsten Entwicklungsschritten ergänzt.
+Die projektspezifischen Tools werden im MCP-Server bereitgestellt. Das Backend erkennt diese dynamisch und enthält keine eigenen Cypher-Abfragen oder fest definierten MCP-Tools.
