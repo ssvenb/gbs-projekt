@@ -1,3 +1,5 @@
+import type { StreamEvent } from '../types/stream'
+
 export type ChatResponse = {
     answer: string
     sources: string[]
@@ -20,4 +22,94 @@ export async function sendChatMessage(
     }
 
     return await response.json() as ChatResponse
+}
+
+export async function streamChatMessage(
+    message: string,
+    onEvent: (event: StreamEvent) => void,
+    signal?: AbortSignal
+): Promise<void> {
+    const response = await fetch('/api/chat/stream', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'text/event-stream'
+        },
+        body: JSON.stringify({ message }),
+        signal,
+    })
+
+    if (!response.ok) {
+        throw new Error(`Streaming request failed with status ${response.status}`)
+    }
+
+    if(!response.body) {
+        throw new Error('Streaming response body is unavailable')
+    }
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder('utf-8')
+    
+    let buffer = ''
+    let completed = false
+
+    function processEvent(block: string) {
+        const lines = block.split('\n')
+        let eventName = ''
+        const dataLines: string[] = []
+
+        for (const line of lines) {
+            if (line.startsWith('event:')) {
+                eventName = line.slice(6).trim()
+            } else if (line.startsWith('data:')) {
+                dataLines.push(line.slice(5).trim())
+            }
+        }
+
+        if (!eventName || dataLines.length === 0) return
+
+        const data = JSON.parse(dataLines.join('\n'))
+
+        const event = {
+            event: eventName,
+            data,
+        } as StreamEvent
+
+        onEvent(event)
+
+        if (event.event === 'done') {
+            completed = true
+        }
+    }
+
+    try {
+        while (true) {
+            const { value, done } = await reader.read()
+
+            if (done) break
+
+            buffer += decoder.decode(value, {stream:true})
+            buffer = buffer.replace(/\r\n/g, '\n')
+
+            let separatorIndex: number
+            while ((separatorIndex = buffer.indexOf('\n\n')) !== -1) {
+                const block = buffer.slice(0, separatorIndex)
+                buffer = buffer.slice(separatorIndex + 2)
+
+                processEvent(block)
+            }
+        }
+
+        buffer += decoder.decode()
+
+        if (buffer.trim()) {
+            processEvent(buffer)
+        }
+
+        if (!completed) {
+            throw new Error('Streaming ended without a done event!')
+        }
+    } finally {
+        reader.releaseLock()
+    }
 }

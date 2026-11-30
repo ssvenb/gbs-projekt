@@ -193,6 +193,18 @@
   flex-shrink: 0;
 }
 
+.streaming-cursor {
+  display: inline;
+  color: #24599b;
+  animation: cursor-blink 1s step-end infinite;
+}
+
+@keyframes cursor-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
 /* Responsive layout */
 @media (max-width: 640px) {
   .sidebar {
