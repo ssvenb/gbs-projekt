@@ -1,0 +1,56 @@
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class TextDelta(BaseModel):
+    text: str
+
+
+class ToolStart(BaseModel):
+    id: str
+    name: str
+
+
+class ToolEnd(BaseModel):
+    id: str
+    status: Literal["success", "error"]
+
+
+class SourcesData(BaseModel):
+    sources: list[str] = Field(default_factory=list)
+
+
+class VisualizationData(BaseModel):
+    visualization: dict | None = None
+
+
+class ErrorData(BaseModel):
+    message: str
+
+
+class DoneData(BaseModel):
+    pass
+
+
+StreamEventName = Literal[
+    "reasoning_delta",
+    "answer_delta",
+    "tool_start",
+    "tool_end",
+    "sources",
+    "visualization",
+    "error",
+    "done",
+]
+
+
+def format_sse(
+    event: StreamEventName,
+    data: BaseModel,
+) -> str:
+    return (
+        f"event: {event}\n"
+        f"data: {data.model_dump_json()}\n\n"
+    )

@@ -1,0 +1,42 @@
+
+import type { Visualization } from './visualization';
+
+export type StreamEvent =
+  | {
+      event: 'reasoning_delta';
+      data: { text: string };
+    }
+  | {
+      event: 'answer_delta';
+      data: { text: string };
+    }
+  | {
+      event: 'tool_start';
+      data: {
+        id: string;
+        name: string;
+      };
+    }
+  | {
+      event: 'tool_end';
+      data: {
+        id: string;
+        status: 'success' | 'error';
+      };
+    }
+  | {
+      event: 'sources';
+      data: { sources: string[] };
+    }
+  | {
+      event: 'visualization';
+      data: { visualization: Visualization | null };
+    }
+  | {
+      event: 'error';
+      data: { message: string };
+    }
+  | {
+      event: 'done';
+      data: Record<string, never>;
+    };
