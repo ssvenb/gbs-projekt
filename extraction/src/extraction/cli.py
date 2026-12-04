@@ -27,12 +27,53 @@ def _driver(cfg):
     return GraphDatabase.driver(cfg.neo4j_uri, auth=(cfg.neo4j_user, cfg.neo4j_password))
 
 
+def _heft_sort(heft: str) -> tuple[int, float, str]:
+    if heft == "Chmel":
+        return (0, 0, heft)
+    if heft.isdigit():
+        return (1, int(heft), heft)
+    return (2, 0, heft)
+
+
 def cmd_hefte(args, cfg) -> int:
+    import csv
+
+    from extraction.chmel import CHMEL_VOLUME, find_duplicates, per_heft
     from extraction.fetch import list_hefte
 
     with _driver(cfg) as driver, driver.session() as session:
-        for row in list_hefte(session):
-            print(f"{row['heft']:>10}  {row['regesten']:>6}")
+        hefte = list_hefte(session)
+        pairs = find_duplicates(session)
+    dup_per_heft = per_heft(pairs)
+    chmel_dups = {p["chmel_uuid"] for p in pairs}
+    rows = []
+    for h in sorted(hefte, key=lambda r: _heft_sort(r["heft"])):
+        if h["heft"] == CHMEL_VOLUME:
+            dups, extract = len(chmel_dups), h["regesten"] - len(chmel_dups)
+        else:
+            dups, extract = dup_per_heft.get(h["heft"], 0), h["regesten"]
+        rows.append({"heft": h["heft"], "regesten": h["regesten"], "chmel_dubletten": dups, "zu_extrahieren": extract})
+
+    print(f"{'Heft':>10} {'Regesten':>9} {'Chmel-Dubl.':>12} {'zu extrah.':>11}")
+    for r in rows:
+        print(f"{r['heft']:>10} {r['regesten']:>9} {r['chmel_dubletten']:>12} {r['zu_extrahieren']:>11}")
+    print(f"{'Summe':>10} {sum(r['regesten'] for r in rows):>9} {'':>12} {sum(r['zu_extrahieren'] for r in rows):>11}")
+    print(f"Chmel-Dubletten: {len(pairs)} Verweise, {len(chmel_dups)} Chmel-Regesten, "
+          f"{len({p['heft_uuid'] for p in pairs})} Heft-Regesten")
+
+    if args.write:
+        target = Path(args.write)
+        target.mkdir(parents=True, exist_ok=True)
+        with (target / "hefte_ri13.csv").open("w", encoding="utf-8", newline="") as fh:
+            writer = csv.DictWriter(fh, fieldnames=list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+        fields = ["chmel", "chmel_uuid", "heft", "heft_regest", "heft_uuid"]
+        with (target / "chmel_dubletten.csv").open("w", encoding="utf-8", newline="") as fh:
+            writer = csv.DictWriter(fh, fieldnames=fields)
+            writer.writeheader()
+            writer.writerows(sorted(pairs, key=lambda p: (p["chmel"], p["heft_regest"])))
+        print(f"geschrieben: {target / 'hefte_ri13.csv'}, {target / 'chmel_dubletten.csv'}")
     return 0
 
 
@@ -119,7 +160,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("-v", "--verbose", action="store_true")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("hefte", help="Hefte von RI XIII mit Regestenzahl")
+    p = sub.add_parser("hefte", help="Hefte von RI XIII mit Regestenzahl und Chmel-Dubletten")
+    p.add_argument("--write", metavar="ORDNER", help="Listen als CSV in diesen Ordner schreiben")
     p = sub.add_parser("extract", help="Regesten eines Hefts an das LLM geben (wiederaufnehmbar)")
     p.add_argument("--heft", required=True)
     p.add_argument("--limit", type=int, help="höchstens so viele neue Regesten bearbeiten")

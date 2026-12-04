@@ -15,6 +15,8 @@ BATCH = 100
 
 def heft_key(heft: str) -> str:
     """Kurze Heft-Kennung für den importKey: '4' -> 'H4', 'Suppl. 1' -> 'S1'."""
+    if heft.strip() == "Chmel":
+        return "C"
     match = re.fullmatch(r"Suppl\.?\s*(\d+)", heft.strip())
     if match:
         return f"S{match.group(1)}"

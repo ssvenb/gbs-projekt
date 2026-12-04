@@ -5,12 +5,10 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from extraction.chmel import CHMEL_VOLUME, duplicate_uuids
 from extraction.model import Entity, Regest
 
 DEPARTMENT = "RI13"
-# Der Chmel-Band wird nicht extrahiert: Regesten, die in einem Heft neu bearbeitet sind,
-# werden nur in der Heftfassung extrahiert (Liste der Dubletten: #14).
-EXCLUDED_VOLUMES = {"Chmel"}
 TEXT_FIELDS = ("Summary", "VersoNote")
 ENTITY_KINDS = ("Person", "Place", "Thing", "Event")
 
@@ -50,8 +48,7 @@ ORDER BY lfd, identifier
 
 
 def list_hefte(session: Any) -> list[dict[str, Any]]:
-    rows = session.run(HEFTE_QUERY, dep=DEPARTMENT).data()
-    return [r for r in rows if r["heft"] not in EXCLUDED_VOLUMES]
+    return session.run(HEFTE_QUERY, dep=DEPARTMENT).data()
 
 
 def rows_to_regests(rows: list[dict[str, Any]], heft: str) -> list[Regest]:
@@ -81,10 +78,11 @@ def rows_to_regests(rows: list[dict[str, Any]], heft: str) -> list[Regest]:
 
 
 def fetch_regests(session: Any, heft: str) -> list[Regest]:
-    if heft in EXCLUDED_VOLUMES:
-        raise ValueError(f"Band {heft!r} wird nicht extrahiert (Chmel-Dubletten, siehe #14)")
+    """Regesten eines Hefts mit Summary. Beim Chmel-Band ohne die Regesten, die in einem Heft
+    neu bearbeitet sind (nur die Heftfassung wird extrahiert, siehe chmel.py)."""
     rows = session.run(REGESTEN_QUERY, dep=DEPARTMENT, heft=heft, fields=list(TEXT_FIELDS),
                        kinds=list(ENTITY_KINDS)).data()
     if not rows:
         raise ValueError(f"Heft {heft!r} nicht gefunden")
-    return [r for r in rows_to_regests(rows, heft) if r.fields.get("Summary")]
+    skip = duplicate_uuids(session) if heft == CHMEL_VOLUME else set()
+    return [r for r in rows_to_regests(rows, heft) if r.fields.get("Summary") and r.uuid not in skip]
