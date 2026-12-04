@@ -105,6 +105,11 @@ def cmd_extract(args, cfg) -> int:
     with _driver(cfg) as driver, driver.session() as session:
         regests = fetch_regests(session, args.heft)
     logging.info("Heft %s: %d Regesten mit Summary", args.heft, len(regests))
+    if args.sample:
+        from extraction.extract import evenly_spaced
+
+        regests = evenly_spaced(regests, args.sample)
+        logging.info("Stichprobe: %d Regesten, gleichmäßig verteilt", len(regests))
     if args.dry_run:
         print(f"{len(regests)} Regesten, {sum(r.context is not None for r in regests)} mit Kontext (desgleichen)")
         return 0
@@ -165,6 +170,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("extract", help="Regesten eines Hefts an das LLM geben (wiederaufnehmbar)")
     p.add_argument("--heft", required=True)
     p.add_argument("--limit", type=int, help="höchstens so viele neue Regesten bearbeiten")
+    p.add_argument("--sample", type=int, help="nur eine gleichmäßig über das Heft verteilte Stichprobe")
     p.add_argument("--dry-run", action="store_true", help="nur Regesten laden und zählen")
     p = sub.add_parser("validate", help="Ergebnisse eines Hefts automatisch prüfen")
     p.add_argument("--heft", required=True)
