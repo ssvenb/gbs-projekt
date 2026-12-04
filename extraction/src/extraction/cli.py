@@ -148,6 +148,21 @@ def cmd_validate(args, cfg) -> int:
     return 0 if not errors and not failed else 1
 
 
+def cmd_analyze(args, cfg) -> int:
+    from extraction.analyze import analyze, render_markdown
+
+    vocab = load_vocab(args.vocab)
+    files = [_out_file(h, ".jsonl") for h in args.heft] if args.heft else sorted(OUT.glob("*.jsonl"))
+    records = [r for f in files for r in load_records(f).values() if r.get("prompt_version") == vocab.version]
+    text = render_markdown(analyze(records, vocab))
+    if args.output:
+        Path(args.output).write_text(text, encoding="utf-8")
+        print(f"geschrieben: {args.output}")
+    else:
+        print(text)
+    return 0
+
+
 def cmd_to_cypher(args, cfg) -> int:
     vocab = load_vocab(args.vocab)
     records = load_records(_out_file(args.heft, ".jsonl")).values()
@@ -175,6 +190,9 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("validate", help="Ergebnisse eines Hefts automatisch prüfen")
     p.add_argument("--heft", required=True)
     p.add_argument("--show", type=int, default=20, help="so viele Fehler anzeigen")
+    p = sub.add_parser("analyze", help="Ergebnisse auswerten (Grundlage für ein neues Vokabular)")
+    p.add_argument("--heft", action="append", help="Heft (mehrfach möglich); ohne Angabe alle in out/")
+    p.add_argument("--output", help="Markdown-Datei statt Ausgabe auf der Konsole")
     p = sub.add_parser("to-cypher", help="Importskript für ein Heft erzeugen")
     p.add_argument("--heft", required=True)
     p.add_argument("--output")
@@ -185,7 +203,8 @@ def main(argv: list[str] | None = None) -> int:
     for noisy in ("neo4j", "httpx", "openai"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     cfg = settings()
-    handler = {"hefte": cmd_hefte, "extract": cmd_extract, "validate": cmd_validate, "to-cypher": cmd_to_cypher}
+    handler = {"hefte": cmd_hefte, "extract": cmd_extract, "validate": cmd_validate, "analyze": cmd_analyze,
+               "to-cypher": cmd_to_cypher}
     return handler[args.cmd](args, cfg)
 
 
