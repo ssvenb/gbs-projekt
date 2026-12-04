@@ -53,7 +53,8 @@ Bei dauerhaften Fehlern (400, 401, 403, 404, 410, 422) bricht `extract` sofort a
 ```bash
 uv run python -m extraction.cli hefte                        # Hefte mit Regestenzahl
 uv run python -m extraction.cli extract --heft 21 --dry-run  # nur laden und zählen
-uv run python -m extraction.cli extract --heft 21 --limit 30 # Stichprobe
+uv run python -m extraction.cli extract --heft 21 --sample 30 # Stichprobe, gleichmäßig verteilt
+uv run python -m extraction.cli extract --heft 21 --limit 30  # die nächsten 30 offenen Regesten
 uv run python -m extraction.cli extract --heft 21            # ganzes Heft
 uv run python -m extraction.cli validate --heft 21           # automatische Prüfung
 uv run python -m extraction.cli to-cypher --heft 21          # out/H21.cypher
@@ -63,7 +64,7 @@ uv run python -m extraction.cli to-cypher --heft 21          # out/H21.cypher
 
 1. **extract** liest die Regesten des Hefts mit `Summary`, `VersoNote` und den Register-Entities samt Rollen. Fußnotenmarken (`[2]`) und HTML werden aus dem Text entfernt. Bei „desgleichen“-Regesten geht das vorhergehende Regest als Kontext mit. Pro Regest gibt es einen LLM-Aufruf. Das Ergebnis wird als Zeile an `out/H<heft>.jsonl` angehängt.
    - **Wiederaufnahme:** Nach einem Abbruch denselben Befehl erneut starten. Erfolgreich bearbeitete Regesten werden übersprungen, fehlgeschlagene erneut versucht.
-   - Fehler (Rate-Limit, Netzwerk, ungültiges JSON) werden bis zu dreimal wiederholt und im Log gemeldet.
+   - Fehler (Rate-Limit, Netzwerk, ungültiges JSON) werden bis zu dreimal wiederholt und im Log gemeldet. Bei `429` wartet die Pipeline 15, dann 30 Sekunden.
 2. **validate** prüft jede Angabe:
    - Der Beleg steht wörtlich im angegebenen Textfeld.
    - `act` und `role` stammen aus dem Vokabular.
@@ -115,7 +116,8 @@ Dieser Befehl zeigt alle Hefte von RI XIII mit Regestenzahl und schreibt zwei Li
 
 ## Abgrenzung
 
-- **Vokabular:** `src/extraction/vocab_v1.json` stammt aus dem Pilot (H. 4). Eine neue Fassung wird als eigene Datei abgelegt (z. B. `vocab_v2.json`, #15) und mit `--vocab vocab_v2.json` gewählt. Sie bestimmt `prompt_version`.
+- **Vokabular:** Standard ist `src/extraction/vocab_v2.json`. `vocab_v1.json` (Pilot, H. 4) lässt sich mit `--vocab vocab_v1.json` wählen. Die Datei bestimmt `prompt_version` und enthält auch zusätzliche Prompt-Regeln. Herleitung und Änderungen: [VOKABULAR.md](VOKABULAR.md). Die Wiederaufnahme zählt nur Ergebnisse derselben Version als erledigt.
+- **Auswertung:** `analyze` fasst die Ergebnisse in `out/` zusammen (Rechtsakte, Rollen, `other`, Werte außerhalb des Vokabulars, Verwerfungsgründe).
 - **Ergebnisse:** `out/` ist nicht im Repo. Welche Ergebnisse versioniert werden, wird in #39 geklärt.
 
 ## Tests
