@@ -18,7 +18,7 @@ Reihenfolge beim Start:
 3. **Backend:** siehe [backend/README.md](backend/README.md) (`uv sync`, `.env` aus `.env.example`, `uv run uvicorn backend.main:app --reload`)
 4. **Frontend:** siehe [frontend/README.md](frontend/README.md) (`npm install`, `npm run dev`)
 
-> **Achtung:** Den `setup`-Container **nicht erneut ausführen** (auch nicht `docker compose run --rm setup`, obwohl es in der `docker-compose.yml` steht). Das Import-Skript legt Textknoten mit `CREATE` an; ein zweiter Lauf erzeugt Dubletten. Bei einem abgebrochenen oder kaputten Import das Volume `gbs-projekt_data` löschen und neu importieren.
+> **Achtung:** Den `setup`-Container **nicht erneut ausführen** (auch nicht per `docker compose run --rm setup`). Das Import-Skript legt Textknoten mit `CREATE` an; ein zweiter Lauf erzeugt Dubletten. Bei einem abgebrochenen oder kaputten Import das Volume `gbs-projekt_data` löschen und neu importieren.
 >
 > Neo4j stoppen und wieder starten (Docker Desktop oder `docker compose stop` / `docker start gbs-projekt-neo4j-1`) ist unproblematisch, die Daten liegen im Volume.
 
