@@ -25,6 +25,13 @@ def _is_permanent(exc: Exception) -> bool:
     return getattr(exc, "status_code", None) in PERMANENT_STATUS
 
 
+def _backoff(exc: Exception, attempt: int) -> float:
+    """Wartezeit vor dem nächsten Versuch; beim Rate-Limit (429) deutlich länger."""
+    if getattr(exc, "status_code", None) == 429:
+        return min(15 * 2 ** (attempt - 1), 120)
+    return min(2**attempt, 30)
+
+
 def evenly_spaced(items: list[Any], n: int) -> list[Any]:
     """Höchstens n Elemente in gleichen Abständen (deterministische Stichprobe über das ganze Heft)."""
     if n >= len(items):
@@ -113,7 +120,7 @@ def run_extraction(
                         break
                     log.warning("%s Versuch %d/%d: %s", regest.identifier, attempt, retries, error)
                     if attempt < retries:
-                        sleep(min(2**attempt, 30))
+                        sleep(_backoff(exc, attempt))
             if stats["aborted"]:
                 break
             record = {

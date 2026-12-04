@@ -44,7 +44,7 @@
   },
   "prompt_rules": [
     "Der Beleg ist eine kurze, zusammenhängende Stelle aus dem Text (einige Wörter, höchstens ein Satz). Kürze nie mit \"[...]\" oder \"...\" und füge nichts zusammen; nimm lieber eine kürzere Stelle.",
-    "Für eine Rolle genügt als Beleg die Textstelle, an der die Entity genannt wird.",
+    "Für eine Rolle genügt als Beleg die Textstelle, an der die Entity genannt wird, notfalls nur ihr Name. Beispiel: In \"Als Spruchleute wurden Bf. Nikodemus von Freising, Gf. Johann von Schaunberg und Leopold Aspach ernannt\" ist der Beleg für Leopold Aspach \"Leopold Aspach\", nicht \"Als Spruchleute wurden [...] Leopold Aspach\".",
     "Verwende \"other\" nur, wenn kein anderer Rechtsakt passt."
   ]
 }

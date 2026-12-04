@@ -108,6 +108,15 @@ def test_rate_limit_wird_wiederholt(tmp_path, regest, vocab):
     assert stats["processed"] == 1 and stats["aborted"] is False
 
 
+def test_bei_rate_limit_laenger_warten(tmp_path, regest, vocab):
+    pauses = []
+    llm = FakeLLM([HTTPError(429), HTTPError(429)])
+    stats = run_extraction(_regests(regest, 1), llm, tmp_path / "4.jsonl", vocab, model="m",
+                           retries=3, sleep=pauses.append)
+    assert stats["processed"] == 1
+    assert pauses[0] >= 15 and pauses[1] > pauses[0]
+
+
 def test_drosselung_nach_anfragen_pro_minute(tmp_path, regest, vocab):
     pauses = []
     run_extraction(_regests(regest, 3), FakeLLM(), tmp_path / "4.jsonl", vocab, model="m",
