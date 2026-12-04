@@ -20,10 +20,31 @@ cp .env.example .env   # LLM_API_KEY eintragen, ggf. LLM_MODEL anpassen
 | Variable | Bedeutung |
 |---|---|
 | `LLM_BASE_URL` | OpenAI-kompatibler Endpunkt, Standard NVIDIA NIM |
-| `LLM_MODEL` | Modell-ID, z. B. `mistralai/mistral-nemotron` (Auswahl in #16) |
+| `LLM_MODEL` | Modell-ID, derzeit `nvidia/nemotron-3-ultra-550b-a55b` (Auswahl in #16) |
 | `LLM_API_KEY` | API-Key (nie committen) |
 | `REQUESTS_PER_MINUTE` | Drosselung; der Free Tier erlaubt ca. 40 Anfragen pro Minute |
 | `LLM_JSON_MODE` | `true`, wenn das Modell `response_format: json_object` unterstützt |
+| `LLM_TIMEOUT` | Sekunden pro Anfrage, danach Abbruch und Wiederholung (Standard 90) |
+| `LLM_EXTRA_BODY` | zusätzliche Request-Parameter als JSON, z. B. `{"chat_template_kwargs": {"enable_thinking": false}}` |
+
+### Modellwahl (Stand 04.12.2026)
+
+Welche Modelle der Free Tier anbietet, ändert sich laufend. Verfügbare Modelle abfragen:
+
+```bash
+uv run python -c "from openai import OpenAI; from extraction.config import settings; c=settings(); print(*sorted(m.id for m in OpenAI(base_url=c.llm_base_url, api_key=c.llm_api_key).models.list().data), sep='\n')"
+```
+
+Test mit Heft 21:
+
+| Modell | Ergebnis |
+|---|---|
+| `nvidia/nemotron-3-ultra-550b-a55b` | **ok**. Mit abgeschaltetem Reasoning (`LLM_EXTRA_BODY` wie oben) etwa 6–11 s pro Regest. Mit Reasoning 60–70 s, dazu leere oder abgeschnittene Antworten. |
+| `mistralai/mistral-large-4-1t-a52b`, `z-ai/glm-5.3-flash`, `minimaxai/minimax-m3.1-flash` | Timeouts nach 90 s |
+| `moonshotai/kimi-k3.1-pro` | 503 (überlastet) |
+| `mistralai/mistral-nemotron` | 410 (entfernt) |
+
+Bei dauerhaften Fehlern (400, 401, 403, 404, 410, 422) bricht `extract` sofort ab, statt jedes Regest zu wiederholen.
 | `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` | Zugang zur Datenbank |
 
 ## Ablauf pro Heft
@@ -39,7 +60,7 @@ uv run python -m extraction.cli to-cypher --heft 21          # out/H21.cypher
 
 (`uv run extraction …` geht ebenfalls, sofern die Ausführung von `.exe`-Startern erlaubt ist.)
 
-1. **extract** liest die Regesten des Hefts mit `Summary`, `VersoNote` und den Register-Entities samt Rollen. Bei „desgleichen“-Regesten geht das vorhergehende Regest als Kontext mit. Pro Regest gibt es einen LLM-Aufruf. Das Ergebnis wird als Zeile an `out/H<heft>.jsonl` angehängt.
+1. **extract** liest die Regesten des Hefts mit `Summary`, `VersoNote` und den Register-Entities samt Rollen. Fußnotenmarken (`[2]`) und HTML werden aus dem Text entfernt. Bei „desgleichen“-Regesten geht das vorhergehende Regest als Kontext mit. Pro Regest gibt es einen LLM-Aufruf. Das Ergebnis wird als Zeile an `out/H<heft>.jsonl` angehängt.
    - **Wiederaufnahme:** Nach einem Abbruch denselben Befehl erneut starten. Erfolgreich bearbeitete Regesten werden übersprungen, fehlgeschlagene erneut versucht.
    - Fehler (Rate-Limit, Netzwerk, ungültiges JSON) werden bis zu dreimal wiederholt und im Log gemeldet.
 2. **validate** prüft jede Angabe:
