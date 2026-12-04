@@ -15,6 +15,14 @@ TEXT_FIELDS = ("Summary", "VersoNote")
 ENTITY_KINDS = ("Person", "Place", "Thing", "Event")
 
 _DESGLEICHEN = re.compile(r"\bdesgleichen\b", re.IGNORECASE)
+_FOOTNOTE = re.compile(r"\[\d+\]")
+_TAG = re.compile(r"<[^>]+>")
+_WS = re.compile(r"\s+")
+
+
+def clean_text(text: str) -> str:
+    """Fußnotenmarken ([2]) und HTML entfernen, Leerraum vereinheitlichen."""
+    return _WS.sub(" ", _TAG.sub("", _FOOTNOTE.sub("", text))).strip()
 
 HEFTE_QUERY = """
 MATCH (:Department {label: $dep})<-[:PART_OF]-(v:Volume)<-[:PART_OF]-(r:Regesta)
@@ -53,9 +61,10 @@ def rows_to_regests(rows: list[dict[str, Any]], heft: str) -> list[Regest]:
     for row in rows:
         fields = {}
         for name in TEXT_FIELDS:  # feste Reihenfolge
-            texts = [t["text"] for t in row["texts"] if t and t.get("field") == name and t.get("text")]
+            texts = [clean_text(t["text"]) for t in row["texts"] if t and t.get("field") == name and t.get("text")]
+            texts = [t for t in texts if t]
             if texts:
-                fields[name] = "\n".join(texts)
+                fields[name] = " ".join(texts)
         entities = sorted(
             (Entity(uuid=e["uuid"], label=e["label"] or "", kind=e["kind"] or "Entity",
                     register_roles=sorted(r for r in e["roles"] if r))

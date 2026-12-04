@@ -9,10 +9,11 @@ from typing import Any
 from extraction.model import Regest, Vocab
 
 _WS = re.compile(r"\s+")
+_FOOTNOTE = re.compile(r"\[\d+\]")
 
 
 def _norm(text: str) -> str:
-    return _WS.sub(" ", text).strip()
+    return _WS.sub(" ", _FOOTNOTE.sub("", text)).strip()
 
 
 @dataclass

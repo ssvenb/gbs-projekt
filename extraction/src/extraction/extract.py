@@ -17,6 +17,13 @@ log = logging.getLogger(__name__)
 
 LLMCall = Callable[[list[dict[str, str]]], str]
 
+# HTTP-Status, bei denen Wiederholen nichts bringt (Key ungültig, Modell entfernt, Anfrage fehlerhaft)
+PERMANENT_STATUS = {400, 401, 403, 404, 410, 422}
+
+
+def _is_permanent(exc: Exception) -> bool:
+    return getattr(exc, "status_code", None) in PERMANENT_STATUS
+
 
 def load_records(path: Path) -> dict[str, dict[str, Any]]:
     """Ergebnisse pro Regest-UUID; bei mehreren Zeilen gilt die letzte."""
@@ -69,7 +76,7 @@ def run_extraction(
     out_path.parent.mkdir(parents=True, exist_ok=True)
     done = {uuid for uuid, r in load_records(out_path).items() if r.get("ok")}
     throttle = _Throttle(requests_per_minute, sleep, clock)
-    stats = {"processed": 0, "skipped": 0, "failed": 0}
+    stats: dict[str, Any] = {"processed": 0, "skipped": 0, "failed": 0, "aborted": False}
 
     with out_path.open("a", encoding="utf-8") as fh:
         for regest in regests:
@@ -89,9 +96,16 @@ def run_extraction(
                     break
                 except Exception as exc:  # Netzwerk, Rate-Limit, ungültiges JSON
                     error = f"{type(exc).__name__}: {exc}"
+                    if _is_permanent(exc):
+                        log.error("Abbruch bei %s: %s (dauerhafter Fehler, Einstellungen prüfen)",
+                                  regest.identifier, error)
+                        stats["aborted"] = True
+                        break
                     log.warning("%s Versuch %d/%d: %s", regest.identifier, attempt, retries, error)
                     if attempt < retries:
                         sleep(min(2**attempt, 30))
+            if stats["aborted"]:
+                break
             record = {
                 "regest": regest.to_dict(),
                 "model": model,

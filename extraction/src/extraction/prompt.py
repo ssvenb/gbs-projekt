@@ -17,6 +17,7 @@ Regeln:
 - Jede Angabe braucht einen Beleg: eine wörtlich aus dem Textfeld kopierte Stelle (keine Umformulierung, keine Auslassungen) und den Namen des Textfelds.
 - Die Rollen relator, registrator und chancery gelten nur für Personen und stammen aus dem Kanzleivermerk.
 - Ein Regest kann mehrere Rechtsakte enthalten. Gibt es keine, gib leere Listen zurück.
+- object: knapp und auf Deutsch, in der Sprache des Regests.
 - confidence: deine Sicherheit zwischen 0 und 1.
 - Antworte ausschließlich mit einem JSON-Objekt nach diesem Schema:
 {"legal_acts": [{"act": "...", "object": "... oder null", "year_ref": "... oder null", "amount": "... oder null",

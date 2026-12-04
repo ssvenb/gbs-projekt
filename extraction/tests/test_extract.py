@@ -66,6 +66,28 @@ def test_fehlgeschlagene_werden_beim_neustart_erneut_versucht(tmp_path, regest, 
     assert load_records(out)["r-1"]["ok"] is True
 
 
+class HTTPError(Exception):
+    def __init__(self, status_code):
+        super().__init__(f"Error code: {status_code}")
+        self.status_code = status_code
+
+
+def test_dauerhafter_fehler_bricht_den_lauf_ab(tmp_path, regest, vocab):
+    out = tmp_path / "4.jsonl"
+    llm = FakeLLM([HTTPError(410)] * 10)
+    stats = run_extraction(_regests(regest, 5), llm, out, vocab, model="m", retries=3, sleep=lambda s: None)
+    assert llm.calls == 1
+    assert stats["aborted"] is True
+    assert load_records(out) == {}  # nichts als erledigt oder fehlgeschlagen vermerkt
+
+
+def test_rate_limit_wird_wiederholt(tmp_path, regest, vocab):
+    llm = FakeLLM([HTTPError(429)])
+    stats = run_extraction(_regests(regest, 1), llm, tmp_path / "4.jsonl", vocab, model="m", sleep=lambda s: None)
+    assert llm.calls == 2
+    assert stats["processed"] == 1 and stats["aborted"] is False
+
+
 def test_drosselung_nach_anfragen_pro_minute(tmp_path, regest, vocab):
     pauses = []
     run_extraction(_regests(regest, 3), FakeLLM(), tmp_path / "4.jsonl", vocab, model="m",

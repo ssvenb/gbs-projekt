@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,12 +20,27 @@ def load_dotenv(path: Path) -> None:
         os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
 
 
+def _json_dict(name: str, raw: str) -> dict:
+    """Zusätzliche Request-Parameter als JSON-Objekt, z. B. um das Reasoning abzuschalten."""
+    if not raw.strip():
+        return {}
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{name} ist kein gültiges JSON: {exc}") from exc
+    if not isinstance(value, dict):
+        raise ValueError(f"{name} muss ein JSON-Objekt sein")
+    return value
+
+
 @dataclass
 class Settings:
     llm_base_url: str
     llm_model: str
     llm_api_key: str
     llm_json_mode: bool
+    llm_timeout: float
+    llm_extra_body: dict
     requests_per_minute: float
     neo4j_uri: str
     neo4j_user: str
@@ -39,6 +55,8 @@ def settings(env_file: Path | None = None) -> Settings:
         llm_model=env("LLM_MODEL", "mistralai/mistral-nemotron"),
         llm_api_key=env("LLM_API_KEY", ""),
         llm_json_mode=env("LLM_JSON_MODE", "false").lower() == "true",
+        llm_timeout=float(env("LLM_TIMEOUT", "90")),
+        llm_extra_body=_json_dict("LLM_EXTRA_BODY", env("LLM_EXTRA_BODY", "")),
         requests_per_minute=float(env("REQUESTS_PER_MINUTE", "35")),
         neo4j_uri=env("NEO4J_URI", "bolt://localhost:7687"),
         neo4j_user=env("NEO4J_USER", "neo4j"),

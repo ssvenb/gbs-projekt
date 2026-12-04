@@ -41,10 +41,14 @@ def _llm_call(cfg):
 
     if not cfg.llm_api_key:
         sys.exit("LLM_API_KEY fehlt (extraction/.env)")
-    client = OpenAI(base_url=cfg.llm_base_url, api_key=cfg.llm_api_key)
+    # Wiederholungen übernimmt run_extraction; der Client soll nicht zusätzlich minutenlang warten.
+    client = OpenAI(base_url=cfg.llm_base_url, api_key=cfg.llm_api_key, timeout=cfg.llm_timeout, max_retries=0)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
 
     def call(messages):
         kwargs = {"response_format": {"type": "json_object"}} if cfg.llm_json_mode else {}
+        if cfg.llm_extra_body:
+            kwargs["extra_body"] = cfg.llm_extra_body
         response = client.chat.completions.create(
             model=cfg.llm_model, messages=messages, temperature=0, max_tokens=2000, **kwargs
         )
@@ -68,7 +72,9 @@ def cmd_extract(args, cfg) -> int:
         limit=args.limit, requests_per_minute=cfg.requests_per_minute,
     )
     print(f"bearbeitet {stats['processed']}, fehlgeschlagen {stats['failed']}, übersprungen {stats['skipped']}")
-    return 0 if stats["failed"] == 0 else 1
+    if stats["aborted"]:
+        print("Abgebrochen wegen eines dauerhaften Fehlers (Modell, Key oder Endpunkt prüfen).")
+    return 0 if stats["failed"] == 0 and not stats["aborted"] else 1
 
 
 def cmd_validate(args, cfg) -> int:
