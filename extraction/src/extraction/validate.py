@@ -13,7 +13,9 @@ _FOOTNOTE = re.compile(r"\[\d+\]")
 
 
 def _norm(text: str) -> str:
-    return _WS.sub(" ", _FOOTNOTE.sub("", text)).strip()
+    """Für den Belegvergleich: ohne Fußnotenmarken und ganz ohne Leerraum, weil der Quelltext
+    an Formatierungsgrenzen Leerzeichen verliert (z. B. „Briefeein“)."""
+    return _WS.sub("", _FOOTNOTE.sub("", text))
 
 
 @dataclass
