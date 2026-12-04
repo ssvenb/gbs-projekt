@@ -1,0 +1,25 @@
+[project]
+name = "extraction"
+version = "0.1.0"
+description = "LLM-Extraktion von Rechtsakten und Rollen aus den Regesten von RI XIII"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "neo4j>=6.4.1",
+    "openai>=3.63.0",
+]
+
+[project.scripts]
+extraction = "extraction.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

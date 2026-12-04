@@ -1,0 +1,39 @@
+{
+  "version": "v1",
+  "source": "ri13_h4_llm_annotationen/neu_Aufgabe1_Frankfurt_RI_XIII_H4.md, Abschnitt 5.1",
+  "roles": {
+    "beneficiary": "Begünstigter der Handlung (nicht identisch mit dem Empfänger des Schreibens)",
+    "commissioned": "mit dem Vollzug oder der Ausführung beauftragt",
+    "affected": "gegen wen sich die Maßnahme richtet oder wen sie betrifft",
+    "petitioner": "auf wessen Bitte oder Ersuchen gehandelt wird",
+    "payer": "wer zahlt oder zahlen soll",
+    "relator": "Kanzleivermerk: Relator (ad mandatum ... relatio)",
+    "registrator": "Kanzleivermerk: Registrator (Rta, Registrata)",
+    "chancery": "Kanzleibeamter, der im Kanzleivermerk unterfertigt, ohne Relator oder Registrator zu sein"
+  },
+  "person_only_roles": ["relator", "registrator", "chancery"],
+  "acts": {
+    "communication": "Mitteilung (teilt mit, schreibt, antwortet)",
+    "mandate": "Befehl oder Gebot (befiehlt, gebietet, fordert)",
+    "summons": "Ladung (lädt vor, zu einem Tag)",
+    "receipt": "Quittung (quittiert)",
+    "privilege_confirmation": "Bestätigung eines Privilegs (bestätigt)",
+    "privilege_grant": "Verleihung eines Privilegs (erteilt, verleiht ein Privileg)",
+    "credential": "Beglaubigung eines Gesandten (beglaubigt)",
+    "request": "Bitte oder Erste Bitte (ersucht, bittet)",
+    "commission": "Auftrag (beauftragt)",
+    "prohibition": "Verbot (verbietet)",
+    "appointment": "Ernennung (ernennt)",
+    "ban_enforcement": "Acht oder Aberacht, auch Vollzug der Acht",
+    "public_peace": "Landfrieden",
+    "enfeoffment": "Belehnung oder Verleihung von Regalien (belehnt, verleiht Regalien)",
+    "consent": "Zustimmung oder Genehmigung (genehmigt, erklärt seine Zustimmung)",
+    "ban_release": "Lösung aus der Acht (absolviert, löst aus der Acht)",
+    "other": "sonstiger Rechtsakt (Urteil, Verrechnung, Vidimus u. a.)"
+  },
+  "act_fields": {
+    "object": ["mandate", "summons", "receipt", "privilege_confirmation", "privilege_grant", "request", "commission", "prohibition", "appointment", "enfeoffment", "consent", "ban_release", "other"],
+    "year_ref": ["receipt"],
+    "amount": ["receipt"]
+  }
+}
