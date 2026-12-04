@@ -22,7 +22,7 @@ cp .env.example .env   # LLM_API_KEY eintragen, ggf. LLM_MODEL anpassen
 | `LLM_BASE_URL` | OpenAI-kompatibler Endpunkt, Standard NVIDIA NIM |
 | `LLM_MODEL` | Modell-ID, derzeit `nvidia/nemotron-3-ultra-550b-a55b` (Auswahl in #16) |
 | `LLM_API_KEY` | API-Key (nie committen) |
-| `REQUESTS_PER_MINUTE` | Drosselung; der Free Tier erlaubt ca. 40 Anfragen pro Minute |
+| `REQUESTS_PER_MINUTE` | Drosselung; mit echten Regesten kommen auf Dauer ca. 3 pro Minute und Modell durch (Standard 3, siehe Laufzeit) |
 | `LLM_JSON_MODE` | `true`, wenn das Modell `response_format: json_object` unterstützt |
 | `LLM_MAX_TOKENS` | maximale Antwortlänge (Standard 4000; lange Regesten werden sonst abgeschnitten) |
 | `LLM_TIMEOUT` | Sekunden pro Anfrage, danach Abbruch und Wiederholung (Standard 90) |
@@ -113,6 +113,38 @@ Dieser Befehl zeigt alle Hefte von RI XIII mit Regestenzahl und schreibt zwei Li
 - **Grenzen:**
   - Verweise auf andere Hefte im `Reg.:`-Teil werden nicht als Dublette behandelt.
   - Ein falsch verlinktes Chmel-Regest im Quelltext wird übernommen (z. B. H. 4 n. 1 → Chmel n. 2).
+
+## Laufzeit, Rate-Limit und Kosten (#16, Stand 04.12.2026)
+
+**Modell:** `nvidia/nemotron-3-ultra-550b-a55b` mit abgeschaltetem Reasoning (`LLM_EXTRA_BODY`). Es ist das einzige Modell im Free Tier, das zuverlässig und schnell genug antwortet (siehe Modellwahl oben). Alle Hefte laufen mit diesem Modell, damit die Ergebnisse vergleichbar bleiben.
+
+**Rate-Limit (gemessen):**
+
+| Messung | Ergebnis |
+|---|---|
+| kurze Testanfragen, 1–16 gleichzeitig | pro Schub gehen 8–13 durch, danach `429` |
+| kurze Testanfragen, 2 min gleichmäßig mit 20/30/40 pro min | jeweils nur ca. **6 pro Minute** erfolgreich |
+| Limit pro Modell oder pro Key? | **pro Modell**: Nach dem Limit bei nemotron gingen Anfragen an ein anderes Modell sofort durch |
+| echte Regesten mit `REQUESTS_PER_MINUTE=6` (H. 4, 100 Regesten) | 97 ok, 3 fehlgeschlagen, 35 × `429`, **33 min** (ca. 3 pro Minute) |
+| echte Regesten mit `REQUESTS_PER_MINUTE=5` (H. 4, 30 Regesten) | 29 ok, 1 fehlgeschlagen, 20 × `429`, **9 min** (ca. 3,2 pro Minute) |
+
+Mit echten Prompts (2.000–4.000 Tokens) kommen auf Dauer nur etwa **3 Regesten pro Minute** durch. Offenbar begrenzt NIM auch die Tokens, nicht nur die Anzahl der Anfragen. **Parallele Aufrufe bringen daher nichts** und sind nicht eingebaut. Der Standard `REQUESTS_PER_MINUTE=3` vermeidet die Pausen nach `429`.
+
+**Hochrechnung:**
+
+| Umfang | Regesten | Laufzeit bei 3/min |
+|---|---|---|
+| Heft 4 (Frankfurt) | 1.054 | ca. 6 h |
+| alle Hefte | 16.962 | ca. 94 h (knapp 4 Tage) |
+| Chmel ohne Dubletten | 6.901 | ca. 38 h (1,6 Tage) |
+| **gesamt** | **23.863** | **ca. 133 h (5,5 Tage Dauerlauf)** |
+
+- **Kosten:** keine. Der Free Tier von NIM hat kein Guthaben, sondern ein Rate-Limit.
+- **Ausfälle:** Etwa 3 % der Regesten scheitern auch nach drei Versuchen. Ein zweiter Durchlauf desselben Befehls holt sie nach.
+- **Empfehlung für #26:**
+  - Früh starten, damit der Lauf vor der Weihnachtspause (19.12.–03.01., 16 Tage) sicher fertig wird.
+  - Reihenfolge: zuerst Heft 4 (Frankfurt), dann die Hefte mit den meisten Frankfurt-Bezügen (H. 3, 8, 5, 25 …), danach die übrigen Hefte, zuletzt Chmel.
+  - Heft für Heft wiederaufnehmbar laufen lassen. Am Ende jedes Hefts `validate` ausführen und fehlgeschlagene Regesten mit einem zweiten Durchlauf nachholen.
 
 ## Abgrenzung
 
