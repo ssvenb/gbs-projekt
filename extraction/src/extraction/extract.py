@@ -25,6 +25,21 @@ def _is_permanent(exc: Exception) -> bool:
     return getattr(exc, "status_code", None) in PERMANENT_STATUS
 
 
+def _backoff(exc: Exception, attempt: int) -> float:
+    """Wartezeit vor dem nächsten Versuch; beim Rate-Limit (429) deutlich länger."""
+    if getattr(exc, "status_code", None) == 429:
+        return min(15 * 2 ** (attempt - 1), 120)
+    return min(2**attempt, 30)
+
+
+def evenly_spaced(items: list[Any], n: int) -> list[Any]:
+    """Höchstens n Elemente in gleichen Abständen (deterministische Stichprobe über das ganze Heft)."""
+    if n >= len(items):
+        return list(items)
+    step = len(items) / n
+    return [items[int(i * step)] for i in range(n)]
+
+
 def load_records(path: Path) -> dict[str, dict[str, Any]]:
     """Ergebnisse pro Regest-UUID; bei mehreren Zeilen gilt die letzte."""
     records: dict[str, dict[str, Any]] = {}
@@ -74,7 +89,9 @@ def run_extraction(
 ) -> dict[str, int]:
     """Jedes noch nicht erfolgreich bearbeitete Regest an das LLM geben und als JSONL-Zeile anhängen."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    done = {uuid for uuid, r in load_records(out_path).items() if r.get("ok")}
+    # erledigt nur, was mit derselben Vokabular-Version erfolgreich war
+    done = {uuid for uuid, r in load_records(out_path).items()
+            if r.get("ok") and r.get("prompt_version") == vocab.version}
     throttle = _Throttle(requests_per_minute, sleep, clock)
     stats: dict[str, Any] = {"processed": 0, "skipped": 0, "failed": 0, "aborted": False}
 
@@ -103,7 +120,7 @@ def run_extraction(
                         break
                     log.warning("%s Versuch %d/%d: %s", regest.identifier, attempt, retries, error)
                     if attempt < retries:
-                        sleep(min(2**attempt, 30))
+                        sleep(_backoff(exc, attempt))
             if stats["aborted"]:
                 break
             record = {

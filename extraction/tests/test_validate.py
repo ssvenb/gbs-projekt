@@ -22,6 +22,13 @@ def test_beleg_mit_abweichenden_leerzeichen_ist_gueltig(regest, vocab, good_outp
     assert result.errors == []
 
 
+def test_fehlendes_leerzeichen_in_der_quelle(regest, vocab, good_output):
+    regest.fields["Summary"] = regest.fields["Summary"].replace("freiwerdende Gotteslehen", "freiwerdendeGotteslehen")
+    good_output["legal_acts"][0]["evidence"] = "das erste freiwerdende Gotteslehen"
+    result = validate_output(good_output, regest, vocab)
+    assert result.errors == []
+
+
 def test_fussnotenmarken_werden_ignoriert(regest, vocab, good_output):
     regest.fields["Summary"] = regest.fields["Summary"].replace("Gotteslehen", "Gotteslehen[2]")
     good_output["legal_acts"][0]["evidence"] = "das erste freiwerdende Gotteslehen in ihrer Stadt"

@@ -26,7 +26,12 @@ Regeln:
 
 
 def _vocab_text(vocab: Vocab) -> str:
-    lines = ["Rechtsakte (act):"]
+    lines = []
+    if vocab.prompt_rules:
+        lines.append("Zusätzliche Regeln:")
+        lines += [f"- {rule}" for rule in vocab.prompt_rules]
+        lines.append("")
+    lines.append("Rechtsakte (act):")
     lines += [f"- {k}: {v}" for k, v in vocab.acts.items()]
     lines.append("Rollen (role):")
     lines += [f"- {k}: {v}" for k, v in vocab.roles.items()]

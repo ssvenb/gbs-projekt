@@ -1,7 +1,8 @@
 import json
 from dataclasses import replace
 
-from extraction.extract import load_records, run_extraction
+from extraction.extract import evenly_spaced, load_records, run_extraction
+from extraction.model import Vocab
 
 
 def _regests(regest, n):
@@ -66,6 +67,25 @@ def test_fehlgeschlagene_werden_beim_neustart_erneut_versucht(tmp_path, regest, 
     assert load_records(out)["r-1"]["ok"] is True
 
 
+def test_wiederaufnahme_nur_innerhalb_derselben_version(tmp_path, regest, vocab):
+    out = tmp_path / "4.jsonl"
+    regests = _regests(regest, 2)
+    run_extraction(regests, FakeLLM(), out, vocab, model="m", sleep=lambda s: None)
+    v2 = Vocab(version="v2", roles=vocab.roles, person_only_roles=vocab.person_only_roles,
+               acts=vocab.acts, act_fields=vocab.act_fields)
+    llm = FakeLLM()
+    stats = run_extraction(regests, llm, out, v2, model="m", sleep=lambda s: None)
+    assert llm.calls == 2 and stats["skipped"] == 0
+    assert all(r["prompt_version"] == "v2" for r in load_records(out).values())
+
+
+def test_gleichmaessig_verteilte_stichprobe():
+    items = list(range(100))
+    assert evenly_spaced(items, 4) == [0, 25, 50, 75]
+    assert evenly_spaced(items, 200) == items
+    assert evenly_spaced(list(range(10)), 3) == [0, 3, 6]
+
+
 class HTTPError(Exception):
     def __init__(self, status_code):
         super().__init__(f"Error code: {status_code}")
@@ -86,6 +106,15 @@ def test_rate_limit_wird_wiederholt(tmp_path, regest, vocab):
     stats = run_extraction(_regests(regest, 1), llm, tmp_path / "4.jsonl", vocab, model="m", sleep=lambda s: None)
     assert llm.calls == 2
     assert stats["processed"] == 1 and stats["aborted"] is False
+
+
+def test_bei_rate_limit_laenger_warten(tmp_path, regest, vocab):
+    pauses = []
+    llm = FakeLLM([HTTPError(429), HTTPError(429)])
+    stats = run_extraction(_regests(regest, 1), llm, tmp_path / "4.jsonl", vocab, model="m",
+                           retries=3, sleep=pauses.append)
+    assert stats["processed"] == 1
+    assert pauses[0] >= 15 and pauses[1] > pauses[0]
 
 
 def test_drosselung_nach_anfragen_pro_minute(tmp_path, regest, vocab):

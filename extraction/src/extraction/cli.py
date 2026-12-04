@@ -105,6 +105,11 @@ def cmd_extract(args, cfg) -> int:
     with _driver(cfg) as driver, driver.session() as session:
         regests = fetch_regests(session, args.heft)
     logging.info("Heft %s: %d Regesten mit Summary", args.heft, len(regests))
+    if args.sample:
+        from extraction.extract import evenly_spaced
+
+        regests = evenly_spaced(regests, args.sample)
+        logging.info("Stichprobe: %d Regesten, gleichmäßig verteilt", len(regests))
     if args.dry_run:
         print(f"{len(regests)} Regesten, {sum(r.context is not None for r in regests)} mit Kontext (desgleichen)")
         return 0
@@ -143,6 +148,21 @@ def cmd_validate(args, cfg) -> int:
     return 0 if not errors and not failed else 1
 
 
+def cmd_analyze(args, cfg) -> int:
+    from extraction.analyze import analyze, render_markdown
+
+    vocab = load_vocab(args.vocab)
+    files = [_out_file(h, ".jsonl") for h in args.heft] if args.heft else sorted(OUT.glob("*.jsonl"))
+    records = [r for f in files for r in load_records(f).values() if r.get("prompt_version") == vocab.version]
+    text = render_markdown(analyze(records, vocab))
+    if args.output:
+        Path(args.output).write_text(text, encoding="utf-8")
+        print(f"geschrieben: {args.output}")
+    else:
+        print(text)
+    return 0
+
+
 def cmd_to_cypher(args, cfg) -> int:
     vocab = load_vocab(args.vocab)
     records = load_records(_out_file(args.heft, ".jsonl")).values()
@@ -156,7 +176,7 @@ def cmd_to_cypher(args, cfg) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="extraction", description="LLM-Extraktion für RI XIII")
-    parser.add_argument("--vocab", default="vocab_v1.json", help="Vokabular-Datei im Paket (bestimmt prompt_version)")
+    parser.add_argument("--vocab", default="vocab_v2.json", help="Vokabular-Datei im Paket (bestimmt prompt_version)")
     parser.add_argument("-v", "--verbose", action="store_true")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
@@ -165,10 +185,14 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("extract", help="Regesten eines Hefts an das LLM geben (wiederaufnehmbar)")
     p.add_argument("--heft", required=True)
     p.add_argument("--limit", type=int, help="höchstens so viele neue Regesten bearbeiten")
+    p.add_argument("--sample", type=int, help="nur eine gleichmäßig über das Heft verteilte Stichprobe")
     p.add_argument("--dry-run", action="store_true", help="nur Regesten laden und zählen")
     p = sub.add_parser("validate", help="Ergebnisse eines Hefts automatisch prüfen")
     p.add_argument("--heft", required=True)
     p.add_argument("--show", type=int, default=20, help="so viele Fehler anzeigen")
+    p = sub.add_parser("analyze", help="Ergebnisse auswerten (Grundlage für ein neues Vokabular)")
+    p.add_argument("--heft", action="append", help="Heft (mehrfach möglich); ohne Angabe alle in out/")
+    p.add_argument("--output", help="Markdown-Datei statt Ausgabe auf der Konsole")
     p = sub.add_parser("to-cypher", help="Importskript für ein Heft erzeugen")
     p.add_argument("--heft", required=True)
     p.add_argument("--output")
@@ -179,7 +203,8 @@ def main(argv: list[str] | None = None) -> int:
     for noisy in ("neo4j", "httpx", "openai"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     cfg = settings()
-    handler = {"hefte": cmd_hefte, "extract": cmd_extract, "validate": cmd_validate, "to-cypher": cmd_to_cypher}
+    handler = {"hefte": cmd_hefte, "extract": cmd_extract, "validate": cmd_validate, "analyze": cmd_analyze,
+               "to-cypher": cmd_to_cypher}
     return handler[args.cmd](args, cfg)
 
 
