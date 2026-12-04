@@ -1,0 +1,75 @@
+# Extraktion – Rechtsakte und Rollen für RI XIII
+
+Pipeline, die pro Heft von RI XIII die Regesten an ein Sprachmodell gibt und daraus **Rechtsakte** (`ri:legalAct`) und **zusätzliche Rollen** der Register-Entities (`ri:appearsIn`) erschließt. Das Modell und die Herkunftskennzeichnung sind in [neu_Aufgabe1_Frankfurt_RI_XIII_H4.md](../ri13_h4_llm_annotationen/neu_Aufgabe1_Frankfurt_RI_XIII_H4.md) (Abschnitt 5) beschrieben.
+
+## Voraussetzungen
+
+- [uv](https://docs.astral.sh/uv/)
+- laufende Neo4j mit RI-alles (`docker compose up -d` im Repo-Root)
+- API-Key für [NVIDIA NIM](https://build.nvidia.com) (kostenloser Zugang über das NVIDIA Developer Program)
+
+## Einrichtung
+
+Im Verzeichnis `extraction/`:
+
+```bash
+uv sync
+cp .env.example .env   # LLM_API_KEY eintragen, ggf. LLM_MODEL anpassen
+```
+
+| Variable | Bedeutung |
+|---|---|
+| `LLM_BASE_URL` | OpenAI-kompatibler Endpunkt, Standard NVIDIA NIM |
+| `LLM_MODEL` | Modell-ID, z. B. `mistralai/mistral-nemotron` (Auswahl in #16) |
+| `LLM_API_KEY` | API-Key (nie committen) |
+| `REQUESTS_PER_MINUTE` | Drosselung; der Free Tier erlaubt ca. 40 Anfragen pro Minute |
+| `LLM_JSON_MODE` | `true`, wenn das Modell `response_format: json_object` unterstützt |
+| `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` | Zugang zur Datenbank |
+
+## Ablauf pro Heft
+
+```bash
+uv run python -m extraction.cli hefte                        # Hefte mit Regestenzahl
+uv run python -m extraction.cli extract --heft 21 --dry-run  # nur laden und zählen
+uv run python -m extraction.cli extract --heft 21 --limit 30 # Stichprobe
+uv run python -m extraction.cli extract --heft 21            # ganzes Heft
+uv run python -m extraction.cli validate --heft 21           # automatische Prüfung
+uv run python -m extraction.cli to-cypher --heft 21          # out/H21.cypher
+```
+
+(`uv run extraction …` geht ebenfalls, sofern die Ausführung von `.exe`-Startern erlaubt ist.)
+
+1. **extract** liest die Regesten des Hefts mit `Summary`, `VersoNote` und den Register-Entities samt Rollen. Bei „desgleichen“-Regesten geht das vorhergehende Regest als Kontext mit. Pro Regest gibt es einen LLM-Aufruf. Das Ergebnis wird als Zeile an `out/H<heft>.jsonl` angehängt.
+   - **Wiederaufnahme:** Nach einem Abbruch denselben Befehl erneut starten. Erfolgreich bearbeitete Regesten werden übersprungen, fehlgeschlagene erneut versucht.
+   - Fehler (Rate-Limit, Netzwerk, ungültiges JSON) werden bis zu dreimal wiederholt und im Log gemeldet.
+2. **validate** prüft jede Angabe:
+   - Der Beleg steht wörtlich im angegebenen Textfeld.
+   - `act` und `role` stammen aus dem Vokabular.
+   - Die Entity gehört zum Regest.
+   - `relator`, `registrator` und `chancery` stehen nur auf `Person`.
+   - `confidence` liegt zwischen 0 und 1.
+3. **to-cypher** schreibt nur die gültigen Angaben in ein idempotentes Importskript (`MERGE` über `importKey`):
+   - Format des `importKey`: `llm-<version>:H<heft>:<nr>:A<i>` (Rechtsakt) bzw. `:R<i>` (Rolle). „Suppl. 1“ wird zu `S1`.
+   - Jede Annotation trägt `source: 'llm'`, `model`, `prompt_version`, `status: 'unreviewed'`, `evidence`, `evidence_field` und `confidence`.
+   - Die Rückgängig-Abfrage steht im Kopf des Skripts.
+
+Import:
+
+```bash
+docker cp out/H21.cypher gbs-projekt-neo4j-1:/tmp/H21.cypher
+docker exec gbs-projekt-neo4j-1 cypher-shell -u neo4j -p password -f /tmp/H21.cypher
+```
+
+## Abgrenzung
+
+- **Chmel:** Der Chmel-Band wird nicht extrahiert, nur die Heftfassungen. Die genaue Dublettenliste kommt aus #14.
+- **Vokabular:** `src/extraction/vocab_v1.json` stammt aus dem Pilot (H. 4). Eine neue Fassung wird als eigene Datei abgelegt (z. B. `vocab_v2.json`, #15) und mit `--vocab vocab_v2.json` gewählt. Sie bestimmt `prompt_version`.
+- **Ergebnisse:** `out/` ist nicht im Repo. Welche Ergebnisse versioniert werden, wird in #39 geklärt.
+
+## Tests
+
+```bash
+uv run python -m pytest
+```
+
+Die Tests laufen ohne LLM und ohne Datenbank.
