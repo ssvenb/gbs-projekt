@@ -34,7 +34,9 @@ services:
       interval: 10s
       retries: 30
 
-  # Runs the import once neo4j is up. Re-run with: docker compose run --rm setup
+  # Runs the import once neo4j is up. Do NOT re-run on an existing database:
+  # the script uses CREATE and duplicates text nodes. For a clean reimport:
+  # docker compose down && docker volume rm gbs-projekt_data && docker compose up -d
   setup:
     image: neo4j:5.26
     depends_on:
