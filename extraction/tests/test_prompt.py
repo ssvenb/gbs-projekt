@@ -12,6 +12,19 @@ def test_prompt_enthaelt_text_entities_und_vokabular(regest, vocab):
     assert "e-snyder" not in text  # keine UUIDs im Prompt
 
 
+def test_vokabular_v2_mit_zusatzregeln(regest):
+    from extraction.model import load_vocab
+
+    v2 = load_vocab("vocab_v2.json")
+    assert v2.version == "v2"
+    for act in ("treaty", "judgment", "sale", "pledge_debt", "protection", "ennoblement"):
+        assert act in v2.acts
+    assert set(load_vocab().acts) < set(v2.acts)  # v1 bleibt vollständig enthalten
+    system = build_messages(regest, v2)[0]["content"]
+    assert "[...]" in system and "treaty" in system
+    assert "[...]" not in build_messages(regest, load_vocab())[0]["content"]  # v1 unverändert
+
+
 def test_kontext_bei_desgleichen(regest, vocab):
     regest.context = "Kg. F. befiehlt der Stadt Köln ..."
     text = "\n".join(m["content"] for m in build_messages(regest, vocab))

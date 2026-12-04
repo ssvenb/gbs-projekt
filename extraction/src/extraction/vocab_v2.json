@@ -1,0 +1,50 @@
+{
+  "version": "v2",
+  "source": "v1 plus Stichprobe aus H. 7, 12, 21, 32 und Chmel (#15), Auswertung in extraction/VOKABULAR.md",
+  "roles": {
+    "beneficiary": "Begünstigter der Handlung (nicht identisch mit dem Empfänger des Schreibens)",
+    "commissioned": "mit dem Vollzug oder der Ausführung beauftragt",
+    "affected": "gegen wen sich die Maßnahme richtet oder wen sie betrifft",
+    "petitioner": "auf wessen Bitte oder Ersuchen gehandelt wird",
+    "payer": "wer zahlt oder zahlen soll",
+    "relator": "Kanzleivermerk: Relator (ad mandatum ... relatio)",
+    "registrator": "Kanzleivermerk: Registrator (Rta, Registrata)",
+    "chancery": "Kanzleibeamter, der im Kanzleivermerk unterfertigt, ohne Relator oder Registrator zu sein"
+  },
+  "person_only_roles": ["relator", "registrator", "chancery"],
+  "acts": {
+    "communication": "Mitteilung (teilt mit, schreibt, antwortet)",
+    "mandate": "Befehl oder Gebot (befiehlt, gebietet, fordert)",
+    "summons": "Ladung (lädt vor, zu einem Tag)",
+    "receipt": "Quittung (quittiert)",
+    "privilege_confirmation": "Bestätigung eines Privilegs (bestätigt)",
+    "privilege_grant": "Verleihung eines Privilegs, auch Legitimation (erteilt, verleiht ein Privileg); nicht Standeserhebung oder Wappen (ennoblement)",
+    "credential": "Beglaubigung eines Gesandten (beglaubigt)",
+    "request": "Bitte oder Erste Bitte (ersucht, bittet)",
+    "commission": "Auftrag (beauftragt)",
+    "prohibition": "Verbot (verbietet)",
+    "appointment": "Ernennung (ernennt)",
+    "ban_enforcement": "Acht oder Aberacht, auch Vollzug der Acht",
+    "public_peace": "Landfrieden",
+    "enfeoffment": "Belehnung oder Verleihung von Regalien (belehnt, verleiht Regalien)",
+    "consent": "Zustimmung oder Genehmigung (genehmigt, erklärt seine Zustimmung)",
+    "ban_release": "Lösung aus der Acht (absolviert, löst aus der Acht)",
+    "treaty": "Vertrag, Bündnis, Einung, Teilungs- oder Erbvertrag zwischen Parteien (schließen ein Bündnis, treffen eine Übereinkunft)",
+    "judgment": "Urteil oder Schiedsspruch, auch Entscheidung des Kammergerichts und Widerruf von Urteilen (urteilt, entscheidet, Spruch)",
+    "sale": "Verkauf, Aufsandung oder Übertragung von Besitz (verkauft, übergibt, tritt ab)",
+    "pledge_debt": "Verpfändung, Schuldbrief, Schuldübernahme oder Darlehen (verpfändet, schuldet, leiht)",
+    "protection": "Aufnahme in den Schutz des Herrschers oder Reichs (Schutz und Schirm)",
+    "ennoblement": "Standeserhebung oder Wappenbrief (erhebt in den Adels-, Ritter- oder Freiherrenstand, verleiht ein Wappen)",
+    "other": "sonstiger Rechtsakt (Verrechnung, Vidimus, Revers u. a.)"
+  },
+  "act_fields": {
+    "object": ["mandate", "summons", "receipt", "privilege_confirmation", "privilege_grant", "request", "commission", "prohibition", "appointment", "enfeoffment", "consent", "ban_release", "treaty", "judgment", "sale", "pledge_debt", "protection", "ennoblement", "other"],
+    "year_ref": ["receipt"],
+    "amount": ["receipt", "sale", "pledge_debt"]
+  },
+  "prompt_rules": [
+    "Der Beleg ist eine kurze, zusammenhängende Stelle aus dem Text (einige Wörter, höchstens ein Satz). Kürze nie mit \"[...]\" oder \"...\" und füge nichts zusammen; nimm lieber eine kürzere Stelle.",
+    "Für eine Rolle genügt als Beleg die Textstelle, an der die Entity genannt wird.",
+    "Verwende \"other\" nur, wenn kein anderer Rechtsakt passt."
+  ]
+}

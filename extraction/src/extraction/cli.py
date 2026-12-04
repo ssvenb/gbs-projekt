@@ -176,7 +176,7 @@ def cmd_to_cypher(args, cfg) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="extraction", description="LLM-Extraktion für RI XIII")
-    parser.add_argument("--vocab", default="vocab_v1.json", help="Vokabular-Datei im Paket (bestimmt prompt_version)")
+    parser.add_argument("--vocab", default="vocab_v2.json", help="Vokabular-Datei im Paket (bestimmt prompt_version)")
     parser.add_argument("-v", "--verbose", action="store_true")
     sub = parser.add_subparsers(dest="cmd", required=True)
 

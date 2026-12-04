@@ -58,6 +58,7 @@ class Vocab:
     person_only_roles: list[str]
     acts: dict[str, str]
     act_fields: dict[str, list[str]]
+    prompt_rules: list[str] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Vocab:
@@ -67,6 +68,7 @@ class Vocab:
             person_only_roles=data.get("person_only_roles", []),
             acts=data["acts"],
             act_fields=data.get("act_fields", {}),
+            prompt_rules=data.get("prompt_rules", []),
         )
 
 
