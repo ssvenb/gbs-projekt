@@ -71,7 +71,7 @@ uv run python -m extraction.cli to-cypher --heft 21          # out/H21.cypher
    - `relator`, `registrator` und `chancery` stehen nur auf `Person`.
    - `confidence` liegt zwischen 0 und 1.
 3. **to-cypher** schreibt nur die gültigen Angaben in ein idempotentes Importskript (`MERGE` über `importKey`):
-   - Format des `importKey`: `llm-<version>:H<heft>:<nr>:A<i>` (Rechtsakt) bzw. `:R<i>` (Rolle). „Suppl. 1“ wird zu `S1`.
+   - Format des `importKey`: `llm-<version>:H<heft>:<nr>:A<i>` (Rechtsakt) bzw. `:R<i>` (Rolle). „Suppl. 1“ wird zu `S1`, „Chmel“ zu `C`.
    - Jede Annotation trägt `source: 'llm'`, `model`, `prompt_version`, `status: 'unreviewed'`, `evidence`, `evidence_field` und `confidence`.
    - Die Rückgängig-Abfrage steht im Kopf des Skripts.
 
@@ -82,9 +82,39 @@ docker cp out/H21.cypher gbs-projekt-neo4j-1:/tmp/H21.cypher
 docker exec gbs-projekt-neo4j-1 cypher-shell -u neo4j -p password -f /tmp/H21.cypher
 ```
 
+## Hefte und Chmel-Dubletten
+
+```bash
+uv run python -m extraction.cli hefte --write data
+```
+
+Dieser Befehl zeigt alle Hefte von RI XIII mit Regestenzahl und schreibt zwei Listen:
+
+- [`data/hefte_ri13.csv`](data/hefte_ri13.csv): Heft, Regesten, Chmel-Dubletten, zu extrahieren
+- [`data/chmel_dubletten.csv`](data/chmel_dubletten.csv): je Zeile ein Chmel-Regest und das Heft-Regest, das es neu bearbeitet
+
+**Regel** (Aufgabe 2, Fallstrick 1): Eine Dublette ist ein Verweis auf Chmel im `Reg.:`-Teil von `archivalHistory`, also bis `Lit.:`. Erkannt wird sie auf zwei Wegen:
+- über `riregesten:`-Links
+- über Chmel-Nummern im Text, auch in der Schreibung `CHMEL  n.`. Spätere Hefte haben keine Links, und bei „Chmel n. 2, 9“ ist nur die erste Nummer verlinkt.
+
+**Extraktion:** Nur die Heftfassung wird extrahiert. `extract --heft Chmel` überspringt alle Chmel-Regesten, die in einem Heft neu bearbeitet sind (importKey-Kennung `C`).
+
+**Stand 04.12.2026:**
+
+| | Anzahl |
+|---|---|
+| Hefte | 39 mit 16.962 Regesten |
+| Chmel | 9.105 Regesten einschließlich Anhang |
+| Verweise | 2.777, von 2.755 Heft-Regesten auf 2.204 Chmel-Regesten |
+| zu extrahieren | **23.863 Regesten** (Hefte 16.962 + Chmel 6.901) |
+
+- **Kontrolle:** Heft 4 hat 100 Regesten mit Chmel-Dublette, wie in Aufgabe 2. Bei 87 % der Paare stimmt das Datum, bei 99 % das Jahr.
+- **Grenzen:**
+  - Verweise auf andere Hefte im `Reg.:`-Teil werden nicht als Dublette behandelt.
+  - Ein falsch verlinktes Chmel-Regest im Quelltext wird übernommen (z. B. H. 4 n. 1 → Chmel n. 2).
+
 ## Abgrenzung
 
-- **Chmel:** Der Chmel-Band wird nicht extrahiert, nur die Heftfassungen. Die genaue Dublettenliste kommt aus #14.
 - **Vokabular:** `src/extraction/vocab_v1.json` stammt aus dem Pilot (H. 4). Eine neue Fassung wird als eigene Datei abgelegt (z. B. `vocab_v2.json`, #15) und mit `--vocab vocab_v2.json` gewählt. Sie bestimmt `prompt_version`.
 - **Ergebnisse:** `out/` ist nicht im Repo. Welche Ergebnisse versioniert werden, wird in #39 geklärt.
 
