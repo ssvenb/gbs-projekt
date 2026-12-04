@@ -50,7 +50,7 @@ def _llm_call(cfg):
         if cfg.llm_extra_body:
             kwargs["extra_body"] = cfg.llm_extra_body
         response = client.chat.completions.create(
-            model=cfg.llm_model, messages=messages, temperature=0, max_tokens=2000, **kwargs
+            model=cfg.llm_model, messages=messages, temperature=0, max_tokens=cfg.llm_max_tokens, **kwargs
         )
         return response.choices[0].message.content or ""
 

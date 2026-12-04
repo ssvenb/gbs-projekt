@@ -24,6 +24,7 @@ cp .env.example .env   # LLM_API_KEY eintragen, ggf. LLM_MODEL anpassen
 | `LLM_API_KEY` | API-Key (nie committen) |
 | `REQUESTS_PER_MINUTE` | Drosselung; der Free Tier erlaubt ca. 40 Anfragen pro Minute |
 | `LLM_JSON_MODE` | `true`, wenn das Modell `response_format: json_object` unterstützt |
+| `LLM_MAX_TOKENS` | maximale Antwortlänge (Standard 4000; lange Regesten werden sonst abgeschnitten) |
 | `LLM_TIMEOUT` | Sekunden pro Anfrage, danach Abbruch und Wiederholung (Standard 90) |
 | `LLM_EXTRA_BODY` | zusätzliche Request-Parameter als JSON, z. B. `{"chat_template_kwargs": {"enable_thinking": false}}` |
 

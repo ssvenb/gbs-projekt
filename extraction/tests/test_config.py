@@ -9,6 +9,13 @@ def test_extra_body_aus_json(tmp_path, monkeypatch):
     assert cfg.llm_extra_body == {"chat_template_kwargs": {"enable_thinking": False}}
 
 
+def test_max_tokens_standard_und_env(tmp_path, monkeypatch):
+    monkeypatch.delenv("LLM_MAX_TOKENS", raising=False)
+    assert settings(tmp_path / "fehlt.env").llm_max_tokens == 4000
+    monkeypatch.setenv("LLM_MAX_TOKENS", "6000")
+    assert settings(tmp_path / "fehlt.env").llm_max_tokens == 6000
+
+
 def test_extra_body_leer(tmp_path, monkeypatch):
     monkeypatch.delenv("LLM_EXTRA_BODY", raising=False)
     assert settings(tmp_path / "fehlt.env").llm_extra_body == {}

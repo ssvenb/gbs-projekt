@@ -40,6 +40,7 @@ class Settings:
     llm_api_key: str
     llm_json_mode: bool
     llm_timeout: float
+    llm_max_tokens: int
     llm_extra_body: dict
     requests_per_minute: float
     neo4j_uri: str
@@ -56,6 +57,7 @@ def settings(env_file: Path | None = None) -> Settings:
         llm_api_key=env("LLM_API_KEY", ""),
         llm_json_mode=env("LLM_JSON_MODE", "false").lower() == "true",
         llm_timeout=float(env("LLM_TIMEOUT", "90")),
+        llm_max_tokens=int(env("LLM_MAX_TOKENS", "4000")),
         llm_extra_body=_json_dict("LLM_EXTRA_BODY", env("LLM_EXTRA_BODY", "")),
         requests_per_minute=float(env("REQUESTS_PER_MINUTE", "35")),
         neo4j_uri=env("NEO4J_URI", "bolt://localhost:7687"),
