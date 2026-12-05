@@ -1,4 +1,4 @@
-"""Kommandozeile: hefte, extract, validate, to-cypher."""
+"""Kommandozeile: hefte, extract, extract-all, status, validate, analyze, to-cypher."""
 
 from __future__ import annotations
 
@@ -123,6 +123,44 @@ def cmd_extract(args, cfg) -> int:
     return 0 if stats["failed"] == 0 and not stats["aborted"] else 1
 
 
+def cmd_extract_all(args, cfg) -> int:
+    from extraction.batch import ORDER_QUERY, order_hefte, run_all
+    from extraction.fetch import DEPARTMENT, fetch_regests
+
+    vocab = load_vocab(args.vocab)
+    llm = _llm_call(cfg)
+    with _driver(cfg) as driver, driver.session() as session:
+        hefte = order_hefte(session.run(ORDER_QUERY, dep=DEPARTMENT).data())
+        if args.heft:
+            hefte = [h for h in hefte if h in args.heft]
+        logging.info("Reihenfolge: %s", ", ".join(hefte))
+
+        def extract(regests, out_path):
+            return run_extraction(regests, llm, out_path, vocab, cfg.llm_model,
+                                  requests_per_minute=cfg.requests_per_minute)
+
+        reports, aborted = run_all(hefte, lambda h: fetch_regests(session, h), extract,
+                          lambda h: _out_file(h, ".jsonl"), vocab, Path(args.protocol))
+    print(f"{len(reports)} Hefte protokolliert in {args.protocol}")
+    return 1 if aborted else 0
+
+
+def cmd_status(args, cfg) -> int:
+    from extraction.batch import status_rows
+
+    vocab = load_vocab(args.vocab)
+    rows = status_rows(Path(args.hefte), lambda h: _out_file(h, ".jsonl"), vocab)
+    print(f"{'Heft':>10} {'erledigt':>9} {'Soll':>6} {'%':>6}")
+    for r in rows:
+        if r["erledigt"] or args.all:
+            print(f"{r['heft']:>10} {r['erledigt']:>9} {r['soll']:>6} {100 * r['erledigt'] / r['soll']:>5.0f}%")
+    done, total = sum(r["erledigt"] for r in rows), sum(r["soll"] for r in rows)
+    rest_h = (total - done) / cfg.requests_per_minute / 60
+    print(f"{'Summe':>10} {done:>9} {total:>6} {100 * done / total:>5.1f}%  Rest ca. {rest_h:.0f} h "
+          f"bei {cfg.requests_per_minute:g}/min")
+    return 0
+
+
 def cmd_validate(args, cfg) -> int:
     vocab = load_vocab(args.vocab)
     records = load_records(_out_file(args.heft, ".jsonl"))
@@ -187,6 +225,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--limit", type=int, help="höchstens so viele neue Regesten bearbeiten")
     p.add_argument("--sample", type=int, help="nur eine gleichmäßig über das Heft verteilte Stichprobe")
     p.add_argument("--dry-run", action="store_true", help="nur Regesten laden und zählen")
+    p = sub.add_parser("extract-all", help="alle Hefte nacheinander, mit Prüfung und Protokoll (wiederaufnehmbar)")
+    p.add_argument("--heft", action="append", help="nur diese Hefte (mehrfach möglich), sonst alle")
+    p.add_argument("--protocol", default=str(OUT / "protokoll.csv"), help="Protokoll pro Heft (CSV)")
+    p = sub.add_parser("status", help="Fortschritt über alle Hefte (ohne Datenbank)")
+    p.add_argument("--hefte", default="data/hefte_ri13.csv", help="Heftliste mit Soll (aus 'hefte --write')")
+    p.add_argument("--all", action="store_true", help="auch Hefte ohne Ergebnisse zeigen")
     p = sub.add_parser("validate", help="Ergebnisse eines Hefts automatisch prüfen")
     p.add_argument("--heft", required=True)
     p.add_argument("--show", type=int, default=20, help="so viele Fehler anzeigen")
@@ -203,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
     for noisy in ("neo4j", "httpx", "openai"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     cfg = settings()
-    handler = {"hefte": cmd_hefte, "extract": cmd_extract, "validate": cmd_validate, "analyze": cmd_analyze,
+    handler = {"hefte": cmd_hefte, "extract": cmd_extract, "extract-all": cmd_extract_all, "status": cmd_status, "validate": cmd_validate, "analyze": cmd_analyze,
                "to-cypher": cmd_to_cypher}
     return handler[args.cmd](args, cfg)
 
