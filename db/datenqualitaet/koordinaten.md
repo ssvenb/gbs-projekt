@@ -28,7 +28,7 @@ Stand 05.12.2026, Datenbank RI-alles (Neo4j 5.26).
   - Es sind meist erschlossene Ladungen, Mandate oder Urteile mit Datum in eckigen Klammern.
   - `origPlaceOfIssue` lautet dort `[-]` oder `o. O.`.
   - Sie gehören nicht auf die Karte und müssen in Abfragen ausgeschlossen werden (siehe Fallstricke im Arbeitsplan).
-- Die häufigsten Orte sind Wiener Neustadt (132), Graz (110), Wien (100), Linz (89) und Frankfurt am Main (41).
+- Die häufigsten Orte sind Wiener Neustadt (132), Graz (110), Wien (100), Linz an der Donau (46) und Frankfurt am Main (41).
 
 ### Auffällige Koordinaten
 

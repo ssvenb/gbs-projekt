@@ -58,7 +58,7 @@ RETURN count(r);   // 1054
 | Regesten | **1054**, 1440-02-22 bis 1493-06-03 |
 | Rollen in Heft 4 | `nennung` (Personen 2274 / Orte 881 / Ereignisse 119 / Sachen 72), `empfaenger` (Orte 798 / Personen 789), `austOrt` (490), vereinzelt `p_tot`, `p_komment`. **Nicht** vorhanden: `zeuge`, `adressat`, `aussteller`, `notar` |
 | `ri:placeOfIssue` | 1053 Regesten, davon **441 auf den Platzhalter-Ort „-“** (Original „[-]“, „o. O.“) |
-| Ausstellungsorte | Wiener Neustadt 132 · Graz 110 · Wien 100 · Linz an der Donau 89 · **Frankfurt am Main 41** · Nürnberg 27 · Köln 23 · Andernach 22 · Augsburg 14 |
+| Ausstellungsorte | Wiener Neustadt 132 · Graz 110 · Wien 100 · Linz an der Donau 46 · **Frankfurt am Main 41** · Nürnberg 27 · Köln 23 · Andernach 22 · Augsburg 14 |
 | Datum erschlossen („[…]“) | 483 · echte Spannen (`startDate ≠ endDate`): 41 |
 | Chmel-Dubletten | 124 Regesten ↔ 136 Chmel-Regesten (Chmel: `bandpk = '13000000'`) |
 | pro Jahrzehnt | 1440er 171 · 1450er 124 · 1460er 198 · **1470er 328** · 1480er 189 · 1490er 44 |
@@ -158,12 +158,12 @@ Der Chatbot schreibt kein freies Cypher, sondern ruft feste Tools auf. Alle Tool
   MATCH (:Department {label:'RI13'})<-[:PART_OF]-(:Volume {label:'4'})<-[:PART_OF]-(r:Regesta)
         -[:HAS_ANNOTATION]->(a:Annotation {type:'ri:placeOfIssue'})-[:REFERS_TO]->(p:Place)
   RETURN CASE p.label WHEN '-' THEN '[ohne Ort]' ELSE p.label END AS ort,
-         count(*) AS anzahl,
-         sum(CASE WHEN a.original STARTS WITH '[' AND p.label <> '-' THEN 1 ELSE 0 END) AS erschlossen,
+         count(DISTINCT r) AS anzahl,
+         count(DISTINCT CASE WHEN a.original STARTS WITH '[' AND p.label <> '-' THEN r END) AS erschlossen,
          min(r.startDate) AS von, max(r.endDate) AS bis
   ORDER BY anzahl DESC;
   ```
-- **Ergebnis (geprüft):** ohne Ort 441 · Wiener Neustadt 132 · Graz 110 · Wien 100 · Linz an der Donau 89 · Frankfurt am Main 41 · Nürnberg 27 · Köln 23 · Andernach 22 · Augsburg 14
+- **Ergebnis (geprüft):** ohne Ort 441 · Wiener Neustadt 132 · Graz 110 · Wien 100 · Linz an der Donau 46 · Frankfurt am Main 41 · Nürnberg 27 · Köln 23 · Andernach 22 · Augsburg 14
 - **Fallstrick:** Der Platzhalter-Ort „-“ darf nicht als Ort ausgegeben werden. Die Antwort nennt die Lücke (42 %) ausdrücklich.
 
 #### Frage 3: Welche Privilegien bestätigte oder verlieh Friedrich der Stadt? *(Ergänzung)*

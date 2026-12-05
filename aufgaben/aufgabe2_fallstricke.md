@@ -105,8 +105,8 @@ hat wirklich keinen Ort (NULL).
 
 Zwei weitere Folgen:
 - **Doppelte Ortsannotationen:** 44 Regesten haben zwei `ri:placeOfIssue`-Annotationen auf
-  denselben Ort (alle „Linz“ → „Linz an der Donau“). Wer Annotationen statt Regesten zählt,
-  bekommt für Linz 89 statt 46.
+  denselben Ort (43 × „Linz“ → „Linz an der Donau“, 1 × „[Völkermarkt]“). Wer Annotationen statt Regesten zählt,
+  bekommt für Linz 89 statt 46. Ursache und Vorgehen: [db/datenqualitaet/ortsannotationen_dubletten.md](../db/datenqualitaet/ortsannotationen_dubletten.md).
 - **„Erschlossen“ geht verloren:** „[Frankfurt]“ und „Frankfurt“ landen beide bei „Frankfurt am
   Main“. Dass ein Ort erschlossen ist, steht nur noch in `origPlaceOfIssue` bzw. `a.original`.
 
