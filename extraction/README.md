@@ -83,6 +83,26 @@ docker cp out/H21.cypher gbs-projekt-neo4j-1:/tmp/H21.cypher
 docker exec gbs-projekt-neo4j-1 cypher-shell -u neo4j -p password -f /tmp/H21.cypher
 ```
 
+## Lauf über alle Hefte (#26)
+
+```bash
+uv run python -m extraction.cli extract-all              # alle Hefte, wiederaufnehmbar
+uv run python -m extraction.cli extract-all --heft 4     # nur bestimmte Hefte (mehrfach möglich)
+uv run python -m extraction.cli status                   # Fortschritt, ohne Datenbank
+```
+
+- **Reihenfolge:** Wegen des Frankfurt-Fokus gehen die Hefte mit den meisten Regesten mit Frankfurt-Bezug im Register vor (H4, H8, H10, H15 …). Bei Gleichstand kommt das größere Heft zuerst. Chmel kommt zuletzt.
+- **Ablauf je Heft:** Zuerst wird extrahiert. Regesten, die dabei scheitern, kommen in einem zweiten Durchgang noch einmal dran. Danach prüft der Lauf die Ergebnisse automatisch (`validate_output`) und schreibt eine Zeile in `out/protokoll.csv` mit diesen Spalten:
+  - Soll, erledigt, offen
+  - Rechtsakte, Rollen
+  - `other` und Anteil `other` an den Rechtsakten
+  - verworfene Angaben und Fehlerquote: verworfen / (Rechtsakte + Rollen + verworfen)
+  - Dauer und Zeitpunkt
+- **Wiederaufnahme:** Ein Abbruch per Strg+C, Neustart oder Netzausfall ist unproblematisch, der Lauf wird einfach neu gestartet. Erfolgreich bearbeitete Regesten der aktuellen Vokabular-Version werden übersprungen. Hefte, die schon vollständig im Protokoll stehen, bekommen keine neue Zeile.
+- **Dauerhafte Fehler** (ungültiger Key, Modell entfernt): Der Lauf stoppt mit Exit-Code 1.
+- **Offene Regesten:** Bleiben nach beiden Durchgängen Regesten offen (`offen` > 0), holt sie ein späterer Aufruf nach.
+- **Import:** Er ist nicht Teil des Laufs. Pro Heft erzeugt `to-cypher` das Skript (siehe oben).
+
 ## Hefte und Chmel-Dubletten
 
 ```bash
