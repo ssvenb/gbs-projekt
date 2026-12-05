@@ -53,13 +53,13 @@ def settings(env_file: Path | None = None) -> Settings:
     env = os.environ.get
     return Settings(
         llm_base_url=env("LLM_BASE_URL", "https://integrate.api.nvidia.com/v1"),
-        llm_model=env("LLM_MODEL", "mistralai/mistral-nemotron"),
+        llm_model=env("LLM_MODEL", "nvidia/nemotron-3-ultra-550b-a55b"),
         llm_api_key=env("LLM_API_KEY", ""),
         llm_json_mode=env("LLM_JSON_MODE", "false").lower() == "true",
         llm_timeout=float(env("LLM_TIMEOUT", "90")),
         llm_max_tokens=int(env("LLM_MAX_TOKENS", "4000")),
         llm_extra_body=_json_dict("LLM_EXTRA_BODY", env("LLM_EXTRA_BODY", "")),
-        requests_per_minute=float(env("REQUESTS_PER_MINUTE", "35")),
+        requests_per_minute=float(env("REQUESTS_PER_MINUTE", "3")),
         neo4j_uri=env("NEO4J_URI", "bolt://localhost:7687"),
         neo4j_user=env("NEO4J_USER", "neo4j"),
         neo4j_password=env("NEO4J_PASSWORD", "password"),
