@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -74,9 +75,31 @@ class _Throttle:
         self.last = self.clock()
 
 
+def _ask(llm: LLMCall, regest: Regest, vocab: Vocab, retries: int, throttle: _Throttle,
+         sleep: Callable[[float], None], key_label: str) -> tuple[Any, str | None, str | None, bool]:
+    """Ein Regest mit Wiederholungen anfragen. Gibt (output, raw, error, dauerhaft) zurück."""
+    messages = build_messages(regest, vocab)
+    output, raw, error = None, None, None
+    for attempt in range(1, retries + 1):
+        throttle.wait()
+        try:
+            raw = llm(messages)
+            return parse_response(raw), raw, None, False
+        except Exception as exc:  # Netzwerk, Rate-Limit, ungültiges JSON
+            error = f"{type(exc).__name__}: {exc}"
+            if _is_permanent(exc):
+                log.error("Abbruch bei %s%s: %s (dauerhafter Fehler, Einstellungen prüfen)",
+                          regest.identifier, key_label, error)
+                return None, raw, error, True
+            log.warning("%s%s Versuch %d/%d: %s", regest.identifier, key_label, attempt, retries, error)
+            if attempt < retries:
+                sleep(_backoff(exc, attempt))
+    return output, raw, error, False
+
+
 def run_extraction(
     regests: Iterable[Regest],
-    llm: LLMCall,
+    llm: LLMCall | Sequence[LLMCall],
     out_path: Path,
     vocab: Vocab,
     model: str,
@@ -87,60 +110,73 @@ def run_extraction(
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
 ) -> dict[str, int]:
-    """Jedes noch nicht erfolgreich bearbeitete Regest an das LLM geben und als JSONL-Zeile anhängen."""
+    """Jedes noch nicht erfolgreich bearbeitete Regest an das LLM geben und als JSONL-Zeile anhängen.
+
+    Mehrere LLM-Aufrufe (ein Client pro API-Key) arbeiten parallel in je einem Thread mit eigener
+    Drosselung; requests_per_minute gilt pro Key."""
+    llms = [llm] if callable(llm) else list(llm)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     # erledigt nur, was mit derselben Vokabular-Version erfolgreich war
     done = {uuid for uuid, r in load_records(out_path).items()
             if r.get("ok") and r.get("prompt_version") == vocab.version}
-    throttle = _Throttle(requests_per_minute, sleep, clock)
     stats: dict[str, Any] = {"processed": 0, "skipped": 0, "failed": 0, "aborted": False}
+    todo = []
+    for regest in regests:
+        if regest.uuid in done:
+            stats["skipped"] += 1
+        else:
+            todo.append(regest)
+    if limit is not None:
+        todo = todo[:limit]
+    queue = iter(todo)
+    lock = threading.Lock()
+    stop = threading.Event()
+    crashes: list[BaseException] = []
 
     with out_path.open("a", encoding="utf-8") as fh:
-        for regest in regests:
-            if regest.uuid in done:
-                stats["skipped"] += 1
-                continue
-            if limit is not None and stats["processed"] + stats["failed"] >= limit:
-                break
-            messages = build_messages(regest, vocab)
-            output, raw, error = None, None, None
-            for attempt in range(1, retries + 1):
-                throttle.wait()
-                try:
-                    raw = llm(messages)
-                    output = parse_response(raw)
-                    error = None
-                    break
-                except Exception as exc:  # Netzwerk, Rate-Limit, ungültiges JSON
-                    error = f"{type(exc).__name__}: {exc}"
-                    if _is_permanent(exc):
-                        log.error("Abbruch bei %s: %s (dauerhafter Fehler, Einstellungen prüfen)",
-                                  regest.identifier, error)
-                        stats["aborted"] = True
-                        break
-                    log.warning("%s Versuch %d/%d: %s", regest.identifier, attempt, retries, error)
-                    if attempt < retries:
-                        sleep(_backoff(exc, attempt))
-            if stats["aborted"]:
-                break
-            record = {
-                "regest": regest.to_dict(),
-                "model": model,
-                "prompt_version": vocab.version,
-                "ok": output is not None,
-                "output": output,
-                "error": error,
-                "raw": raw if output is None else None,
-                "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            }
-            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
-            fh.flush()
-            if output is None:
-                stats["failed"] += 1
-            else:
-                stats["processed"] += 1
-            total = stats["processed"] + stats["failed"]
-            if total % 25 == 0:
-                log.info("Fortschritt: %d bearbeitet, %d fehlgeschlagen, %d übersprungen",
-                         stats["processed"], stats["failed"], stats["skipped"])
+
+        def take() -> Regest | None:
+            with lock:
+                return None if stop.is_set() else next(queue, None)
+
+        def worker(index: int, call: LLMCall) -> None:
+            throttle = _Throttle(requests_per_minute, sleep, clock)
+            key_label = f" (Key {index + 1})" if len(llms) > 1 else ""
+            try:
+                while (regest := take()) is not None:
+                    output, raw, error, permanent = _ask(call, regest, vocab, retries, throttle, sleep, key_label)
+                    if permanent:
+                        with lock:
+                            stats["aborted"] = True
+                        stop.set()
+                        return
+                    record = {
+                        "regest": regest.to_dict(),
+                        "model": model,
+                        "prompt_version": vocab.version,
+                        "ok": output is not None,
+                        "output": output,
+                        "error": error,
+                        "raw": raw if output is None else None,
+                        "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    }
+                    with lock:
+                        fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+                        fh.flush()
+                        stats["failed" if output is None else "processed"] += 1
+                        total = stats["processed"] + stats["failed"]
+                        if total % 25 == 0:
+                            log.info("Fortschritt: %d bearbeitet, %d fehlgeschlagen, %d übersprungen",
+                                     stats["processed"], stats["failed"], stats["skipped"])
+            except BaseException as exc:  # Programmfehler nicht im Thread verschlucken
+                crashes.append(exc)
+                stop.set()
+
+        threads = [threading.Thread(target=worker, args=(i, call), daemon=True) for i, call in enumerate(llms)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+    if crashes:
+        raise crashes[0]
     return stats

@@ -22,7 +22,8 @@ cp .env.example .env   # LLM_API_KEY eintragen, ggf. LLM_MODEL anpassen
 | `LLM_BASE_URL` | OpenAI-kompatibler Endpunkt, Standard NVIDIA NIM |
 | `LLM_MODEL` | Modell-ID, derzeit `nvidia/nemotron-3-ultra-550b-a55b` (Auswahl in #16) |
 | `LLM_API_KEY` | API-Key (nie committen) |
-| `REQUESTS_PER_MINUTE` | Drosselung; mit echten Regesten kommen auf Dauer ca. 3 pro Minute und Modell durch (Standard 3, siehe Laufzeit) |
+| `LLM_API_KEYS` | optional: mehrere Keys durch Komma getrennt, z. B. von verschiedenen Teammitgliedern; dann arbeitet pro Key ein Worker parallel, und `LLM_API_KEY` wird ignoriert |
+| `REQUESTS_PER_MINUTE` | Drosselung pro Key; mit echten Regesten kommen auf Dauer ca. 3 pro Minute und Modell durch (Standard 3, siehe Laufzeit) |
 | `LLM_JSON_MODE` | `true`, wenn das Modell `response_format: json_object` unterstützt |
 | `LLM_MAX_TOKENS` | maximale Antwortlänge (Standard 4000; lange Regesten werden sonst abgeschnitten) |
 | `LLM_TIMEOUT` | Sekunden pro Anfrage, danach Abbruch und Wiederholung (Standard 90) |
@@ -99,7 +100,8 @@ uv run python -m extraction.cli status                   # Fortschritt, ohne Dat
   - verworfene Angaben und Fehlerquote: verworfen / (Rechtsakte + Rollen + verworfen)
   - Dauer und Zeitpunkt
 - **Wiederaufnahme:** Ein Abbruch per Strg+C, Neustart oder Netzausfall ist unproblematisch, der Lauf wird einfach neu gestartet. Erfolgreich bearbeitete Regesten der aktuellen Vokabular-Version werden übersprungen. Hefte, die schon vollständig im Protokoll stehen, bekommen keine neue Zeile.
-- **Dauerhafte Fehler** (ungültiger Key, Modell entfernt): Der Lauf stoppt mit Exit-Code 1.
+- **Mehrere Keys:** Mit `LLM_API_KEYS=key1,key2,key3` holt sich pro Key ein Worker die nächsten Regesten aus einer gemeinsamen Warteschlange und schreibt in dieselbe Datei. Die Drosselung gilt pro Key, mit drei Keys also etwa dreimal so schnell. Das gilt nur für Keys verschiedener NVIDIA-Konten; Keys desselben Kontos teilen sich vermutlich das Limit. Die Zeilen in `out/H<heft>.jsonl` stehen dann nicht mehr in Regest-Reihenfolge, für Auswertung und Import spielt das keine Rolle.
+- **Dauerhafte Fehler** (ungültiger Key, Modell entfernt): Der Lauf stoppt mit Exit-Code 1. Bei mehreren Keys stoppen alle Worker, das Log nennt die Nummer des Keys.
 - **Offene Regesten:** Bleiben nach beiden Durchgängen Regesten offen (`offen` > 0), holt sie ein späterer Aufruf nach.
 - **Import:** Er ist nicht Teil des Laufs. Pro Heft erzeugt `to-cypher` das Skript (siehe oben).
 
@@ -148,7 +150,7 @@ Dieser Befehl zeigt alle Hefte von RI XIII mit Regestenzahl und schreibt zwei Li
 | echte Regesten mit `REQUESTS_PER_MINUTE=6` (H. 4, 100 Regesten) | 97 ok, 3 fehlgeschlagen, 35 × `429`, **33 min** (ca. 3 pro Minute) |
 | echte Regesten mit `REQUESTS_PER_MINUTE=5` (H. 4, 30 Regesten) | 29 ok, 1 fehlgeschlagen, 20 × `429`, **9 min** (ca. 3,2 pro Minute) |
 
-Mit echten Prompts (2.000–4.000 Tokens) kommen auf Dauer nur etwa **3 Regesten pro Minute** durch. Offenbar begrenzt NIM auch die Tokens, nicht nur die Anzahl der Anfragen. **Parallele Aufrufe bringen daher nichts** und sind nicht eingebaut. Der Standard `REQUESTS_PER_MINUTE=3` vermeidet die Pausen nach `429`.
+Mit echten Prompts (2.000–4.000 Tokens) kommen auf Dauer nur etwa **3 Regesten pro Minute** durch. Offenbar begrenzt NIM auch die Tokens, nicht nur die Anzahl der Anfragen. **Parallele Aufrufe mit demselben Key bringen daher nichts.** Schneller wird es nur mit mehreren Keys (`LLM_API_KEYS`, siehe oben). Der Standard `REQUESTS_PER_MINUTE=3` vermeidet die Pausen nach `429`.
 
 **Hochrechnung:**
 

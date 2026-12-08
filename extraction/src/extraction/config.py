@@ -33,11 +33,17 @@ def _json_dict(name: str, raw: str) -> dict:
     return value
 
 
+def _api_keys(many: str, single: str) -> list[str]:
+    """LLM_API_KEYS (durch Komma getrennt) für parallele Worker, sonst LLM_API_KEY."""
+    keys = [k.strip() for k in many.split(",") if k.strip()]
+    return keys or ([single.strip()] if single.strip() else [])
+
+
 @dataclass
 class Settings:
     llm_base_url: str
     llm_model: str
-    llm_api_key: str
+    llm_api_keys: list[str]
     llm_json_mode: bool
     llm_timeout: float
     llm_max_tokens: int
@@ -54,7 +60,7 @@ def settings(env_file: Path | None = None) -> Settings:
     return Settings(
         llm_base_url=env("LLM_BASE_URL", "https://integrate.api.nvidia.com/v1"),
         llm_model=env("LLM_MODEL", "nvidia/nemotron-3-ultra-550b-a55b"),
-        llm_api_key=env("LLM_API_KEY", ""),
+        llm_api_keys=_api_keys(env("LLM_API_KEYS", ""), env("LLM_API_KEY", "")),
         llm_json_mode=env("LLM_JSON_MODE", "false").lower() == "true",
         llm_timeout=float(env("LLM_TIMEOUT", "90")),
         llm_max_tokens=int(env("LLM_MAX_TOKENS", "4000")),

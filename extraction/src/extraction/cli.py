@@ -77,25 +77,32 @@ def cmd_hefte(args, cfg) -> int:
     return 0
 
 
-def _llm_call(cfg):
+def _llm_calls(cfg):
+    """Ein LLM-Aufruf pro API-Key; run_extraction lässt sie parallel laufen."""
     from openai import OpenAI
 
-    if not cfg.llm_api_key:
-        sys.exit("LLM_API_KEY fehlt (extraction/.env)")
-    # Wiederholungen übernimmt run_extraction; der Client soll nicht zusätzlich minutenlang warten.
-    client = OpenAI(base_url=cfg.llm_base_url, api_key=cfg.llm_api_key, timeout=cfg.llm_timeout, max_retries=0)
+    if not cfg.llm_api_keys:
+        sys.exit("LLM_API_KEY bzw. LLM_API_KEYS fehlt (extraction/.env)")
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    if len(cfg.llm_api_keys) > 1:
+        logging.info("%d API-Keys, je %g Anfragen pro Minute", len(cfg.llm_api_keys), cfg.requests_per_minute)
 
-    def call(messages):
-        kwargs = {"response_format": {"type": "json_object"}} if cfg.llm_json_mode else {}
-        if cfg.llm_extra_body:
-            kwargs["extra_body"] = cfg.llm_extra_body
-        response = client.chat.completions.create(
-            model=cfg.llm_model, messages=messages, temperature=0, max_tokens=cfg.llm_max_tokens, **kwargs
-        )
-        return response.choices[0].message.content or ""
+    def make(key):
+        # Wiederholungen übernimmt run_extraction; der Client soll nicht zusätzlich minutenlang warten.
+        client = OpenAI(base_url=cfg.llm_base_url, api_key=key, timeout=cfg.llm_timeout, max_retries=0)
 
-    return call
+        def call(messages):
+            kwargs = {"response_format": {"type": "json_object"}} if cfg.llm_json_mode else {}
+            if cfg.llm_extra_body:
+                kwargs["extra_body"] = cfg.llm_extra_body
+            response = client.chat.completions.create(
+                model=cfg.llm_model, messages=messages, temperature=0, max_tokens=cfg.llm_max_tokens, **kwargs
+            )
+            return response.choices[0].message.content or ""
+
+        return call
+
+    return [make(key) for key in cfg.llm_api_keys]
 
 
 def cmd_extract(args, cfg) -> int:
@@ -114,7 +121,7 @@ def cmd_extract(args, cfg) -> int:
         print(f"{len(regests)} Regesten, {sum(r.context is not None for r in regests)} mit Kontext (desgleichen)")
         return 0
     stats = run_extraction(
-        regests, _llm_call(cfg), _out_file(args.heft, ".jsonl"), vocab, cfg.llm_model,
+        regests, _llm_calls(cfg), _out_file(args.heft, ".jsonl"), vocab, cfg.llm_model,
         limit=args.limit, requests_per_minute=cfg.requests_per_minute,
     )
     print(f"bearbeitet {stats['processed']}, fehlgeschlagen {stats['failed']}, übersprungen {stats['skipped']}")
@@ -128,7 +135,7 @@ def cmd_extract_all(args, cfg) -> int:
     from extraction.fetch import DEPARTMENT, fetch_regests
 
     vocab = load_vocab(args.vocab)
-    llm = _llm_call(cfg)
+    llm = _llm_calls(cfg)
     with _driver(cfg) as driver, driver.session() as session:
         hefte = order_hefte(session.run(ORDER_QUERY, dep=DEPARTMENT).data())
         if args.heft:
@@ -155,9 +162,10 @@ def cmd_status(args, cfg) -> int:
         if r["erledigt"] or args.all:
             print(f"{r['heft']:>10} {r['erledigt']:>9} {r['soll']:>6} {100 * r['erledigt'] / r['soll']:>5.0f}%")
     done, total = sum(r["erledigt"] for r in rows), sum(r["soll"] for r in rows)
-    rest_h = (total - done) / cfg.requests_per_minute / 60
+    keys = max(len(cfg.llm_api_keys), 1)
+    rest_h = (total - done) / (cfg.requests_per_minute * keys) / 60
     print(f"{'Summe':>10} {done:>9} {total:>6} {100 * done / total:>5.1f}%  Rest ca. {rest_h:.0f} h "
-          f"bei {cfg.requests_per_minute:g}/min")
+          f"bei {cfg.requests_per_minute:g}/min" + (f" x {keys} Keys" if keys > 1 else ""))
     return 0
 
 

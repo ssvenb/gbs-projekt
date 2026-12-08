@@ -1,4 +1,5 @@
 import json
+import time
 from dataclasses import replace
 
 from extraction.extract import evenly_spaced, load_records, run_extraction
@@ -123,3 +124,49 @@ def test_drosselung_nach_anfragen_pro_minute(tmp_path, regest, vocab):
                    requests_per_minute=30, sleep=pauses.append, clock=lambda: 0.0)
     assert pauses and max(pauses) <= 2.0
     assert sum(pauses) >= 3.9  # zwei Pausen à 2 s zwischen drei Aufrufen
+
+
+class SlowLLM(FakeLLM):
+    def __call__(self, messages):
+        time.sleep(0.01)
+        return super().__call__(messages)
+
+
+def test_mehrere_keys_teilen_sich_die_regesten(tmp_path, regest, vocab):
+    out = tmp_path / "4.jsonl"
+    llms = [FakeLLM(), FakeLLM()]
+    stats = run_extraction(_regests(regest, 6), llms, out, vocab, model="m", sleep=lambda s: None)
+    assert stats["processed"] == 6
+    assert sum(llm.calls for llm in llms) == 6  # kein Regest doppelt
+    assert sorted(load_records(out)) == [f"r-{i}" for i in range(1, 7)]
+
+
+def test_dauerhafter_fehler_eines_keys_stoppt_alle(tmp_path, regest, vocab):
+    out = tmp_path / "4.jsonl"
+    bad = FakeLLM([HTTPError(401)] * 10)
+    good = SlowLLM()
+    stats = run_extraction(_regests(regest, 50), [bad, good], out, vocab, model="m", sleep=lambda s: None)
+    assert stats["aborted"] is True
+    assert bad.calls == 1
+    assert stats["processed"] < 50
+
+
+def test_drosselung_gilt_pro_key(tmp_path, regest, vocab):
+    pauses = []
+    llms = [FakeLLM(), FakeLLM()]
+    run_extraction(_regests(regest, 4), llms, tmp_path / "4.jsonl", vocab, model="m",
+                   requests_per_minute=30, sleep=pauses.append, clock=lambda: 0.0)
+    used = sum(llm.calls > 0 for llm in llms)
+    assert len(pauses) == 4 - used  # Pause nur zwischen Aufrufen desselben Keys
+    assert max(pauses) <= 2.0
+
+
+def test_mehrere_keys_mit_limit_und_wiederaufnahme(tmp_path, regest, vocab):
+    out = tmp_path / "4.jsonl"
+    regests = _regests(regest, 5)
+    run_extraction(regests, [FakeLLM(), FakeLLM()], out, vocab, model="m", limit=3, sleep=lambda s: None)
+    assert len(load_records(out)) == 3
+    llms = [FakeLLM(), FakeLLM()]
+    stats = run_extraction(regests, llms, out, vocab, model="m", sleep=lambda s: None)
+    assert stats["skipped"] == 3 and stats["processed"] == 2
+    assert sum(llm.calls for llm in llms) == 2
