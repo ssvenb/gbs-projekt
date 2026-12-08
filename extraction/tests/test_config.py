@@ -25,3 +25,17 @@ def test_extra_body_ungueltig(tmp_path, monkeypatch):
     monkeypatch.setenv("LLM_EXTRA_BODY", "kein json")
     with pytest.raises(ValueError):
         settings(tmp_path / "fehlt.env")
+
+
+def test_mehrere_keys_aus_llm_api_keys(tmp_path, monkeypatch):
+    monkeypatch.setenv("LLM_API_KEYS", "k1, k2 ,,k3")
+    monkeypatch.setenv("LLM_API_KEY", "alt")
+    assert settings(tmp_path / "fehlt.env").llm_api_keys == ["k1", "k2", "k3"]
+
+
+def test_ohne_llm_api_keys_gilt_llm_api_key(tmp_path, monkeypatch):
+    monkeypatch.delenv("LLM_API_KEYS", raising=False)
+    monkeypatch.setenv("LLM_API_KEY", "k1")
+    assert settings(tmp_path / "fehlt.env").llm_api_keys == ["k1"]
+    monkeypatch.delenv("LLM_API_KEY")
+    assert settings(tmp_path / "fehlt.env").llm_api_keys == []
