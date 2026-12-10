@@ -1,5 +1,6 @@
 services:
-  # Downloads the neo4j-atag plugin and the setup script into shared volumes.
+  # Downloads the neo4j-atag plugin into a shared volume, only if this version
+  # is not there yet: once downloaded, neo4j starts without the network.
   fetch:
     image: curlimages/curl:8.11.1
     user: root
@@ -7,12 +8,27 @@ services:
       - sh
       - -ec
       - |
-        curl -fsSL -o /plugins/neo4j-atag.jar https://github.com/THM-Graphs/neo4j-atag/releases/download/v0.5.5/neo4j-atag-v0.5.5.jar
-        # cypher-shell does not know the Browser-only ':auto' command; statements auto-commit there anyway
-        curl -fsSL https://raw.githubusercontent.com/RAMEN-Suite/ramen-projects/dev/imports/ri/99_combined-script.cyp | sed '/^[[:space:]]*:auto[[:space:]]*$/d' > /scripts/setup.cyp
+        jar=neo4j-atag-v0.5.5.jar
+        if [ ! -s "/plugins/$$jar" ]; then
+          rm -f /plugins/neo4j-atag*.jar*
+          curl -fsSL -o "/plugins/$$jar.download" "https://github.com/THM-Graphs/neo4j-atag/releases/download/v0.5.5/$$jar"
+          mv "/plugins/$$jar.download" "/plugins/$$jar"
+        fi
     volumes:
       - plugins:/plugins
+
+  # Downloads the RAMEN import script for setup and pins RI_alles.csv to
+  # 182ce5fc (db/import/fetch-import-script.sh). It always exits successfully:
+  # if the download or the pin fails it leaves fetch-error.txt instead of the
+  # script, and setup reports that only if an import is needed. neo4j does not
+  # depend on it.
+  fetch-script:
+    image: curlimages/curl:8.11.1
+    user: root
+    command: sh /fetch-import-script.sh /scripts
+    volumes:
       - scripts:/scripts
+      - ./db/import/fetch-import-script.sh:/fetch-import-script.sh:ro
 
   neo4j:
     image: neo4j:5.26
@@ -28,25 +44,33 @@ services:
       NEO4J_dbms_security_procedures_unrestricted: apoc.*,atag.*
     volumes:
       - plugins:/plugins
-      - data:/data
+      # Bind mount in the project folder (git-ignored), so the data survives
+      # 'docker compose down' and the import does not run again.
+      - ./db/neo4j-data:/data
     healthcheck:
       test: ["CMD", "cypher-shell", "-u", "neo4j", "-p", "password", "RETURN 1"]
       interval: 10s
       retries: 30
 
-  # Runs the import once neo4j is up. Do NOT re-run on an existing database:
-  # the script uses CREATE and duplicates text nodes. For a clean reimport:
-  # docker compose down && docker volume rm gbs-projekt_data && docker compose up -d
+  # Runs the import once neo4j is up, but only into an empty database
+  # (db/import/import-once.sh). The import script uses CREATE, so it must never
+  # run twice: a marker node (:ImportStatus {name:'ri-import'}) records whether
+  # the import is 'running', 'failed' or 'complete'. On every later start setup
+  # sees 'complete' and exits successfully without creating anything. If an
+  # earlier import broke off, setup exits with an error and creates nothing.
+  # Clean reimport: docker compose down, delete db/neo4j-data, docker compose up -d
   setup:
     image: neo4j:5.26
     depends_on:
       neo4j:
         condition: service_healthy
+      fetch-script:
+        condition: service_completed_successfully
     volumes:
       - scripts:/scripts
-    command: cypher-shell -a neo4j://neo4j:7687 -u neo4j -p password -f /scripts/setup.cyp
+      - ./db/import/import-once.sh:/import-once.sh:ro
+    command: bash /import-once.sh
 
 volumes:
   plugins:
-  data:
   scripts:
