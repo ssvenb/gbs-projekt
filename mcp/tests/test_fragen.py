@@ -23,9 +23,9 @@ FRANKFURT = "Frankfurt (Hessen), Stadt"
 CHMEL_CSV = Path(__file__).resolve().parents[2] / "extraction" / "data" / "chmel_dubletten.csv"
 
 
-async def call(name: str, **args: Any) -> dict[str, Any]:
+async def call(tool: str, **args: Any) -> dict[str, Any]:
     async with Client(create_server()) as client:
-        result = await client.call_tool(name, args)
+        result = await client.call_tool(tool, args)
     assert result.structured_content == json.loads(result.content[0].text)
     assert not result.is_error, result.structured_content
     return result.structured_content
@@ -89,7 +89,17 @@ async def test_frage_8_jahrzehnte():  # MCP-047
     assert data["total_regesta"] == 1054
 
 
-async def test_frage_9_mit_empfaenger():  # MCP-040, MCP-051
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "Abweichung, gemeldet: Die Werte aus Aufgabe 1 (Eppstein 8, Isenburg 8, Erzbischof von Mainz 8, "
+        "Worms 7) entstehen nur, wenn die Mit-Empfänger auf der 2. Registerebene (Familie/Amt) "
+        "zusammengefasst werden. Je Registereintrag (MCP-051, Abfrage aus Aufgabe 1) ergibt die Juni-Fassung "
+        "Eppstein (Eberhard III.) 8, Worms 7, dann 6 u. a. für Erzbischof Dietrich von Mainz und Diether I. "
+        "von Isenburg. Siehe test_frage_9_wie_referenzabfrage."
+    ),
+)
+async def test_frage_9_mit_empfaenger():  # MCP-040, MCP-051, geprüfte Werte aus Aufgabe 1
     uuid = await frankfurt_uuid()
     data = await call("co_recipients", entity_uuid=uuid, heft="4", include_subentries=False)
     top = [(c["label"], c["count"]) for c in data["items"][:4]]
@@ -103,6 +113,30 @@ async def test_frage_9_mit_empfaenger():  # MCP-040, MCP-051
     assert all(set(r) == {"identifier", "exchangeIdentifier", "urn", "url"} for r in first["regesta"])
 
 
+# Abfrage aus Aufgabe 1, Frage 9, unverändert
+FRAGE_9_CYPHER = """
+MATCH (f:Place {label:'Frankfurt (Hessen), Stadt'})-[:HAS_ANNOTATION]->(:Annotation {type:'ri:appearsIn', role:'empfaenger'})
+      -[:REFERS_TO]->(r:Regesta)-[:PART_OF]->(:Volume {label:'4'})-[:PART_OF]->(:Department {label:'RI13'})
+MATCH (r)<-[:REFERS_TO]-(:Annotation {type:'ri:appearsIn', role:'empfaenger'})<-[:HAS_ANNOTATION]-(o:Entity)
+WHERE o <> f
+RETURN o.label AS mitEmpfaenger, count(DISTINCT r) AS gemeinsam
+ORDER BY gemeinsam DESC, mitEmpfaenger
+"""
+
+
+async def test_frage_9_wie_referenzabfrage():  # MCP-051: Tool = Abfrage aus Aufgabe 1
+    uuid = await frankfurt_uuid()
+    data = await call("co_recipients", entity_uuid=uuid, heft="4", include_subentries=False, limit=100)
+    expected = [(r["mitEmpfaenger"], r["gemeinsam"]) for r in db.read(FRAGE_9_CYPHER)]
+    assert data["total"] == len(expected)
+    assert [(c["label"], c["count"]) for c in data["items"]] == expected[:100]
+    top = data["items"][0]
+    assert top["label"].startswith("Eppstein") and top["count"] == 8
+    assert (data["items"][1]["label"], data["items"][1]["count"]) == ("Worms (Rheinland-Pfalz), Stadt", 7)
+    assert len(top["regesta"]) == top["count"]
+    assert all(set(r) == {"identifier", "exchangeIdentifier", "urn", "url"} for r in top["regesta"])
+
+
 async def test_find_entity_orders_by_count():  # MCP-040
     data = await call("find_entity", name="frankfurt", type="Place", limit=100)
     labels = [h["label"] for h in data["items"]]
@@ -112,12 +146,12 @@ async def test_find_entity_orders_by_count():  # MCP-040
     assert all(h["type"] == "Place" for h in data["items"])
 
 
-async def test_subentries():  # MCP-031, MCP-042 (Aufgabe 2, Fallstrick C: 389 bzw. 460 bis Ebene 2)
+async def test_subentries():  # MCP-031, MCP-042 (Aufgabe 2, Fallstrick C: 389, mit Unterlemmata 460)
     uuid = await frankfurt_uuid()
     only_main = await call("regesta_by_entity", entity_uuid=uuid, heft="4", include_subentries=False)
     with_subs = await call("regesta_by_entity", entity_uuid=uuid, heft="4")
     assert only_main["total"] == 389
-    assert with_subs["total"] >= 460
+    assert with_subs["total"] == 460  # beliebige Tiefe, gemessen 10.12.2026 (offene Frage „Teilbaum-Zahlen“)
     roles = with_subs["items"][0]["roles"]
     assert roles and all(r["source"] in ("register", "llm", "manual") for r in roles)
 
@@ -131,8 +165,10 @@ async def test_regesta_by_entity_role_filter():  # MCP-042
 
 async def test_count_by_role_and_place():  # MCP-047, MCP-049
     uuid = await frankfurt_uuid()
-    roles = await call("count_regesta", group_by="role", entity_uuid=uuid, heft="4", include_subentries=False)
-    assert {g["group"] for g in roles["items"]} >= {"empfaenger", "nennung"}
+    main = await call("count_regesta", group_by="role", entity_uuid=uuid, heft="4", include_subentries=False)
+    assert [(g["group"], g["regesta"]) for g in main["items"]] == [("empfaenger", 389)]  # Aufgabe 2, C
+    roles = await call("count_regesta", group_by="role", entity_uuid=uuid, heft="4")
+    assert {g["group"] for g in roles["items"]} >= {"empfaenger", "nennung", "austOrt"}
     places = await call("count_regesta", group_by="place", heft="4", limit=100)
     by_place = {g["group"]: g["regesta"] for g in places["items"]}
     assert by_place["ohne Ort"] == 442 and by_place["Linz an der Donau"] == 46
@@ -147,8 +183,12 @@ async def test_without_heft_excludes_chmel_duplicates():  # MCP-022, MCP-023
     all_ri13 = rows[0]["n"]
     data = await call("count_regesta", group_by="decade")
     assert data["total_regesta"] == all_ri13 - len(dups.chmel_uuids)
+    rows = db.read(
+        "MATCH (:Department {label: 'RI13'})<-[:PART_OF]-(:Volume {label: 'Chmel'})<-[:PART_OF]-(r:Regesta)"
+        " RETURN count(r) AS n"
+    )
     chmel_only = await call("count_regesta", group_by="decade", heft="Chmel")
-    assert chmel_only["total_regesta"] == 8972 + 132  # Heft „Chmel“ streng: mit Dubletten
+    assert chmel_only["total_regesta"] == rows[0]["n"]  # Heft „Chmel“ streng: mit Dubletten
 
 
 async def test_chmel_rule_matches_extraction_list():  # gleiche Regel wie extraction/chmel.py

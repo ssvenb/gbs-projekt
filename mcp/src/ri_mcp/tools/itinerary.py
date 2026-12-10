@@ -28,9 +28,20 @@ WITH place,
      count(DISTINCT r) AS regesta,
      count(DISTINCT CASE WHEN trim(coalesce(r.origPlaceOfIssue, '')) STARTS WITH '[' THEN r END) AS inferred,
      min(r.startDate) AS first, max(r.endDate) AS last,
-     [n IN collect(nodes[0]) WHERE n.latitude IS NOT NULL AND n.longitude IS NOT NULL] AS located
-RETURN place, regesta, inferred, first, last,
-       toFloatOrNull(located[0].latitude) AS latitude, toFloatOrNull(located[0].longitude) AS longitude
+     collect(DISTINCT nodes[0]) AS places
+// Koordinaten des Orts: nach dem Import als Annotation (Fallstrick O), vorher als Eigenschaft
+OPTIONAL CALL (places) {
+  UNWIND places AS n
+  WITH n,
+       coalesce(n.latitude, head(COLLECT {
+         MATCH (n)-[:HAS_ANNOTATION]->(x:Annotation {type: 'latitude'}) RETURN x.value AS v })) AS lat,
+       coalesce(n.longitude, head(COLLECT {
+         MATCH (n)-[:HAS_ANNOTATION]->(x:Annotation {type: 'longitude'}) RETURN x.value AS v })) AS lon
+  WHERE lat IS NOT NULL AND lon IS NOT NULL
+  WITH lat, lon ORDER BY n.uuid LIMIT 1
+  RETURN toFloatOrNull(lat) AS latitude, toFloatOrNull(lon) AS longitude
+}
+RETURN place, regesta, inferred, first, last, latitude, longitude
 ORDER BY regesta DESC, place
 """
 )

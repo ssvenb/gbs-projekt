@@ -35,7 +35,9 @@ def _db_reachable() -> bool:
     if _reachable is None:
         db.configure(db_settings())
         try:
-            rows = db.read("MATCH (:Department {label: 'RI13'})<-[:PART_OF]-(v:Volume {label: '4'}) RETURN count(v) AS n")
+            rows = db.read(
+                "MATCH (:Department {label: 'RI13'})<-[:PART_OF]-(v:Volume {label: '4'}) RETURN count(v) AS n"
+            )
             _reachable = bool(rows and rows[0]["n"])
         except Exception:
             _reachable = False
