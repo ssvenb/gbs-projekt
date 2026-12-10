@@ -198,8 +198,12 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
   ihrem Teilbaum nach MCP-031, dessen Einträge nicht selbst als Mit-Empfänger erscheinen), jeweils
   mit `uuid`, `label`, der Zahl gemeinsamer Regesten und deren Liste mit den Feldern aus MCP-008,
   absteigend nach Zahl geordnet, eingeschränkt durch den optionalen Filter `heft` (Frage 9, Heft 4,
-  „Frankfurt (Hessen), Stadt“, `include_subentries: false`: Herren von Eppstein 8, Grafen von
-  Isenburg 8, Erzbischof von Mainz 8, Worms 7).
+  „Frankfurt (Hessen), Stadt“, `include_subentries: false`, pro Registereintrag: Eppstein //
+  Herren von Eppstein-Königstein // Eberhard III. 8, Worms 7, danach sieben Einträge mit 6, u. a.
+  Mainz // Erzbischof und Kurfürst // Dietrich und Isenburg // … // Diether I.).
+  *Änderung 10.12.2026:* Prüfwert korrigiert, bisher „Herren von Eppstein 8, Grafen von Isenburg 8,
+  Erzbischof von Mainz 8, Worms 7“ (auf Registerebene 2 zusammengefasst); Entscheidung des Teams,
+  siehe [Aufgabe 1, Frage 9](../aufgaben/Aufgabe1_Frankfurt_RI_XIII_H4.md).
 
 ### Für alle Tools
 

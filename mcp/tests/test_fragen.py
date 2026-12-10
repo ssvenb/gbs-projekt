@@ -89,25 +89,31 @@ async def test_frage_8_jahrzehnte():  # MCP-047
     assert data["total_regesta"] == 1054
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Abweichung, gemeldet: Die Werte aus Aufgabe 1 (Eppstein 8, Isenburg 8, Erzbischof von Mainz 8, "
-        "Worms 7) entstehen nur, wenn die Mit-Empfänger auf der 2. Registerebene (Familie/Amt) "
-        "zusammengefasst werden. Je Registereintrag (MCP-051, Abfrage aus Aufgabe 1) ergibt die Juni-Fassung "
-        "Eppstein (Eberhard III.) 8, Worms 7, dann 6 u. a. für Erzbischof Dietrich von Mainz und Diether I. "
-        "von Isenburg. Siehe test_frage_9_wie_referenzabfrage."
-    ),
-)
+# Geprüfte Werte zu Frage 9 pro Registereintrag (Aufgabe 1, korrigiert am 10.12.2026, Juni-Fassung 182ce5fc)
+FRAGE_9 = [
+    ("Eppstein (nö. Wiesbaden, Hessen), Schloß // Herren von Eppstein-Königstein // Eberhard III.", 8),
+    ("Worms (Rheinland-Pfalz), Stadt", 7),
+    ("Eppstein (nö. Wiesbaden, Hessen), Schloß // Herren von Eppstein-Münzenberg // Gottfried VIII.", 6),
+    ("Friedberg (Hessen), Stadt", 6),
+    ("Gelnhausen (nö. Frankfurt, Hessen), Stadt", 6),
+    ("Isenburg (nö. Neuwied, Rheinland-Pfalz), Herren bzw. Grafen von ~ // Herren bzw. Grafen von "
+     "Isenburg-Büdingen // Diether I.", 6),
+    ("Mainz (Rheinland-Pfalz), Stadt // Erzbischof und Kurfürst // Dietrich (Schenk von Erbach)", 6),
+    ("Speyer (Rheinland-Pfalz), Stadt", 6),
+    ("Wetzlar (Hessen), Stadt", 6),
+    ("Köln (Nordrhein-Westfalen), Stadt", 5),
+    ("Mainz (Rheinland-Pfalz), Stadt", 5),
+]
+
+
 async def test_frage_9_mit_empfaenger():  # MCP-040, MCP-051, geprüfte Werte aus Aufgabe 1
     uuid = await frankfurt_uuid()
     data = await call("co_recipients", entity_uuid=uuid, heft="4", include_subentries=False)
-    top = [(c["label"], c["count"]) for c in data["items"][:4]]
-    counts = [n for _, n in top]
-    assert counts == [8, 8, 8, 7], top
-    labels = " | ".join(label for label, _ in top)
-    for name in ("Eppstein", "Isenburg", "Mainz", "Worms"):
-        assert name in labels, top
+    top = [(c["label"], c["count"]) for c in data["items"][: len(FRAGE_9)]]
+    assert [n for _, n in top] == [n for _, n in FRAGE_9], top
+    for (label, _), (prefix, _) in zip(top, FRAGE_9):
+        assert label.startswith(prefix), (label, prefix)
+    assert data["items"][len(FRAGE_9)]["count"] < 5  # keine weiteren Einträge mit 5 oder mehr
     first = data["items"][0]
     assert len(first["regesta"]) == first["count"]
     assert all(set(r) == {"identifier", "exchangeIdentifier", "urn", "url"} for r in first["regesta"])
