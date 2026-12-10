@@ -14,7 +14,7 @@ Weiterführend:
 Reihenfolge beim Start:
 
 1. **Neo4j:** `docker compose up -d` im Repo-Root. Der erste Import lädt die Daten live von gitlab.rlp.net und dauert gut 30 Minuten. Browser: http://localhost:7474 (`neo4j` / `password`).
-2. **MCP-Server** (sobald vorhanden)
+2. **MCP-Server:** siehe [mcp/README.md](mcp/README.md) (`uv sync`, `.env` aus `.env.example`, `uv run ri-mcp`)
 3. **Backend:** siehe [backend/README.md](backend/README.md) (`uv sync`, `.env` aus `.env.example`, `uv run uvicorn backend.main:app --reload`)
 4. **Frontend:** siehe [frontend/README.md](frontend/README.md) (`npm install`, `npm run dev`)
 

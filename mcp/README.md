@@ -39,3 +39,31 @@ uv run ri-mcp
 
 Der Server ist dann unter `http://127.0.0.1:8001/mcp/` erreichbar. Das ist der Standardwert von
 `MCP_NEO4J_URL` im [Backend](../backend/README.md).
+
+## Tools
+
+| Tool | Zweck |
+|---|---|
+| `search_regesta` | Regesten nach Text, Heft, Zeitraum und Ausstellungsort filtern |
+| `get_regest` | ein Regest vollständig, mit Registereinträgen und Chmel-Dubletten |
+| `find_entity` | Registereinträge suchen, mit Zahl der Regesten |
+| `regesta_by_entity` | Regesten zu einem Registereintrag, mit Rollen und Herkunft |
+| `itinerary` | Zahl der Regesten je Ausstellungsort |
+| `count_regesta` | Zahl der Regesten je Jahr, Jahrzehnt, Ort oder Rolle |
+| `co_recipients` | andere Empfänger derselben Regesten |
+
+Parameter, Ergebnisformat und Fehlercodes stehen in [REQUIREMENTS.md](REQUIREMENTS.md); die
+Schemas liefert der Server selbst (`tools/list`). Ohne `heft` werten die Tools ganz RI XIII ohne
+Chmel-Dubletten aus. Die Dubletten berechnet der Server beim ersten Tool-Aufruf aus der Datenbank.
+
+## Tests
+
+```bash
+uv run pytest
+```
+
+Die Tests in `tests/test_fragen.py` und ein Teil von `tests/test_http.py` laufen gegen die lokale
+Neo4j und prüfen die geprüften Zahlen aus Aufgabe 1 (Fragen 1, 2, 5, 8, 9). Zugang wie oben über
+`NEO4J_*`; ohne `NEO4J_USER` nehmen die Tests `neo4j`/`password` aus `docker-compose.yml`. Ist
+die Datenbank nicht erreichbar, werden diese Tests übersprungen. Alle übrigen Tests brauchen
+keine Datenbank.
