@@ -18,9 +18,35 @@ Reihenfolge beim Start:
 3. **Backend:** siehe [backend/README.md](backend/README.md) (`uv sync`, `.env` aus `.env.example`, `uv run uvicorn backend.main:app --reload`)
 4. **Frontend:** siehe [frontend/README.md](frontend/README.md) (`npm install`, `npm run dev`)
 
-> **Achtung:** Den `setup`-Container **nicht erneut ausführen** (auch nicht per `docker compose run --rm setup`). Das Import-Skript legt Textknoten mit `CREATE` an; ein zweiter Lauf erzeugt Dubletten. Bei einem abgebrochenen oder kaputten Import das Volume `gbs-projekt_data` löschen und neu importieren.
->
-> Neo4j stoppen und wieder starten (Docker Desktop oder `docker compose stop` / `docker start gbs-projekt-neo4j-1`) ist unproblematisch, die Daten liegen im Volume.
+### Datenbank und einmaliger Import
+
+- Die Daten liegen im Projektordner unter `db/neo4j-data/` (Bind-Mount, steht in `.gitignore`). Sie bleiben bei `docker compose stop`, `down` und beim Neustart erhalten.
+- Der Import läuft nur in eine **leere** Datenbank ([db/import/import-once.sh](db/import/import-once.sh)). Sein Stand steht im Knoten `(:ImportStatus {name: 'ri-import'})`, `status` ist `running`, `failed` oder `complete`. Ein Unique-Constraint auf `ImportStatus.name` verhindert, dass zwei gleichzeitig gestartete `setup` beide importieren.
+- Jeder weitere Start (`docker compose up`, Start-Button in Docker Desktop, `docker compose run --rm setup`) sieht `complete`, meldet „Import bereits abgeschlossen …, wird übersprungen.“ und legt nichts an. Dafür braucht es kein Netz: Das atag-Plugin wird nur geladen, wenn es fehlt, und das Importskript wird nur gebraucht, wenn wirklich importiert wird.
+- **Unvollständiger Import:** Bricht der Import ab (Netzaussetzer, Container gestoppt), bleibt der Status `running` oder `failed`. `setup` endet dann bei jedem Start mit einem Fehler und importiert nichts, damit keine Dubletten entstehen. Dasselbe gilt, wenn eine Abfrage von `setup` scheitert oder die Datenbank Daten ohne Marker enthält. Prüfen lässt sich der Stand im Browser mit `MATCH (m:ImportStatus) RETURN m`.
+- **Sauber neu importieren:**
+
+  ```sh
+  docker compose down
+  rm -rf db/neo4j-data   # Linux: Ordner gehört dem Neo4j-Benutzer, dann
+                         # sudo rm -rf db/neo4j-data
+  docker compose up -d
+  ```
+
+  Unter Windows/macOS den Ordner `db/neo4j-data` im Explorer bzw. Finder löschen.
+- **Umstieg von einer älteren Version** (Daten im Docker-Volume `gbs-projekt_data`): Die neue Konfiguration nutzt das Volume nicht mehr. Beim ersten `docker compose up -d` nach dem Update ist `db/neo4j-data` leer, und der Import läuft **einmal neu** (gut 20 Minuten, Daten werden live geladen). Danach wird er übersprungen. Das alte Volume bleibt verwaist liegen. Es enthält oft Dubletten und hat keinen Marker, deshalb nicht übernehmen, sondern löschen, sobald der neue Import fertig ist:
+
+  ```sh
+  docker volume ls | grep _data       # Name prüfen, meist gbs-projekt_data
+  docker volume rm gbs-projekt_data
+  ```
+
+  Alternativ in Docker Desktop unter „Volumes“ löschen.
+- **Windows:** Unter Docker Desktop für Windows kann der Bind-Mount den Import und die Datenbank deutlich verlangsamen, wenn das Repo auf einem Windows-Laufwerk (`C:\…`) liegt. Schneller ist es, das Repo im WSL-2-Dateisystem zu klonen (z. B. `~/gbs-projekt` in Ubuntu) und `docker compose` dort zu starten. Gemessen ist das nicht.
+- **Feste Datenfassung:** Der Import lädt `RI_alles.csv` fest in der Fassung vom Juni 2026 (gitlab-Commit `182ce5fc`). Der Dienst `fetch-script` ([db/import/fetch-import-script.sh](db/import/fetch-import-script.sh)) schreibt die URL im RAMEN-Skript entsprechend um. Scheitert der Download oder greift der Pin nicht mehr (URL upstream geändert), legt er kein Importskript ab. `setup` meldet den Grund dann nur, wenn ein Import nötig ist. Eine fertige Datenbank startet weiter. Grund für den Pin: Die Fassung vom 2026-12-10 (`ee185d4d`) enthält Oxygen-Bearbeitungsmarken (`<?oxy_insert_start …?>`, z. B. in RCI Nördlingen n. 2037), an denen `atag.text.import.html` mit `Unknown node type: <!--?oxy_insert_end-->` scheitert. Die übrigen Quellen (Orte, Register) werden weiter live geladen. Den Pin erst ändern, wenn die neue Fassung nachweislich vollständig importiert.
+- **Tests** (brauchen Docker, laufen gegen Wegwerf-Container):
+  - `db/import/test_import_once.sh`: Importsteuerung gegen ein Wegwerf-Neo4j, etwa 3 Minuten
+  - `db/import/test_fetch_import_script.sh`: Download und Pin mit lokalen Testdateien
 
 ## 2. Issues und Board
 
