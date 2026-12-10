@@ -1,12 +1,10 @@
 # Anforderungen an den Neo4j-MCP-Server
 
-> Anforderungen an den Neo4j-MCP-Server; Zielort ist `mcp/`, die Datei wird bei der Umsetzung dorthin verschoben.
-
 **Stand:** 10.12.2026 · **Bereich:** MCP · **Umfang:** Meilensteine W1/W2 (Basis-Tools)
 
 Dieser Text legt fest, was der Neo4j-MCP-Server leisten muss. Wie er gebaut ist, steht in
-[ARCHITECTURE.md](ARCHITECTURE.md). Fachliche Grundlage: [Aufgabe 1, Abschnitt 2.1](aufgaben/Aufgabe1_Frankfurt_RI_XIII_H4.md)
-(Tools, Fragen, geprüfte Zahlen) und [Aufgabe 2](aufgaben/aufgabe2_fallstricke.md) (Fallstricke).
+[ARCHITECTURE.md](ARCHITECTURE.md). Fachliche Grundlage: [Aufgabe 1, Abschnitt 2.1](../aufgaben/Aufgabe1_Frankfurt_RI_XIII_H4.md)
+(Tools, Fragen, geprüfte Zahlen) und [Aufgabe 2](../aufgaben/aufgabe2_fallstricke.md) (Fallstricke).
 Wo diese Unterlagen und die Anforderungen hier voneinander abweichen, gelten die Anforderungen.
 
 Jede Anforderung hat eine feste ID (`MCP-nnn`). Eine ID wird nie neu vergeben, auch wenn die

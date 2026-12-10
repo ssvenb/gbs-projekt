@@ -1,9 +1,7 @@
 # Architektur des Neo4j-MCP-Servers
 
-> Architektur des Neo4j-MCP-Servers; Zielort ist `mcp/`, die Datei wird bei der Umsetzung dorthin verschoben.
-
 Wie der Server gebaut ist. Was er leisten muss, steht in [REQUIREMENTS.md](REQUIREMENTS.md).
-Einordnung in das Gesamtsystem: [Systemarchitektur](aufgaben/Aufgabe3_Systemarchitektur/README.md).
+Einordnung in das Gesamtsystem: [Systemarchitektur](../aufgaben/Aufgabe3_Systemarchitektur/README.md).
 
 ## Einordnung
 
