@@ -259,7 +259,8 @@ Der Chatbot schreibt kein freies Cypher, sondern ruft feste Tools auf. Alle Tool
   RETURN o.label AS mitEmpfaenger, count(DISTINCT r) AS gemeinsam
   ORDER BY gemeinsam DESC LIMIT 15;
   ```
-- **Ergebnis (geprüft):** Herren von Eppstein 8 · Grafen von Isenburg 8 · Erzbischof von Mainz 8 · Worms 7 · Wetzlar 6 · Friedberg 6 · Speyer 6 · Gelnhausen 6 · Köln 5 · Stadt Mainz 5
+- **Ergebnis (geprüft, pro Registereintrag, Juni-Fassung `182ce5fc` von `RI_alles.csv`):** Eppstein // Herren von Eppstein-Königstein // Eberhard III. 8 · Worms 7 · je 6: Eppstein // Herren von Eppstein-Münzenberg // Gottfried VIII., Friedberg, Gelnhausen, Isenburg // Herren bzw. Grafen von Isenburg-Büdingen // Diether I., Mainz // Erzbischof und Kurfürst // Dietrich (Schenk von Erbach), Speyer, Wetzlar · je 5: Köln, Stadt Mainz
+  > **Änderung 10.12.2026:** Bisher stand hier „Herren von Eppstein 8 · Grafen von Isenburg 8 · Erzbischof von Mainz 8 · Worms 7“ (danach Wetzlar 6 · Friedberg 6 · Speyer 6 · Gelnhausen 6 · Köln 5 · Stadt Mainz 5). Die ersten drei Werte entstanden durch Zusammenfassen der Mit-Empfänger auf Registerebene 2 (Familie bzw. Amt, z. B. „Mainz // Erzbischof und Kurfürst“). Die Cypher-Abfrage oben und das Tool `co_recipients` (MCP-051) zählen dagegen pro Registereintrag; neue Werte siehe oben. Entscheidung des Teams: Die Prüfwerte werden angepasst, das Tool bleibt unverändert (keine Gruppierung nach Registerebene 2).
 - **Fallstrick:** „Frankfurt“ gibt es als Registereintrag mit vielen Untereinträgen („// AO“, „// Kirchen und Klöster // Bartholomäusstift“ …) und zusätzlich als normierten Ort „Frankfurt am Main“. `find_entity` muss die Kandidaten zur Auswahl anbieten.
 
 #### Frage 10: Welche einzelnen Personen begünstigte der König in Frankfurt? *(Ergänzung)*

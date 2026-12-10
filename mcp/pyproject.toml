@@ -1,0 +1,25 @@
+[project]
+name = "ri-mcp"
+version = "0.1.0"
+description = "Neo4j-MCP-Server für den Regesta-Imperii-Chatbot (RI XIII)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "mcp>=2.3.0",
+    "neo4j>=6.4.1",
+]
+
+[project.scripts]
+ri-mcp = "ri_mcp.server:main"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

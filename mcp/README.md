@@ -1,5 +1,78 @@
-# MCP-Server
+# Neo4j-MCP-Server
 
-Dieser Ordner ist für den projektspezifischen Neo4j-MCP-Server und seine Tools vorgesehen. In diesem Branch liegt hier noch keine Server-Implementierung. Die Implementierung wird in [Issue #17](https://github.com/ssvenb/gbs-projekt/issues/17) bearbeitet.
+Projektspezifischer MCP-Server für den Regesta-Imperii-Chatbot. Er bietet dem Backend über das
+Model Context Protocol (Transport Streamable HTTP) feste Tools zur Abfrage der Neo4j-Datenbank an.
+Das LLM schreibt kein Cypher, es wählt nur Tools und Parameter.
 
-Der MCP-Client im [Backend](../backend/README.md) verwendet `MCP_NEO4J_URL` für die Verbindung zu einem laufenden Server. Die geplanten Tools und ihre fachlichen Anforderungen stehen im [Arbeitsplan](../ARBEITSPLAN.md) und in der [Systemarchitektur](../aufgaben/Aufgabe3_Systemarchitektur/README.md).
+- [REQUIREMENTS.md](REQUIREMENTS.md): was der Server leisten muss (MCP-001 bis MCP-060)
+- [ARCHITECTURE.md](ARCHITECTURE.md): wie er gebaut ist
+- Fachliche Grundlage: [Aufgabe 1](../aufgaben/Aufgabe1_Frankfurt_RI_XIII_H4.md),
+  [Aufgabe 2 – Fallstricke](../aufgaben/aufgabe2_fallstricke.md)
+
+## Voraussetzungen
+
+- Python 3.12+ und [uv](https://docs.astral.sh/uv/)
+- Eine laufende Neo4j mit dem RI-Import (`docker compose up -d` im Repo-Root, siehe
+  [CONTRIBUTING.md](../CONTRIBUTING.md))
+
+## Konfiguration
+
+Die Datei `.env` im Verzeichnis `mcp/` aus `.env.example` anlegen und die Zugangsdaten eintragen.
+Die `.env` gehört nicht ins Repository.
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `NEO4J_URI` | `neo4j://localhost:7687` | Adresse der Neo4j-Instanz |
+| `NEO4J_USER` | – | Benutzer mit Leserechten (#12) |
+| `NEO4J_PASSWORD` | – | Passwort, nur in `.env` |
+| `MCP_HOST` | `127.0.0.1` | Adresse, auf der der Server lauscht |
+| `MCP_PORT` | `8001` | Port; der Pfad ist `/mcp/` |
+
+## Start
+
+Im Verzeichnis `mcp/`:
+
+```bash
+uv sync
+uv run ri-mcp
+```
+
+Der Server ist dann unter `http://127.0.0.1:8001/mcp/` erreichbar. Das ist der Standardwert von
+`MCP_NEO4J_URL` im [Backend](../backend/README.md).
+
+## Tools
+
+| Tool | Zweck |
+|---|---|
+| `search_regesta` | Regesten nach Text, Heft, Zeitraum und Ausstellungsort filtern |
+| `get_regest` | ein Regest vollständig, mit Registereinträgen und Chmel-Dubletten |
+| `find_entity` | Registereinträge suchen, mit Zahl der Regesten |
+| `regesta_by_entity` | Regesten zu einem Registereintrag, mit Rollen und Herkunft |
+| `itinerary` | Zahl der Regesten je Ausstellungsort |
+| `count_regesta` | Zahl der Regesten je Jahr, Jahrzehnt, Ort oder Rolle |
+| `co_recipients` | andere Empfänger derselben Regesten |
+
+Parameter, Ergebnisformat und Fehlercodes stehen in [REQUIREMENTS.md](REQUIREMENTS.md); die
+Schemas liefert der Server selbst (`tools/list`). Ohne `heft` werten die Tools ganz RI XIII ohne
+Chmel-Dubletten aus.
+
+**Chmel-Dubletten:**
+- Der Server berechnet die Dubletten beim ersten Tool-Aufruf aus der Datenbank und behält sie bis
+  zum Neustart. **Nach einem Neuimport der Datenbank den MCP-Server neu starten.**
+- Die Regel in `src/ri_mcp/chmel.py` ist eine Kopie der Regel aus
+  `extraction/src/extraction/chmel.py` (getrennte uv-Projekte). Sie muss mit ihr übereinstimmen:
+  Wer eine der beiden ändert, ändert die andere mit. `tests/test_chmel_extraction.py` vergleicht
+  beide ohne Datenbank, `tests/test_fragen.py` das Ergebnis mit
+  `extraction/data/chmel_dubletten.csv`.
+
+## Tests
+
+```bash
+uv run pytest
+```
+
+Die Tests in `tests/test_fragen.py` und ein Teil von `tests/test_http.py` laufen gegen die lokale
+Neo4j und prüfen die geprüften Zahlen aus Aufgabe 1 (Fragen 1, 2, 5, 8, 9). Zugang wie oben über
+`NEO4J_*`; ohne `NEO4J_USER` nehmen die Tests `neo4j`/`password` aus `docker-compose.yml`. Ist
+die Datenbank nicht erreichbar, werden diese Tests übersprungen. Alle übrigen Tests brauchen
+keine Datenbank.
