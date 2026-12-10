@@ -1,0 +1,185 @@
+"""Integration gegen die lokale Neo4j: geprüfte Zahlen aus Aufgabe 1 (MCP-059).
+
+Ohne erreichbare Datenbank werden diese Tests übersprungen (MCP-060). Weicht eine Zahl ab, ist
+die Ursache zu klären und zu melden, nicht der Prüfwert anzupassen.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from mcp import Client
+
+from ri_mcp import chmel, db
+from ri_mcp.server import create_server
+
+pytestmark = [pytest.mark.anyio, pytest.mark.usefixtures("live_db")]
+
+FRANKFURT = "Frankfurt (Hessen), Stadt"
+CHMEL_CSV = Path(__file__).resolve().parents[2] / "extraction" / "data" / "chmel_dubletten.csv"
+
+
+async def call(name: str, **args: Any) -> dict[str, Any]:
+    async with Client(create_server()) as client:
+        result = await client.call_tool(name, args)
+    assert result.structured_content == json.loads(result.content[0].text)
+    assert not result.is_error, result.structured_content
+    return result.structured_content
+
+
+async def frankfurt_uuid() -> str:
+    hits = (await call("find_entity", name="Frankfurt", type="Place", limit=100))["items"]
+    return next(h["uuid"] for h in hits if h["label"] == FRANKFURT)
+
+
+async def test_frage_1_urkunden_1442_in_frankfurt():  # MCP-036
+    data = await call(
+        "search_regesta", place="Frankfurt am Main", heft="4", date_from="1442", date_to="1442"
+    )
+    assert data["total"] == 19
+    assert data["truncated"] is False and len(data["items"]) == 19
+    items = data["items"]
+    assert items[0]["start_date"] == "1442-05-30" and items[-1]["start_date"] == "1442-08-14"
+    assert sum(i["place_inferred"] for i in items) == 2
+    ids = {i["identifier"] for i in items}
+    assert {f"[RI XIII] H. 4 n. {n}" for n in (21, 31, 32, 35, 41)} <= ids
+    for i in items:
+        assert i["place"] == "Frankfurt am Main"
+        assert i["url"] == "https://www.regesta-imperii.de/id/" + i["exchangeIdentifier"]
+    assert [i["start_date"] for i in items] == sorted(i["start_date"] for i in items)  # MCP-012
+
+
+async def test_frage_1_place_ignores_case():  # MCP-036
+    data = await call("search_regesta", place="frankfurt am main", heft="4", date_from="1442", date_to="1442")
+    assert data["total"] == 19
+
+
+async def test_frage_2_itinerar_heft_4():  # MCP-045, MCP-046, MCP-029
+    data = await call("itinerary", heft="4")
+    top = [(p["place"], p["regesta"]) for p in data["items"][:5]]
+    assert top == [
+        ("Wiener Neustadt", 132), ("Graz", 110), ("Wien", 100), ("Linz an der Donau", 46),
+        ("Frankfurt am Main", 41),
+    ]
+    assert data["without_place"] == 442
+    assert all(p["place"] != "-" for p in data["items"])
+    frankfurt = next(p for p in data["items"] if p["place"] == "Frankfurt am Main")
+    assert frankfurt["latitude"] is not None and frankfurt["longitude"] is not None
+
+
+async def test_frage_5_landfrieden():  # MCP-037
+    data = await call("get_regest", identifier="[RI XIII] H. 4 n. 41")
+    regest = data["regest"]
+    assert regest["summary"] and len(regest["summary"]) <= 4000
+    assert regest["url"].startswith("https://www.regesta-imperii.de/id/")
+    assert regest["entities"] and all(e["source"] in ("register", "llm", "manual") for e in regest["entities"])
+    assert "[1]" not in regest["summary"]  # MCP-030
+
+
+async def test_frage_8_jahrzehnte():  # MCP-047
+    data = await call("count_regesta", group_by="decade", heft="4")
+    groups = [(g["group"], g["regesta"]) for g in data["items"]]
+    assert groups == [
+        ("1440er", 171), ("1450er", 124), ("1460er", 198), ("1470er", 328), ("1480er", 189), ("1490er", 44),
+    ]
+    assert data["total_regesta"] == 1054
+
+
+async def test_frage_9_mit_empfaenger():  # MCP-040, MCP-051
+    uuid = await frankfurt_uuid()
+    data = await call("co_recipients", entity_uuid=uuid, heft="4", include_subentries=False)
+    top = [(c["label"], c["count"]) for c in data["items"][:4]]
+    counts = [n for _, n in top]
+    assert counts == [8, 8, 8, 7], top
+    labels = " | ".join(label for label, _ in top)
+    for name in ("Eppstein", "Isenburg", "Mainz", "Worms"):
+        assert name in labels, top
+    first = data["items"][0]
+    assert len(first["regesta"]) == first["count"]
+    assert all(set(r) == {"identifier", "exchangeIdentifier", "urn", "url"} for r in first["regesta"])
+
+
+async def test_find_entity_orders_by_count():  # MCP-040
+    data = await call("find_entity", name="frankfurt", type="Place", limit=100)
+    labels = [h["label"] for h in data["items"]]
+    assert FRANKFURT in labels
+    counts = [h["regesta"] for h in data["items"]]
+    assert counts == sorted(counts, reverse=True)
+    assert all(h["type"] == "Place" for h in data["items"])
+
+
+async def test_subentries():  # MCP-031, MCP-042 (Aufgabe 2, Fallstrick C: 389 bzw. 460 bis Ebene 2)
+    uuid = await frankfurt_uuid()
+    only_main = await call("regesta_by_entity", entity_uuid=uuid, heft="4", include_subentries=False)
+    with_subs = await call("regesta_by_entity", entity_uuid=uuid, heft="4")
+    assert only_main["total"] == 389
+    assert with_subs["total"] >= 460
+    roles = with_subs["items"][0]["roles"]
+    assert roles and all(r["source"] in ("register", "llm", "manual") for r in roles)
+
+
+async def test_regesta_by_entity_role_filter():  # MCP-042
+    uuid = await frankfurt_uuid()
+    data = await call("regesta_by_entity", entity_uuid=uuid, heft="4", role="empfaenger", include_subentries=False)
+    assert 0 < data["total"] <= 389
+    assert all(any(r["role"] == "empfaenger" for r in i["roles"]) for i in data["items"])
+
+
+async def test_count_by_role_and_place():  # MCP-047, MCP-049
+    uuid = await frankfurt_uuid()
+    roles = await call("count_regesta", group_by="role", entity_uuid=uuid, heft="4", include_subentries=False)
+    assert {g["group"] for g in roles["items"]} >= {"empfaenger", "nennung"}
+    places = await call("count_regesta", group_by="place", heft="4", limit=100)
+    by_place = {g["group"]: g["regesta"] for g in places["items"]}
+    assert by_place["ohne Ort"] == 442 and by_place["Linz an der Donau"] == 46
+
+
+async def test_without_heft_excludes_chmel_duplicates():  # MCP-022, MCP-023
+    dups = await chmel.duplicates()
+    assert dups.chmel_uuids
+    rows = db.read(
+        "MATCH (:Department {label: 'RI13'})<-[:PART_OF]-(:Volume)<-[:PART_OF]-(r:Regesta) RETURN count(r) AS n"
+    )
+    all_ri13 = rows[0]["n"]
+    data = await call("count_regesta", group_by="decade")
+    assert data["total_regesta"] == all_ri13 - len(dups.chmel_uuids)
+    chmel_only = await call("count_regesta", group_by="decade", heft="Chmel")
+    assert chmel_only["total_regesta"] == 8972 + 132  # Heft „Chmel“ streng: mit Dubletten
+
+
+async def test_chmel_rule_matches_extraction_list():  # gleiche Regel wie extraction/chmel.py
+    with CHMEL_CSV.open(encoding="utf-8") as f:
+        expected = {(row["heft_uuid"], row["chmel_uuid"]) for row in csv.DictReader(f)}
+    assert (await chmel.duplicates()).pairs == expected
+
+
+async def test_get_regest_duplicates():  # MCP-038
+    data = await call("get_regest", identifier="[RI XIII] H. 4 n. 21")
+    assert "Chmel n. 558" in {d["identifier"] for d in data["regest"]["duplicates"]}
+    chmel_558 = await call("get_regest", identifier="Chmel n. 558")
+    assert "[RI XIII] H. 4 n. 21" in {d["identifier"] for d in chmel_558["regest"]["duplicates"]}
+
+
+async def test_injection_is_plain_text():  # MCP-055
+    data = await call("search_regesta", text="') RETURN 1 //")
+    assert data["total"] == 0
+
+
+async def test_paging():  # MCP-011, MCP-013
+    first = await call("search_regesta", heft="4", limit=10)
+    second = await call("search_regesta", heft="4", limit=10, offset=10)
+    assert first["total"] == second["total"] == 1054
+    assert first["truncated"] and len(first["items"]) == 10
+    assert not {i["identifier"] for i in first["items"]} & {i["identifier"] for i in second["items"]}
+
+
+async def test_timeout(monkeypatch):  # MCP-020
+    monkeypatch.setattr(db, "QUERY_TIMEOUT_S", 0.001)
+    async with Client(create_server()) as client:
+        result = await client.call_tool("find_entity", {"name": "e"})
+    assert result.is_error
+    assert result.structured_content["error"]["code"] == "timeout"
