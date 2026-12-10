@@ -74,6 +74,15 @@ def from_validation_error(exc: ValidationError) -> ToolFailure:
     return invalid(parameter)
 
 
+def unknown_tool(name: str, tools: list[str]) -> ToolFailure:
+    """Aufruf eines Tools, das es nicht gibt (MCP-016, MCP-021)."""
+    return ToolFailure(
+        INVALID_PARAMETER,
+        f"Das Tool '{name}' gibt es nicht. Erlaubt: {', '.join(tools)}.",
+        "name",
+    )
+
+
 def error_result(failure: ToolFailure) -> CallToolResult:
     payload = failure.to_json()
     return CallToolResult(

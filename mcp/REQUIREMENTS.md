@@ -242,9 +242,11 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
 
 - **Linkform:** Vor dem Merge an 2–3 Regesten im Browser prüfen, ob
   `https://www.regesta-imperii.de/id/<exchangeIdentifier>` auf das Regest führt (MCP-009).
-- **Teilbaum-Zahlen:** Die Zahlen zu Frage 9 und „Frankfurt (Hessen), Stadt“ (460 Regesten) sind
-  nur ohne bzw. bis zur zweiten Ebene geprüft. Die Werte mit `include_subentries: true` in
-  beliebiger Tiefe müssen einmal ermittelt und als Testwerte ergänzt werden (MCP-031).
+- ~~**Teilbaum-Zahlen:**~~ **Beantwortet.** Die Zahlen zu Frage 9 und „Frankfurt (Hessen), Stadt“
+  (460 Regesten) waren nur ohne bzw. bis zur zweiten Ebene geprüft. *Änderung 10.12.2026:* In
+  beliebiger Tiefe ermittelt (Juni-Fassung `182ce5fc`): Heft 4, „Frankfurt (Hessen), Stadt“ 460
+  Regesten mit `include_subentries: true`, 389 ohne Unterlemmata; die Tiefe über Ebene 2 hinaus
+  ändert die Zahl nicht. Als Testwerte in `tests/test_fragen.py` ergänzt (MCP-031).
 - **Belege bei Aggregaten (Abweichung von #27):** Vereinbart ist, dass `itinerary` und
   `count_regesta` nur Zahlen liefern, ohne Regesten. Belege holt das LLM mit `search_regesta` bzw.
   `regesta_by_entity` und denselben Filtern. Das Akzeptanzkriterium aus #27 („Ergebnisse mit

@@ -18,7 +18,7 @@ from ri_mcp.tools.params import (
 
 NAME = "count_regesta"
 DESCRIPTION = (
-    "Zählt Regesten je Jahr, Jahrzehnt, Ausstellungsort oder Rolle eines Registereintrags, "
+    "Zählt Regesten je Jahr, Jahrzehnt, Ausstellungsort oder Rolle (mit Herkunft) eines Registereintrags, "
     "optional gefiltert nach Heft, Zeitraum, Ort und Registereintrag (entity_uuid). Regesten mit "
     "Datumsspanne über zwei Gruppen stehen in „unsicher …“, ortlose in „ohne Ort“. Nur Zahlen, "
     "keine Regesten (Belege mit search_regesta). Für Fragen wie „Wie entwickelte sich der Kontakt "
@@ -47,7 +47,7 @@ MATCH (r)<-[:REFERS_TO]-(a:Annotation {type: 'ri:appearsIn'})<-[:HAS_ANNOTATION]
 WHERE e.uuid IN $ents AND """
     + NOT_REJECTED
     + """
-RETURN a.role AS grp, count(DISTINCT r) AS regesta
+RETURN a.role AS grp, coalesce(a.source, 'register') AS source, count(DISTINCT r) AS regesta
 """,
 }
 
@@ -59,6 +59,8 @@ WITHOUT_PLACE = "ohne Ort"
 class GroupCount(BaseModel):
     group: str
     regesta: int
+    source: str | None = None
+    """Nur bei group_by role: Herkunft der Rolle (register, llm, manual; MCP-033)."""
 
 
 class CountQuery(BaseModel):
@@ -137,8 +139,15 @@ async def count_regesta(
     else:
         rows = await db.aread(QUERIES[group_by], **params)
         groups = sorted(
-            (GroupCount(group=r["grp"] if r["grp"] is not None else WITHOUT_PLACE, regesta=r["regesta"]) for r in rows),
-            key=lambda g: (-g.regesta, g.group),
+            (
+                GroupCount(
+                    group=r["grp"] if r["grp"] is not None else WITHOUT_PLACE,
+                    regesta=r["regesta"],
+                    source=r.get("source"),
+                )
+                for r in rows
+            ),
+            key=lambda g: (-g.regesta, g.group, g.source or ""),
         )
     total_rows = await db.aread(TOTAL_QUERY, **params)
     page = groups[offset : offset + limit]

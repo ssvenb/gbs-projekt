@@ -205,3 +205,27 @@ async def test_search_result_items(server, fake_db):  # MCP-008 bis MCP-011
     assert entry["url"] == "https://www.regesta-imperii.de/id/ex41"
     assert entry["date_uncertain"] and entry["place_inferred"]
     assert entry["summary_truncated"] and len(entry["summary"]) == 300
+
+
+async def test_unknown_tool(server):  # MCP-016, MCP-021
+    async with Client(server) as client:
+        result = await client.call_tool("run_cypher", {"query": "MATCH (n) RETURN n"})
+    assert result.is_error
+    error = payload(result)["error"]
+    assert error["code"] == "invalid_parameter" and error["parameter"] == "name"
+    assert "run_cypher" in error["message"] and "Erlaubt: search_regesta" in error["message"]
+
+
+async def test_count_by_role_reports_source(server, fake_db):  # MCP-033
+    answers, _ = fake_db
+    answers["ri:isSubOf"] = [{"root": "u", "subs": []}]
+    answers["coalesce(a.source, 'register') AS source"] = [
+        {"grp": "nennung", "source": "llm", "regesta": 3},
+        {"grp": "empfaenger", "source": "register", "regesta": 5},
+        {"grp": "nennung", "source": "register", "regesta": 5},
+    ]
+    async with Client(server) as client:
+        data = payload(await client.call_tool("count_regesta", {"group_by": "role", "entity_uuid": "u"}))
+    assert [(g["group"], g["source"], g["regesta"]) for g in data["items"]] == [
+        ("empfaenger", "register", 5), ("nennung", "register", 5), ("nennung", "llm", 3),
+    ]

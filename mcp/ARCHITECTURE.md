@@ -27,21 +27,33 @@ MCP-Server ist die einzige Komponente des Chatbots, die Neo4j abfragt.
 - **Rückgabetypen als Pydantic-Modelle** je Tool. Das SDK erzeugt daraus das Ausgabeschema und
   `structuredContent`. Damit sind die Ergebnisse JSON und landen vollständig im Trace des Backends.
 
-Vorgeschlagene Gliederung:
+Gliederung (umgesetzt):
 
 ```
 mcp/
   pyproject.toml
   src/ri_mcp/
-    server.py      # FastMCP-Instanz, Registrierung der Tools, Start
+    server.py      # MCPServer-Instanz (früher FastMCP), Registrierung der Tools, Fehlerabbildung, Start
     config.py      # Umgebungsvariablen
-    db.py          # Treiber, Lesetransaktion mit Zeitlimit, Fehlerabbildung
-    scope.py       # gemeinsame Filter: Heft/RI XIII, Chmel-Dubletten, Datum
-    models.py      # Pydantic-Modelle der Ergebnisse (Regest-Eintrag, Liste, Fehler)
-    tools/         # ein Modul je Tool
-    queries/       # Cypher je Tool (*.cypher), gemeinsam mit dem Bereich DB (#24)
+    db.py          # Treiber, Lesetransaktion mit Zeitlimit, Fehler der Datenbank
+    errors.py      # Fehlercodes, Fehlerobjekt {"error": {...}}
+    scope.py       # gemeinsame Cypher-Bausteine: Heft/RI XIII, Datum, Ort, Teilbaum, Seite
+    chmel.py       # Chmel-Dubletten (Regel wie in extraction/)
+    models.py      # Pydantic-Modelle der Ergebnisse (Regest-Eintrag, Liste)
+    tools/         # ein Modul je Tool, mit seiner Abfrage aus den Bausteinen von scope.py
   tests/
 ```
+
+**Entscheidung: keine `queries/*.cypher` (10.12.2026).** Vorgeschlagen war ein Ordner `queries/`
+mit einer Cypher-Datei je Tool. Umgesetzt ist stattdessen: Jedes Tool setzt seine Abfrage aus
+festen Bausteinen in `scope.py` zusammen (`SCOPE`, `SCOPE_WHERE`, `IN_RI13`, `ITEM_MAP`, `PAGE`,
+`SUBTREE` …). Grund: Umfang, Heft, Chmel-Dubletten, Datum, Ort und Teilbaum kommen in fast jeder
+Abfrage vor. In Einzeldateien müsste jede Datei diese Regeln wiederholen, und eine Korrektur an
+einer Regel müsste in sieben Dateien nachgezogen werden. Die Bausteine sind feste Texte ohne Werte
+des Aufrufers; alle Werte gehen als Abfrageparameter an Neo4j (MCP-055). Ein Test prüft, dass keine
+Abfrage schreibt und jede Rollenabfrage `rejected` ausfiltert. **Offen:** mit dem Bereich DB (#24)
+abzustimmen, der die Abfragen mitpflegen soll. Falls DB eigene Dateien braucht, lassen sich die
+zusammengesetzten Abfragen aus den Tool-Modulen erzeugen.
 
 ## Konfiguration
 
@@ -56,15 +68,16 @@ mcp/
 ## Gemeinsame Regeln an einer Stelle
 
 Die Regeln gegen die Fallstricke (REQUIREMENTS.md, Abschnitt 4) stehen nicht in jedem Tool neu,
-sondern als gemeinsame Bausteine in `scope.py` und den Cypher-Dateien:
+sondern als gemeinsame Bausteine in `scope.py` (und `chmel.py`):
 
 - **Umfang:** Einstieg immer über `(:Department {label:'RI13'})<-[:PART_OF]-(:Volume)<-[:PART_OF]-(r:Regesta)`,
   mit `heft` zusätzlich `Volume.label`.
 - **Chmel-Dubletten:** Chmel-Regesten, auf die ein Heft-Regest im `Reg.:`-Teil von
   `archivalHistory` verweist, fallen ohne `heft` heraus. Grundlage ist dieselbe Regel wie in
-  `extraction/src/extraction/chmel.py` (Liste: `extraction/data/chmel_dubletten.csv`). Ob die
-  Liste bei jeder Abfrage berechnet oder einmal beim Start geladen wird, entscheidet die
-  Umsetzung nach Laufzeit.
+  `extraction/src/extraction/chmel.py` (Liste: `extraction/data/chmel_dubletten.csv`). Umgesetzt
+  in `chmel.py` als Kopie der Regel (getrennte uv-Projekte); die Paare werden beim ersten
+  Tool-Aufruf aus der Datenbank berechnet (unter 1 s) und bis zum Neustart behalten. Tests prüfen,
+  dass die Regel gleich der in `extraction/` ist und das Ergebnis der Liste entspricht.
 - **Datum:** Überlappung von `startDate`/`endDate` mit dem angefragten Zeitraum, ohne
   `startDateWrong`/`endDateWrong`.
 - **Ort:** `ri:placeOfIssue`, Platzhalter-Ort „-“ wird `null` bzw. „ohne Ort“, immer

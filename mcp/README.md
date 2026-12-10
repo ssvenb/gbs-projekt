@@ -54,7 +54,16 @@ Der Server ist dann unter `http://127.0.0.1:8001/mcp/` erreichbar. Das ist der S
 
 Parameter, Ergebnisformat und Fehlercodes stehen in [REQUIREMENTS.md](REQUIREMENTS.md); die
 Schemas liefert der Server selbst (`tools/list`). Ohne `heft` werten die Tools ganz RI XIII ohne
-Chmel-Dubletten aus. Die Dubletten berechnet der Server beim ersten Tool-Aufruf aus der Datenbank.
+Chmel-Dubletten aus.
+
+**Chmel-Dubletten:**
+- Der Server berechnet die Dubletten beim ersten Tool-Aufruf aus der Datenbank und behält sie bis
+  zum Neustart. **Nach einem Neuimport der Datenbank den MCP-Server neu starten.**
+- Die Regel in `src/ri_mcp/chmel.py` ist eine Kopie der Regel aus
+  `extraction/src/extraction/chmel.py` (getrennte uv-Projekte). Sie muss mit ihr übereinstimmen:
+  Wer eine der beiden ändert, ändert die andere mit. `tests/test_chmel_extraction.py` vergleicht
+  beide ohne Datenbank, `tests/test_fragen.py` das Ergebnis mit
+  `extraction/data/chmel_dubletten.csv`.
 
 ## Tests
 

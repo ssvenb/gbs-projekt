@@ -15,6 +15,7 @@ import pytest
 from mcp import Client
 
 from ri_mcp import chmel, db
+from ri_mcp.scope import subtree
 from ri_mcp.server import create_server
 
 pytestmark = [pytest.mark.anyio, pytest.mark.usefixtures("live_db")]
@@ -29,6 +30,17 @@ async def call(tool: str, **args: Any) -> dict[str, Any]:
     assert result.structured_content == json.loads(result.content[0].text)
     assert not result.is_error, result.structured_content
     return result.structured_content
+
+
+async def all_items(tool: str, **args: Any) -> list[dict[str, Any]]:
+    """Alle Einträge einer Trefferliste, Seite für Seite (limit höchstens 100)."""
+    items: list[dict[str, Any]] = []
+    while True:
+        data = await call(tool, **args, limit=100, offset=len(items))
+        items += data["items"]
+        if not data["truncated"]:
+            assert len(items) == data["total"]
+            return items
 
 
 async def frankfurt_uuid() -> str:
@@ -229,3 +241,109 @@ async def test_timeout(monkeypatch):  # MCP-020
         result = await client.call_tool("find_entity", {"name": "e"})
     assert result.is_error
     assert result.structured_content["error"]["code"] == "timeout"
+
+
+# --- Review-Runde 1: positive Fälle und Wirkung der Filter ---------------------------------------
+
+
+async def test_text_search_finds_known_regest():  # MCP-035
+    data = await call("search_regesta", text="Landfrieden", heft="4")
+    assert data["total"] == 7
+    assert "[RI XIII] H. 4 n. 41" in {i["identifier"] for i in data["items"]}
+    other_case = await call("search_regesta", text="lANDfrieden", heft="4")
+    assert [i["identifier"] for i in other_case["items"]] == [i["identifier"] for i in data["items"]]
+    for entry in data["items"]:
+        regest = (await call("get_regest", identifier=entry["identifier"]))["regest"]
+        if not regest["summary_truncated"]:  # sehr lange Texte sind nach 4.000 Zeichen gekürzt
+            assert "landfrieden" in regest["summary"].lower()
+
+
+@pytest.mark.parametrize(
+    ("date_from", "date_to", "included"),
+    [
+        ("1443-06-15", "1443-06-15", True),  # mitten in der Spanne 1443-06-01 bis 1443-06-30
+        ("1443-06-30", "1443-07-31", True),  # berührt das Ende
+        ("1443-05-01", "1443-06-01", True),  # berührt den Anfang
+        ("1443-07-01", "1443-12-31", False),  # danach
+        ("1443-01-01", "1443-05-31", False),  # davor
+    ],
+)
+async def test_date_overlap(date_from, date_to, included):  # MCP-025 (H. 4 n. 61, „[1443 etwa Mitte Juni]“)
+    data = await call("search_regesta", heft="4", date_from=date_from, date_to=date_to, limit=100)
+    assert ("[RI XIII] H. 4 n. 61" in {i["identifier"] for i in data["items"]}) is included
+    for i in data["items"]:
+        assert i["start_date"] <= date_to and i["end_date"] >= date_from
+
+
+async def test_date_filter_drops_wrong_dates():  # MCP-025, Fallstrick L
+    # H. 36 n. 5 und n. 97: endDate beim Import auf 2021-01-01 gesetzt, Original in endDateWrong
+    wrong = {"[RI XIII] H. 36 n. 5", "[RI XIII] H. 36 n. 97"}
+    without_filter = await call("search_regesta", heft="36", limit=100)
+    assert wrong <= {i["identifier"] for i in without_filter["items"]}
+    late = await call("search_regesta", heft="36", date_from="1500")
+    assert late["total"] == 0  # ohne den Ausschluss träfen beide wegen endDate 2021 zu
+    in_range = await call("search_regesta", heft="36", date_from="1441", date_to="1474", limit=100)
+    assert not wrong & {i["identifier"] for i in in_range["items"]}
+
+
+async def test_sorting_on_same_day():  # MCP-012, Fallstrick J/K: n. 999 vor n. 1000
+    data = await call("search_regesta", heft="4", date_from="1489-12-10", date_to="1489-12-10")
+    assert [i["identifier"] for i in data["items"]] == [
+        "[RI XIII] H. 4 n. 999", "[RI XIII] H. 4 n. 1000", "[RI XIII] H. 4 n. 1001", "[RI XIII] H. 4 n. 1002",
+    ]
+
+
+async def test_source_filter():  # MCP-044, MCP-033 (lokale DB: nur Register-Rollen, ohne `source`)
+    uuid = await frankfurt_uuid()
+    default = await call("regesta_by_entity", entity_uuid=uuid, heft="4", include_subentries=False)
+    register = await call(
+        "regesta_by_entity", entity_uuid=uuid, heft="4", include_subentries=False, source=["register"]
+    )
+    llm = await call("regesta_by_entity", entity_uuid=uuid, heft="4", include_subentries=False, source=["llm"])
+    assert default["total"] == register["total"] == 389
+    assert llm["total"] == 0 and llm["items"] == []
+    assert all(r["source"] == "register" for i in default["items"] for r in i["roles"])
+
+
+async def test_register_is_default_source():  # MCP-033
+    regest = (await call("get_regest", identifier="[RI XIII] H. 4 n. 21"))["regest"]
+    assert regest["entities"] and {e["source"] for e in regest["entities"]} == {"register"}
+    uuid = await frankfurt_uuid()
+    roles = await call("count_regesta", group_by="role", entity_uuid=uuid, heft="4", include_subentries=False)
+    assert [(g["group"], g["source"], g["regesta"]) for g in roles["items"]] == [("empfaenger", "register", 389)]
+
+
+async def test_itinerary_inferred_and_dates():  # MCP-045, gegengeprüft mit search_regesta
+    places = {p["place"]: p for p in (await call("itinerary", heft="4"))["items"]}
+    for name in ("Frankfurt am Main", "Graz", "Linz an der Donau"):
+        regesta = await all_items("search_regesta", heft="4", place=name)
+        entry = places[name]
+        assert entry["regesta"] == len(regesta)
+        assert entry["inferred"] == sum(i["place_inferred"] for i in regesta)
+        assert entry["first_date"] == min(i["start_date"] for i in regesta)
+        assert entry["last_date"] == max(i["end_date"] for i in regesta)
+    assert places["Frankfurt am Main"]["inferred"] > 0
+
+
+async def test_count_with_place_and_date_filters():  # MCP-047
+    # Aufgabe 1, Frage 1, Variante über alle Jahre: 1442: 19 · 1474: 2 · 1485: 3 · 1486: 17
+    by_year = await call("count_regesta", group_by="year", heft="4", place="Frankfurt am Main")
+    assert [(g["group"], g["regesta"]) for g in by_year["items"]] == [
+        ("1442", 19), ("1474", 2), ("1485", 3), ("1486", 17),
+    ]
+    assert by_year["total_regesta"] == 41
+    fifties = await call("count_regesta", group_by="decade", heft="4", date_from="1450", date_to="1459")
+    assert [(g["group"], g["regesta"]) for g in fifties["items"]] == [("1450er", 124)]
+    one_year = await call("count_regesta", group_by="place", heft="4", date_from="1442", date_to="1442", limit=100)
+    assert {g["group"]: g["regesta"] for g in one_year["items"]}["Frankfurt am Main"] == 19
+
+
+async def test_co_recipients_excludes_subtree():  # MCP-051
+    uuid = await frankfurt_uuid()
+    tree = set(await subtree(uuid, True))
+    without = await all_items("co_recipients", entity_uuid=uuid, heft="4", include_subentries=False)
+    with_subs = await all_items("co_recipients", entity_uuid=uuid, heft="4")
+    sub_labels = {c["label"] for c in without if c["label"].startswith(FRANKFURT + " //")}
+    assert sub_labels  # ohne Teilbaum erscheinen Frankfurter Unterlemmata als Mit-Empfänger
+    assert not {c["uuid"] for c in with_subs} & tree
+    assert not any(c["label"].startswith(FRANKFURT) for c in with_subs)

@@ -14,7 +14,7 @@ from mcp.types import ToolAnnotations
 from pydantic import ValidationError
 
 from ri_mcp.config import load_settings
-from ri_mcp.errors import INTERNAL_ERROR, ToolFailure, error_result, from_validation_error
+from ri_mcp.errors import INTERNAL_ERROR, ToolFailure, error_result, from_validation_error, unknown_tool
 from ri_mcp.tools import (
     co_recipients, count_regesta, find_entity, get_regest, itinerary, regesta_by_entity, search_regesta,
 )
@@ -27,6 +27,8 @@ TOOL_MODULES = [
     search_regesta, get_regest, find_entity, regesta_by_entity, itinerary, count_regesta, co_recipients,
 ]
 
+TOOL_NAMES = [module.NAME for module in TOOL_MODULES]
+
 INSTRUCTIONS = (
     "Tools für die Regesten Kaiser Friedrichs III. (Regesta Imperii XIII) in Neo4j. Jedes Ergebnis "
     "enthält das Feld query mit den angewandten Parametern; Regesten tragen identifier und url als Beleg."
@@ -37,6 +39,8 @@ class RiMCPServer(MCPServer):
     """MCPServer, der jeden Tool-Fehler als `isError` mit `{"error": {...}}` meldet (MCP-021)."""
 
     async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:
+        if name not in TOOL_NAMES:
+            return error_result(unknown_tool(name, TOOL_NAMES))
         try:
             return await super().call_tool(name, arguments, context)
         except ToolError as exc:
@@ -45,8 +49,6 @@ class RiMCPServer(MCPServer):
                 return error_result(cause)
             if isinstance(cause, ValidationError):
                 return error_result(from_validation_error(cause))
-            if cause is None:  # z. B. unbekanntes Tool
-                return error_result(ToolFailure(INTERNAL_ERROR, str(exc)))
             log.exception("Tool %r ist abgestürzt", name, exc_info=cause)
             return error_result(ToolFailure(INTERNAL_ERROR, "Interner Fehler im MCP-Server."))
 
