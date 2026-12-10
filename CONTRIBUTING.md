@@ -34,6 +34,7 @@ Reihenfolge beim Start:
   ```
 
   Unter Windows/macOS den Ordner `db/neo4j-data` im Explorer bzw. Finder löschen.
+- **Feste Datenfassung:** Der Import lädt `RI_alles.csv` fest in der Fassung vom Juni 2026 (gitlab-Commit `182ce5fc`). Der `fetch`-Dienst schreibt die URL im RAMEN-Skript entsprechend um und bricht ab, wenn das nicht mehr greift. Grund: Die Fassung vom 2026-12-10 (`ee185d4d`) enthält Oxygen-Bearbeitungsmarken (`<?oxy_insert_start …?>`, z. B. in RCI Nördlingen n. 2037), an denen `atag.text.import.html` mit `Unknown node type: <!--?oxy_insert_end-->` scheitert. Die übrigen Quellen (Orte, Register) werden weiter live geladen. Den Pin erst ändern, wenn die neue Fassung nachweislich vollständig importiert.
 - Der Test für die Importsteuerung läuft gegen ein Wegwerf-Neo4j: `db/import/test_import_once.sh` (braucht Docker, dauert etwa eine Minute).
 
 ## 2. Issues und Board

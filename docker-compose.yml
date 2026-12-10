@@ -8,8 +8,20 @@ services:
       - -ec
       - |
         curl -fsSL -o /plugins/neo4j-atag.jar https://github.com/THM-Graphs/neo4j-atag/releases/download/v0.5.5/neo4j-atag-v0.5.5.jar
-        # cypher-shell does not know the Browser-only ':auto' command; statements auto-commit there anyway
-        curl -fsSL https://raw.githubusercontent.com/RAMEN-Suite/ramen-projects/dev/imports/ri/99_combined-script.cyp | sed '/^[[:space:]]*:auto[[:space:]]*$/d' > /scripts/setup.cyp
+        # cypher-shell does not know the Browser-only ':auto' command; statements auto-commit there anyway.
+        # RI_alles.csv is pinned to commit 182ce5fc (June 2026): the version from
+        # 2026-12-10 (ee185d4d) contains Oxygen markers (<?oxy_insert_start ...?>)
+        # that make atag.text.import.html fail. See CONTRIBUTING.md.
+        curl -fsSL https://raw.githubusercontent.com/RAMEN-Suite/ramen-projects/dev/imports/ri/99_combined-script.cyp \
+          | sed -e '/^[[:space:]]*:auto[[:space:]]*$$/d' \
+                -e 's#regesta-imperii-data/-/raw/main/data/regesta-csv/RI_alles.csv#regesta-imperii-data/-/raw/182ce5fc/data/regesta-csv/RI_alles.csv#' \
+          > /scripts/setup.cyp
+        # fail loudly if the URL changed upstream and the pin no longer applies
+        if ! grep -q 'raw/182ce5fc/data/regesta-csv/RI_alles.csv' /scripts/setup.cyp \
+          || grep -q 'raw/main/data/regesta-csv/RI_alles.csv' /scripts/setup.cyp; then
+          echo 'RI_alles.csv pin does not apply, check the URL in 99_combined-script.cyp' >&2
+          exit 1
+        fi
     volumes:
       - plugins:/plugins
       - scripts:/scripts
