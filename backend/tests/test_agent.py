@@ -1,0 +1,309 @@
+import json
+import os
+import unittest
+from unittest.mock import AsyncMock, call, patch
+
+import httpx
+from mcp.types import CallToolResult, TextContent, Tool
+from openai import AsyncOpenAI
+
+with patch.dict(os.environ, {
+    "LLM_BASE_URL": "http://llm.test/v1",
+    "LLM_API_KEY": "test-key",
+    "LLM_MODEL": "test-model",
+    "MCP_NEO4J_URL": "http://mcp.test/mcp/",
+}):
+    from backend.agent import MAX_TOOL_ROUNDS, REGESTA_URL, UNVERIFIED_ANSWER
+    from backend.main import agent, app
+    from backend.mcp_client import MCPClient
+
+
+QUESTION = "Welche Regesten erwähnen Frankfurt am Main?"
+UNSUPPORTED_TEXT = "Die Frage sei durch eine erfundene Urkunde belegt."
+
+
+def tool_call(call_id, name, arguments):
+    return {
+        "id": call_id,
+        "type": "function",
+        "function": {"name": name, "arguments": json.dumps(arguments)},
+    }
+
+
+def tool_turn(*calls):
+    return {"content": UNSUPPORTED_TEXT, "tool_calls": list(calls)}
+
+
+def completion_response(message, streaming):
+    completion = {"id": "test-completion", "created": 0, "model": "test-model"}
+    calls = message.get("tool_calls", [])
+    finish_reason = "tool_calls" if calls else "stop"
+    if not streaming:
+        return httpx.Response(200, json={
+            **completion,
+            "object": "chat.completion",
+            "choices": [{
+                "index": 0,
+                "finish_reason": finish_reason,
+                "message": {"role": "assistant", **message},
+            }],
+        })
+
+    deltas = [{"role": "assistant", "content": message["content"]}]
+    for index, tool in enumerate(calls):
+        name = tool["function"]["name"]
+        arguments = tool["function"]["arguments"]
+        deltas.extend([
+            {"tool_calls": [{
+                "index": index,
+                "id": tool["id"],
+                "type": "function",
+                "function": {"name": name[:5], "arguments": arguments[:4]},
+            }]},
+            {"tool_calls": [{
+                "index": index,
+                "function": {"name": name[5:], "arguments": arguments[4:]},
+            }]},
+        ])
+
+    chunks = []
+    for delta, reason in [(delta, None) for delta in deltas] + [({}, finish_reason)]:
+        chunk = {
+            **completion,
+            "object": "chat.completion.chunk",
+            "choices": [{"index": 0, "delta": delta, "finish_reason": reason}],
+        }
+        chunks.append(f"data: {json.dumps(chunk)}\n\n")
+    return httpx.Response(
+        200,
+        headers={"Content-Type": "text/event-stream"},
+        text="".join(chunks) + "data: [DONE]\n\n",
+    )
+
+
+class AgentTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        schema = {"type": "object", "properties": {"name": {"type": "string"}}}
+        self.tools = [
+            Tool(name="resolve_place", description="Find a place", input_schema=schema),
+            Tool(name="load_records", input_schema={"type": "object"}),
+        ]
+        self.mcp = AsyncMock(spec=MCPClient)
+        self.mcp.list_tools.return_value = self.tools
+
+    async def request_chat(self, streaming, reply):
+        requests = []
+
+        def respond(request):
+            body = json.loads(request.content)
+            self.assertEqual(body.get("stream", False), streaming)
+            requests.append(body)
+            return completion_response(reply(body["messages"]), streaming)
+
+        self.mcp.reset_mock()
+        llm_http = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+        async with AsyncOpenAI(
+            base_url="http://llm.test/v1", api_key="test-key", http_client=llm_http,
+        ) as llm:
+            with patch.object(agent.llm, "client", llm), patch.object(agent, "mcp", self.mcp):
+                async with httpx.AsyncClient(
+                    transport=httpx.ASGITransport(app=app), base_url="http://backend.test",
+                ) as client:
+                    path = "/api/chat/stream" if streaming else "/api/chat"
+                    response = await client.post(path, json={"message": QUESTION})
+
+        self.assertEqual(response.status_code, 200)
+        self.mcp.list_tools.assert_awaited_once()
+        if not streaming:
+            return response.json(), requests
+
+        self.assertIn("text/event-stream", response.headers["content-type"])
+        events = []
+        for block in response.text.strip().split("\n\n"):
+            event, data = block.splitlines()
+            events.append((event.removeprefix("event: "), json.loads(data.removeprefix("data: "))))
+        self.assertEqual(events[-1], ("done", {}))
+        return events, requests
+
+    def assert_answer(self, streaming, response, answer, sources=None):
+        if streaming:
+            self.assertEqual(
+                "".join(data["text"] for event, data in response if event == "answer_delta"),
+                answer,
+            )
+        else:
+            self.assertEqual(response, {
+                "answer": answer, "sources": sources or [], "visualization": None,
+            })
+
+    async def test_sequential_calls_use_prior_results_and_keep_history(self):
+        place = {"items": [{"uuid": "place-from-first-result", "name": "Frankfurt am Main"}]}
+        regest_id = "a1234567-89ab-cdef-0123-456789abcdef"
+        records = {"items": [{"identifier": "[RI XIII] H. 4 n. 41", "urn": regest_id}]}
+        expected_answer = "Ein Treffer ist [RI XIII] H. 4 n. 41."
+        first_args = {"name": "Frankfurt am Main"}
+        first_call = tool_call("call-place", "resolve_place", first_args)
+
+        def reply(messages):
+            if len(messages) == 2:
+                return tool_turn(first_call)
+            if len(messages) == 4:
+                place_uuid = json.loads(messages[-1]["content"])["items"][0]["uuid"]
+                return tool_turn(tool_call("call-records", "load_records", {"entity_uuid": place_uuid}))
+            return {"content": expected_answer}
+
+        for streaming in (False, True):
+            with self.subTest(streaming=streaming):
+                self.mcp.call_tool.side_effect = [
+                    CallToolResult(content=[], structured_content=place),
+                    CallToolResult(content=[TextContent(type="text", text=json.dumps(records))]),
+                ]
+                response, requests = await self.request_chat(streaming, reply)
+                self.assert_answer(streaming, response, expected_answer, [REGESTA_URL + regest_id])
+                second_args = {"entity_uuid": place["items"][0]["uuid"]}
+                self.assertEqual(self.mcp.call_tool.await_args_list, [
+                    call("resolve_place", first_args), call("load_records", second_args),
+                ])
+                self.assertEqual(len(requests), 3)
+                for request in requests:
+                    self.assertEqual(request["tools"][0], {
+                        "type": "function",
+                        "function": {
+                            "name": self.tools[0].name,
+                            "description": self.tools[0].description,
+                            "parameters": self.tools[0].input_schema,
+                        },
+                    })
+                self.assertIn("ausschließlich", requests[0]["messages"][0]["content"])
+                self.assertEqual(requests[0]["messages"][1], {"role": "user", "content": QUESTION})
+                self.assertEqual(requests[1]["messages"], requests[0]["messages"] + [
+                    {"role": "assistant", **tool_turn(first_call)},
+                    {"role": "tool", "tool_call_id": "call-place", "content": json.dumps(place)},
+                ])
+                second_call = tool_call("call-records", "load_records", second_args)
+                self.assertEqual(requests[2]["messages"], requests[1]["messages"] + [
+                    {"role": "assistant", **tool_turn(second_call)},
+                    {"role": "tool", "tool_call_id": "call-records", "content": json.dumps(records)},
+                ])
+                if streaming:
+                    self.assertEqual([event for event, _ in response], [
+                        "tool_start", "tool_end", "tool_start", "tool_end", "answer_delta", "done",
+                    ])
+
+    async def test_missing_and_empty_evidence_produces_unverified_answer(self):
+        results = {
+            "no call": None,
+            "no content": CallToolResult(content=[]),
+            "empty list with metadata": CallToolResult(content=[], structured_content={
+                "query": {"name": "Frankfurt am Main"}, "total": 0, "items": [],
+            }),
+            "missing regest": CallToolResult(content=[], structured_content={
+                "query": {"identifier": "[RI XIII] H. 4 n. 41"}, "regest": None,
+            }),
+            "empty text JSON": CallToolResult(content=[TextContent(type="text", text="[]")]),
+        }
+        for streaming in (False, True):
+            for label, result in results.items():
+                with self.subTest(streaming=streaming, result=label):
+                    def reply(messages):
+                        if result is not None and len(messages) == 2:
+                            return tool_turn(tool_call("call-empty", "load_records", {}))
+                        return {"content": UNSUPPORTED_TEXT}
+
+                    self.mcp.call_tool.return_value = result
+                    response, requests = await self.request_chat(streaming, reply)
+                    self.assert_answer(streaming, response, UNVERIFIED_ANSWER)
+                    if result is None:
+                        self.mcp.call_tool.assert_not_awaited()
+                    else:
+                        message = requests[-1]["messages"][-1]
+                        self.assertEqual(message["role"], "tool")
+                        self.assertEqual(message["tool_call_id"], "call-empty")
+                        self.assertIn("keine verwertbaren Treffer", message["content"])
+
+    async def test_no_discovered_tools_produces_unverified_answer(self):
+        self.mcp.list_tools.return_value = []
+        for streaming in (False, True):
+            with self.subTest(streaming=streaming):
+                response, requests = await self.request_chat(
+                    streaming, lambda _: {"content": UNSUPPORTED_TEXT},
+                )
+                self.assert_answer(streaming, response, UNVERIFIED_ANSWER)
+                self.assertEqual(requests, [])
+                self.mcp.call_tool.assert_not_awaited()
+
+    async def test_error_result_and_exception_are_not_evidence(self):
+        def reply(messages):
+            if len(messages) == 2:
+                return tool_turn(tool_call("call-error", "load_records", {}))
+            return {"content": UNSUPPORTED_TEXT}
+
+        failures = [
+            CallToolResult(content=[], structured_content={"items": [UNSUPPORTED_TEXT]}, is_error=True),
+            ConnectionError("test transport failure"),
+        ]
+        for streaming in (False, True):
+            for failure in failures:
+                with self.subTest(streaming=streaming, failure=type(failure).__name__):
+                    self.mcp.call_tool.side_effect = [failure]
+                    with self.assertLogs("backend.agent", level="ERROR"):
+                        response, requests = await self.request_chat(streaming, reply)
+                    self.assert_answer(streaming, response, UNVERIFIED_ANSWER)
+                    message = requests[-1]["messages"][-1]
+                    self.assertEqual(message["role"], "tool")
+                    self.assertEqual(message["tool_call_id"], "call-error")
+                    self.assertIn("fehlgeschlagen", message["content"])
+                    self.assertNotIn(UNSUPPORTED_TEXT, message["content"])
+                    if streaming:
+                        self.assertIn(("tool_end", {"id": "call-error", "status": "error"}), response)
+
+    async def test_error_does_not_skip_other_calls_in_the_round(self):
+        answer = "Die Abfrage ergab null Regesten."
+        count = {"items": [], "total_regesta": 0}
+
+        def reply(messages):
+            if len(messages) == 2:
+                return tool_turn(
+                    tool_call("call-error", "resolve_place", {}),
+                    tool_call("call-count", "load_records", {}),
+                )
+            return {"content": answer}
+
+        for streaming in (False, True):
+            with self.subTest(streaming=streaming):
+                self.mcp.call_tool.side_effect = [
+                    CallToolResult(content=[], is_error=True),
+                    CallToolResult(content=[], structured_content=count),
+                ]
+                with self.assertLogs("backend.agent", level="ERROR"):
+                    response, requests = await self.request_chat(streaming, reply)
+                self.assert_answer(streaming, response, answer)
+                tool_messages = requests[-1]["messages"][-2:]
+                self.assertEqual([message["tool_call_id"] for message in tool_messages], [
+                    "call-error", "call-count",
+                ])
+                self.assertEqual(json.loads(tool_messages[-1]["content"]), count)
+
+    async def test_round_limit_terminates_without_a_partial_answer(self):
+        def reply(messages):
+            round_number = (len(messages) - 2) // 2
+            return tool_turn(tool_call(f"call-{round_number}", "load_records", {}))
+
+        for streaming in (False, True):
+            with self.subTest(streaming=streaming):
+                self.mcp.call_tool.return_value = CallToolResult(
+                    content=[], structured_content={"items": [{"summary": "Some evidence"}]},
+                )
+                response, requests = await self.request_chat(streaming, reply)
+                self.assertEqual(len(requests), MAX_TOOL_ROUNDS)
+                self.assertEqual(self.mcp.call_tool.await_count, MAX_TOOL_ROUNDS)
+                if streaming:
+                    self.assertNotIn("answer_delta", [event for event, _ in response])
+                    event, data = response[-2]
+                    self.assertEqual(event, "error")
+                    answer = data["message"]
+                else:
+                    answer = response["answer"]
+                    self.assertEqual(response["sources"], [])
+                self.assertIn("erlaubten Tool-Runden", answer)
+                self.assertIn(UNVERIFIED_ANSWER, answer)

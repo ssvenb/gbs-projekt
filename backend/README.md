@@ -9,7 +9,7 @@ Das Backend verarbeitet Chatnachrichten über einen Agenten, der ein LLM über e
 - Python 3.15+
 - [uv](https://docs.astral.sh/uv/)
 - Ein erreichbarer LLM-Server mit OpenAI-kompatibler API (z. B. Unsloth Studio)
-- Optional: Ein MCP-Server mit Streamable-HTTP-Unterstützung für Datenbankabfragen
+- Ein MCP-Server mit Streamable-HTTP-Unterstützung für belegte historische Antworten
 
 ## Installation und Start
 
@@ -29,7 +29,7 @@ LLM_API_KEY=your-api-key
 MCP_NEO4J_URL=http://127.0.0.1:8001/mcp/
 ```
 
-Die URLs und Zugangsdaten müssen an die verwendeten Server angepasst werden. Der LLM-Server muss erreichbar sein. Ohne MCP-Server kann der Streaming-Agent allgemeine Fragen beantworten, jedoch keine Datenbankergebnisse verifizieren.
+Die URLs und Zugangsdaten müssen an die verwendeten Server angepasst werden. Der LLM-Server muss erreichbar sein. Beide Chat-Endpunkte geben bei fehlenden MCP-Tools oder fehlenden Belegen an, dass sich die Angaben anhand der verfügbaren Quellen nicht belegen lassen.
 
 Anschließend das Backend starten:
 
@@ -54,7 +54,7 @@ Beispielanfrage an `/api/chat/stream`:
 ```bash
 curl -N -X POST http://127.0.0.1:8000/api/chat/stream \
   -H "Content-Type: application/json" \
-  -d '{"message":"Erkläre in drei kurzen Sätzen, was ein Wissensgraph ist."}'
+  -d '{"message":"Welche Regesten erwähnen Frankfurt am Main?"}'
 ```
 
 Beispiel für SSE-Events:
@@ -64,13 +64,13 @@ event: reasoning_delta
 data: {"text":"..."}
 
 event: answer_delta
-data: {"text":"Ein Wissensgraph ist..."}
+data: {"text":"Das lässt sich anhand der verfügbaren Quellen nicht belegen."}
 
 event: done
 data: {}
 ```
 
-Die Events werden während der Generierung schrittweise übertragen. Reasoning-Texte werden nur gesendet, wenn das verwendete Modell bzw. der LLM-Server sie bereitstellt.
+Tool-Aktivitäten und vom LLM bereitgestellte Reasoning-Texte werden während der Verarbeitung übertragen. Der Antworttext folgt, sobald der Agent die letzte Modellrunde ohne weitere Tool-Aufrufe abgeschlossen hat.
 
 Weitere unterstützte Events:
 
@@ -85,6 +85,16 @@ Weitere unterstützte Events:
 Die Events `sources` und `visualization` sind bereits im Datenvertrag vorgesehen, werden aber noch nicht mit realen historischen Daten befüllt.
 
 Der bisherige Endpunkt `/api/chat` bleibt verfügbar und liefert weiterhin eine JSON-Antwort mit `answer`, `sources` und `visualization`.
+
+## Tests
+
+Im Verzeichnis `backend/` ausführen:
+
+```bash
+uv run python -m unittest discover -s tests -v
+```
+
+Die Tests prüfen beide Chat-Endpunkte mit simulierten LLM- und MCP-Antworten.
 
 ## Projektstruktur
 
@@ -119,12 +129,11 @@ Bereits implementiert:
 - Grundlegende Fehlerbehandlung
 - JSON-Antworten und Streaming-Endpunkt für das Frontend
 
-Die MCP-Kommunikation wurde mit einem temporären Neo4j-MCP-Server und einer lokalen RI-alles-Datenbank erfolgreich getestet. Das Streaming von Antworten und Reasoning wurde mit einem lokalen LLM getestet.
+Beide Chat-Endpunkte wurden mit simulierten Modellantworten gegen den projektspezifischen MCP-Server und eine lokale RI-alles-Datenbank geprüft.
 
 **Noch ausstehend:**
 
-- Integration der projektspezifischen MCP-Tools des Teams
-- End-to-End-Test von MCP-Tool-Aufrufen im Streaming-Modus
+- End-to-End-Test der Tool-Schleife mit einem lokalen LLM
 - Anbindung der Wikidata-Tools
 - Quellenvalidierung und strukturierte Quellenangaben
 - Aufbereitung von Karten-, Zeitleisten-, Steckbrief- und Netzwerkdaten
