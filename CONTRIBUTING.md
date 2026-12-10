@@ -13,14 +13,28 @@ Weiterführend:
 
 Reihenfolge beim Start:
 
-1. **Neo4j:** `docker compose up -d` im Repo-Root. Der erste Import lädt die Daten live von gitlab.rlp.net und dauert gut 30 Minuten. Browser: http://localhost:7474 (`neo4j` / `password`).
+1. **Neo4j:** `docker compose up -d` im Repo-Root. Beim ersten Start ist die Datenbank leer, und der `setup`-Container importiert die RI-Daten einmalig. Der Import lädt die Daten live von gitlab.rlp.net und dauert gut 30 Minuten (Fortschritt: `docker compose logs -f setup`). Browser: http://localhost:7474 (`neo4j` / `password`).
 2. **MCP-Server** (sobald vorhanden)
 3. **Backend:** siehe [backend/README.md](backend/README.md) (`uv sync`, `.env` aus `.env.example`, `uv run uvicorn backend.main:app --reload`)
 4. **Frontend:** siehe [frontend/README.md](frontend/README.md) (`npm install`, `npm run dev`)
 
-> **Achtung:** Den `setup`-Container **nicht erneut ausführen** (auch nicht per `docker compose run --rm setup`). Das Import-Skript legt Textknoten mit `CREATE` an; ein zweiter Lauf erzeugt Dubletten. Bei einem abgebrochenen oder kaputten Import das Volume `gbs-projekt_data` löschen und neu importieren.
->
-> Neo4j stoppen und wieder starten (Docker Desktop oder `docker compose stop` / `docker start gbs-projekt-neo4j-1`) ist unproblematisch, die Daten liegen im Volume.
+### Datenbank und einmaliger Import
+
+- Die Daten liegen im Projektordner unter `db/neo4j-data/` (Bind-Mount, steht in `.gitignore`). Sie bleiben bei `docker compose stop`, `down` und beim Neustart erhalten.
+- Der Import läuft nur in eine **leere** Datenbank ([db/import/import-once.sh](db/import/import-once.sh)). Sein Stand steht im Knoten `(:ImportStatus {name: 'ri-import'})`, `status` ist `running`, `failed` oder `complete`.
+- Jeder weitere Start (`docker compose up`, Start-Button in Docker Desktop, `docker compose run --rm setup`) sieht `complete`, meldet „Import bereits abgeschlossen …, wird übersprungen.“ und legt nichts an.
+- **Unvollständiger Import:** Bricht der Import ab (Netzaussetzer, Container gestoppt), bleibt der Status `running` oder `failed`. `setup` endet dann bei jedem Start mit einem Fehler und importiert nichts, damit keine Dubletten entstehen. Prüfen lässt sich der Stand im Browser mit `MATCH (m:ImportStatus) RETURN m`.
+- **Sauber neu importieren:**
+
+  ```sh
+  docker compose down
+  rm -rf db/neo4j-data   # Linux: Ordner gehört dem Neo4j-Benutzer, dann
+                         # sudo rm -rf db/neo4j-data
+  docker compose up -d
+  ```
+
+  Unter Windows/macOS den Ordner `db/neo4j-data` im Explorer bzw. Finder löschen.
+- Der Test für die Importsteuerung läuft gegen ein Wegwerf-Neo4j: `db/import/test_import_once.sh` (braucht Docker, dauert etwa eine Minute).
 
 ## 2. Issues und Board
 

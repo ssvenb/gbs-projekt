@@ -21,7 +21,7 @@ Der Plan setzt eigene, wöchentliche Meilensteine (**W1–W6**). Die offiziellen
 
 **Bekannte Stolpersteine aus der Einrichtung**
 
-- Das Importskript legt Textknoten mit `CREATE` an. Ein zweiter Lauf von `setup` (z. B. durch `docker compose up` oder den Start-Button des ganzen Projekts in Docker Desktop) erzeugt doppelte Texte. Danach muss das Volume gelöscht und neu importiert werden.
+- Das Importskript legt Textknoten mit `CREATE` an. Ein zweiter Lauf von `setup` (z. B. durch `docker compose up` oder den Start-Button des ganzen Projekts in Docker Desktop) erzeugt doppelte Texte. Gelöst: `setup` importiert nur noch in eine leere Datenbank und überspringt den Import danach; die Daten liegen in `db/neo4j-data/` (siehe [CONTRIBUTING.md](CONTRIBUTING.md#datenbank-und-einmaliger-import)).
 - Der Import dauert über 30 Minuten und lädt alle Daten live von GitLab. Netzaussetzer brechen ihn ab. Für „App startet auf einem fremden Rechner“ brauchen wir deshalb einen anderen Weg (siehe Abschnitt 5).
 
 **LLM-Extraktion für ganz RI XIII**
