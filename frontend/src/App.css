@@ -34,13 +34,92 @@
   background: #294b75;
 }
 
-/* Main chat layout */
+/* Chat and visualization layout */
+.workspace {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+}
+
 .chat-container {
   display: flex;
-  flex: 1;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+
+.visualization-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  border-left: 1px solid #e2e8f0;
+}
+
+.visualization-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #e2e8f0;
+  background: white;
+}
+
+.visualization-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.visualization-tab:hover {
+  background: #f1f5f9;
+}
+
+.visualization-tab[aria-selected='true'] {
+  background: #edf2f7;
+  color: #24599b;
+}
+
+.visualization-tab:focus-visible,
+.visualization-content:focus-visible {
+  outline: 2px solid #24599b;
+  outline-offset: -2px;
+}
+
+.visualization-content {
+  min-height: 0;
+  overflow: auto;
+}
+
+.visualization-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 100%;
+  padding: 24px;
+  color: #64748b;
+  font-size: 14px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.visualization-placeholder p {
+  margin: 0;
 }
 
 /* Header */
@@ -362,6 +441,24 @@
 }
 
 /* Responsive layout */
+@media (max-width: 960px) {
+  .app {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: max(20rem, 75dvh) minmax(20rem, 1fr);
+  }
+
+  .visualization-panel {
+    border-top: 1px solid #e2e8f0;
+    border-left: none;
+  }
+}
+
 @media (max-width: 640px) {
   .sidebar {
     display: none;
