@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { ChatMessage } from './components/ChatMessage'
 import { ChatInput } from './components/ChatInput'
+import { VisualizationPanel } from './components/visualizations/VisualizationPanel'
 import type { Message } from './types/chat'
 import type { StreamEvent } from './types/stream'
 import { streamChatMessage } from './services/chatApi'
@@ -20,14 +21,12 @@ function App() {
   const [messages, setMessages] = useState<Message[]>(initialMessages)
   const [isLoading, setIsLoading] = useState(false)
 
-  const messagesEndRef = useRef<HTMLDivElement | null>(null)
+  const chatMessagesRef = useRef<HTMLElement | null>(null)
   const requestInProgress = useRef(false)
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({
-      behavior: 'instant',
-      block: 'end',
-    })
+    const chatMessages = chatMessagesRef.current
+    chatMessages?.scrollTo({ top: chatMessages.scrollHeight, behavior: 'instant' })
   }, [messages, isLoading])
 
   async function handleSend(question: string) {
@@ -189,24 +188,23 @@ function App() {
         </nav>
       </aside>
 
-      <main className="chat-container">
-        <header className="chat-header">
-          <h1>Regesta Imperii</h1>
-          <p>Historische Fragen anhand der Regesten erkunden</p>
-        </header>
+      <main className="workspace">
+        <section className="chat-container" aria-labelledby="chat-title">
+          <header className="chat-header">
+            <h1 id="chat-title">Regesta Imperii</h1>
+            <p>Historische Fragen anhand der Regesten erkunden</p>
+          </header>
 
-        <section className="chat-messages">
-          {messages.map((message) => (
-            <ChatMessage key={message.id} message={message} />
-          ))}
+          <section className="chat-messages" ref={chatMessagesRef}>
+            {messages.map((message) => (
+              <ChatMessage key={message.id} message={message} />
+            ))}
+          </section>
 
-          <div ref={messagesEndRef} />
+          <ChatInput onSend={handleSend} disabled={isLoading} />
         </section>
 
-        <ChatInput
-          onSend={handleSend}
-          disabled={isLoading}
-        />
+        <VisualizationPanel />
       </main>
     </div>
   )

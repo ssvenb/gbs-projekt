@@ -1,0 +1,125 @@
+import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import {
+  faClock,
+  faFileLines,
+  faIdCard,
+  faMapLocationDot,
+  faShareNodes,
+  type IconDefinition,
+} from '@fortawesome/free-solid-svg-icons'
+import type { VisualizationView } from '../../types/view'
+import { VisualizationPlaceholder } from './VisualizationPlaceholder'
+
+type ViewDefinition = {
+  id: VisualizationView
+  label: string
+  icon: IconDefinition
+  emptyMessage: string
+}
+
+const views: readonly ViewDefinition[] = [
+  {
+    id: 'map',
+    label: 'Karte',
+    icon: faMapLocationDot,
+    emptyMessage: 'Keine Ausstellungsorte verfügbar.',
+  },
+  {
+    id: 'timeline',
+    label: 'Zeitleiste',
+    icon: faClock,
+    emptyMessage: 'Keine Ereignisse für die Zeitleiste verfügbar.',
+  },
+  {
+    id: 'network',
+    label: 'Personennetzwerk',
+    icon: faShareNodes,
+    emptyMessage: 'Keine Personenbeziehungen verfügbar.',
+  },
+  {
+    id: 'profile',
+    label: 'Steckbrief',
+    icon: faIdCard,
+    emptyMessage: 'Kein Steckbrief verfügbar.',
+  },
+  {
+    id: 'sources',
+    label: 'Quellenansicht',
+    icon: faFileLines,
+    emptyMessage: 'Hier erscheinen später der Volltext und die detaillierten Metadaten eines ausgewählten Regests.',
+  },
+]
+
+export function VisualizationPanel() {
+  const [activeView, setActiveView] = useState<VisualizationView>('map')
+  const panelId = useId()
+  const tabRefs = useRef<Partial<Record<VisualizationView, HTMLButtonElement | null>>>({})
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let nextIndex: number
+
+    switch (event.key) {
+      case 'ArrowRight':
+        nextIndex = (index + 1) % views.length
+        break
+      case 'ArrowLeft':
+        nextIndex = (index + views.length - 1) % views.length
+        break
+      case 'Home':
+        nextIndex = 0
+        break
+      case 'End':
+        nextIndex = views.length - 1
+        break
+      default:
+        return
+    }
+
+    event.preventDefault()
+    const nextView = views[nextIndex].id
+    setActiveView(nextView)
+    tabRefs.current[nextView]?.focus()
+  }
+
+  return (
+    <section className="visualization-panel" aria-label="Visualisierungen">
+      <div className="visualization-tabs" role="tablist" aria-label="Ansichten">
+        {views.map((view, index) => (
+          <button
+            key={view.id}
+            ref={(tab) => {
+              tabRefs.current[view.id] = tab
+            }}
+            type="button"
+            className="visualization-tab"
+            id={`${panelId}-tab-${view.id}`}
+            role="tab"
+            aria-selected={view.id === activeView}
+            aria-controls={`${panelId}-view-${view.id}`}
+            tabIndex={view.id === activeView ? 0 : -1}
+            onClick={() => setActiveView(view.id)}
+            onKeyDown={(event) => handleTabKeyDown(event, index)}
+          >
+            <FontAwesomeIcon icon={view.icon} aria-hidden="true" />
+            <span>{view.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {views.map((view) => (
+        <div
+          key={view.id}
+          className="visualization-content"
+          id={`${panelId}-view-${view.id}`}
+          role="tabpanel"
+          aria-labelledby={`${panelId}-tab-${view.id}`}
+          tabIndex={0}
+          hidden={view.id !== activeView}
+        >
+          <VisualizationPlaceholder icon={view.icon} message={view.emptyMessage} />
+        </div>
+      ))}
+    </section>
+  )
+}
