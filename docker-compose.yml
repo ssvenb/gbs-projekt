@@ -1,5 +1,6 @@
 services:
-  # Downloads the neo4j-atag plugin and the setup script into shared volumes.
+  # Downloads the neo4j-atag plugin into a shared volume, only if this version
+  # is not there yet: once downloaded, neo4j starts without the network.
   fetch:
     image: curlimages/curl:8.11.1
     user: root
@@ -7,24 +8,27 @@ services:
       - sh
       - -ec
       - |
-        curl -fsSL -o /plugins/neo4j-atag.jar https://github.com/THM-Graphs/neo4j-atag/releases/download/v0.5.5/neo4j-atag-v0.5.5.jar
-        # cypher-shell does not know the Browser-only ':auto' command; statements auto-commit there anyway.
-        # RI_alles.csv is pinned to commit 182ce5fc (June 2026): the version from
-        # 2026-12-10 (ee185d4d) contains Oxygen markers (<?oxy_insert_start ...?>)
-        # that make atag.text.import.html fail. See CONTRIBUTING.md.
-        curl -fsSL https://raw.githubusercontent.com/RAMEN-Suite/ramen-projects/dev/imports/ri/99_combined-script.cyp \
-          | sed -e '/^[[:space:]]*:auto[[:space:]]*$$/d' \
-                -e 's#regesta-imperii-data/-/raw/main/data/regesta-csv/RI_alles.csv#regesta-imperii-data/-/raw/182ce5fc/data/regesta-csv/RI_alles.csv#' \
-          > /scripts/setup.cyp
-        # fail loudly if the URL changed upstream and the pin no longer applies
-        if ! grep -q 'raw/182ce5fc/data/regesta-csv/RI_alles.csv' /scripts/setup.cyp \
-          || grep -q 'raw/main/data/regesta-csv/RI_alles.csv' /scripts/setup.cyp; then
-          echo 'RI_alles.csv pin does not apply, check the URL in 99_combined-script.cyp' >&2
-          exit 1
+        jar=neo4j-atag-v0.5.5.jar
+        if [ ! -s "/plugins/$$jar" ]; then
+          rm -f /plugins/neo4j-atag*.jar*
+          curl -fsSL -o "/plugins/$$jar.download" "https://github.com/THM-Graphs/neo4j-atag/releases/download/v0.5.5/$$jar"
+          mv "/plugins/$$jar.download" "/plugins/$$jar"
         fi
     volumes:
       - plugins:/plugins
+
+  # Downloads the RAMEN import script for setup and pins RI_alles.csv to
+  # 182ce5fc (db/import/fetch-import-script.sh). It always exits successfully:
+  # if the download or the pin fails it leaves fetch-error.txt instead of the
+  # script, and setup reports that only if an import is needed. neo4j does not
+  # depend on it.
+  fetch-script:
+    image: curlimages/curl:8.11.1
+    user: root
+    command: sh /fetch-import-script.sh /scripts
+    volumes:
       - scripts:/scripts
+      - ./db/import/fetch-import-script.sh:/fetch-import-script.sh:ro
 
   neo4j:
     image: neo4j:5.26
@@ -60,6 +64,8 @@ services:
     depends_on:
       neo4j:
         condition: service_healthy
+      fetch-script:
+        condition: service_completed_successfully
     volumes:
       - scripts:/scripts
       - ./db/import/import-once.sh:/import-once.sh:ro
