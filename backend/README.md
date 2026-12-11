@@ -66,11 +66,14 @@ data: {"text":"..."}
 event: answer_delta
 data: {"text":"Das lässt sich anhand der verfügbaren Quellen nicht belegen."}
 
+event: sources
+data: {"sources":[]}
+
 event: done
 data: {}
 ```
 
-Tool-Aktivitäten und vom LLM bereitgestellte Reasoning-Texte werden während der Verarbeitung übertragen. Der Antworttext folgt, sobald der Agent die letzte Modellrunde ohne weitere Tool-Aufrufe abgeschlossen hat.
+Tool-Aktivitäten und vom LLM bereitgestellte Reasoning-Texte werden während der Verarbeitung übertragen. Die vollständige Antwort wird vor der Übertragung geprüft.
 
 Weitere unterstützte Events:
 
@@ -78,13 +81,20 @@ Weitere unterstützte Events:
 |---|---|
 | `tool_start` | Beginn eines MCP-Tool-Aufrufs |
 | `tool_end` | Erfolgreicher oder fehlgeschlagener Tool-Aufruf |
-| `sources` | Quellenlinks |
+| `sources` | Strukturierte Regestendaten und Kennzeichnung zitierter Quellen |
 | `visualization` | Strukturierte Visualisierungsdaten |
 | `error` | Fehler während der Verarbeitung |
 
-Die Events `sources` und `visualization` sind bereits im Datenvertrag vorgesehen, werden aber noch nicht mit realen historischen Daten befüllt.
+`/api/chat` liefert `answer`, `sources` und `visualization`. Im Stream folgt `sources` mit demselben Datenformat auf den geprüften Antworttext. Beide Endpunkte sammeln Regesten aus erfolgreichen MCP-Abfragen der jeweiligen Anfrage. Eine Quelle enthält `identifier`, vorhandene Metadaten und `cited`. `cited` gibt an, ob die ausgegebene Antwort die Signatur nennt. Fehlende Angaben sind `null` oder leere Listen. Die Visualisierungsdaten folgen in #30.
 
-Der bisherige Endpunkt `/api/chat` bleibt verfügbar und liefert weiterhin eine JSON-Antwort mit `answer`, `sources` und `visualization`.
+### Quellenprüfung
+
+Die Prüfung vergleicht Signaturen aus der sichtbaren Markdown-Antwort mit den Signaturen der abgerufenen Regesten. Bei einer unbelegten Signatur wird die gesamte Antwort verworfen. Abgerufene Regesten bleiben ohne Zitatkennzeichnung verfügbar. Eine Antwort ohne Regest-Signaturen wird durch diese Prüfung akzeptiert.
+
+- Unterstützt werden RI-XIII-Hefte wie `[RI XIII] H. 4 n. 41` und das Supplement wie `[RI XIII] Suppl. 1 n. 147a`. Varianten sind etwa `RI 13, Heft 4, Nr. 41`, `RI XIII, 4, Nr. 41` und `H. 4 n. 41`. Bei einer Heftangabe ohne Reihe gilt RI XIII.
+- Chmel-Hauptteil und -Anhang bleiben getrennt, etwa `Chmel n. 558` und `Chmel, Anh. n. CA-3`. Großschreibung, Leerraum und Strichvarianten dürfen abweichen. Führende Nullen, Buchstabenzusätze, Reihe und Band bleiben für den Vergleich erhalten.
+- Kurze Listen mit gemeinsamem Präfix wie `Chmel n. 558, 559 und 560` werden einzeln geprüft. Die Signatur `H. 35 n. 117a–c` kennzeichnet einen einzelnen Datensatz. Andere Bereiche werden nur akzeptiert, wenn sie als eigene vollständige Signatur im Ergebnis vorkommen.
+- Angaben wie `Regest Nr. 41` ohne Band oder Katalog werden als mehrdeutig verworfen. Lose Zahlen, frei formulierte Siglen und reine URLs oder URNs dienen nicht als Signaturbeleg. Die Prüfung kontrolliert Signaturen, keine einzelnen historischen Aussagen.
 
 ## Tests
 
@@ -108,6 +118,7 @@ backend/
 │   ├── llm_client.py     # LLM-Kommunikation und Streaming
 │   ├── mcp_client.py     # Kommunikation mit dem MCP-Server
 │   ├── agent.py          # Agent-Orchestrierung und Tool Calling
+│   ├── sources.py        # Regestendaten und Signaturprüfung
 │   └── stream_events.py  # SSE-Event-Modelle und Formatierung
 ├── .env.example          # Beispielkonfiguration
 ├── pyproject.toml        # Projektkonfiguration und Abhängigkeiten
@@ -128,6 +139,7 @@ Bereits implementiert:
 - SSE-Events für MCP-Tool-Aufrufe und deren Ausführungsstatus
 - Grundlegende Fehlerbehandlung
 - JSON-Antworten und Streaming-Endpunkt für das Frontend
+- Strukturierte Quellen und deterministische Signaturprüfung für beide Chat-Endpunkte
 
 Beide Chat-Endpunkte wurden mit simulierten Modellantworten gegen den projektspezifischen MCP-Server und eine lokale RI-alles-Datenbank geprüft.
 
@@ -135,7 +147,6 @@ Beide Chat-Endpunkte wurden mit simulierten Modellantworten gegen den projektspe
 
 - End-to-End-Test der Tool-Schleife mit einem lokalen LLM
 - Anbindung der Wikidata-Tools
-- Quellenvalidierung und strukturierte Quellenangaben
 - Aufbereitung von Karten-, Zeitleisten-, Steckbrief- und Netzwerkdaten
 - Erweiterte Tests und Absicherung der Agent-Orchestrierung
 - Unterstützung weiterer modellabhängiger Reasoning-Formate

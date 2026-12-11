@@ -1,13 +1,15 @@
 
+import Markdown from 'react-markdown'
 import type { Message } from '../types/chat'
 import { Sources } from './Sources'
 import { AgentActivity } from './AgentActivity'
 
 type ChatMessageProps = {
   message: Message
+  onSelectSource: (identifier: string) => void
 }
 
-export function ChatMessage({ message }: ChatMessageProps) {
+export function ChatMessage({ message, onSelectSource }: ChatMessageProps) {
   const isAssistant = message.role === 'assistant'
 
   return (
@@ -21,12 +23,26 @@ export function ChatMessage({ message }: ChatMessageProps) {
       )}
 
       {message.content ? (
-        <p>
-          {message.content}
+        <div className="message-answer">
+          {isAssistant ? (
+            <Markdown
+              skipHtml
+              disallowedElements={['img']}
+              components={{
+                a: ({ href, children }) => message.sources?.some((source) => source.url === href)
+                  ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
+                  : <>{children}</>,
+              }}
+            >
+              {message.content}
+            </Markdown>
+          ) : (
+            <p>{message.content}</p>
+          )}
           {message.isStreaming && (
             <span className="streaming-cursor">▍</span>
           )}
-        </p>
+        </div>
       ) : message.isStreaming ? (
         <p className="message-loading">
           Antwort wird erstellt...
@@ -34,7 +50,7 @@ export function ChatMessage({ message }: ChatMessageProps) {
       ) : null}
 
       {isAssistant && (
-        <Sources sources={message.sources ?? []} />
+        <Sources sources={message.sources ?? []} onSelect={onSelectSource} />
       )}
     </div>
   )

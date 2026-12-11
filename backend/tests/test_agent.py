@@ -13,9 +13,11 @@ with patch.dict(os.environ, {
     "LLM_MODEL": "test-model",
     "MCP_NEO4J_URL": "http://mcp.test/mcp/",
 }):
-    from backend.agent import MAX_TOOL_ROUNDS, REGESTA_URL, UNVERIFIED_ANSWER
+    from backend.agent import MAX_TOOL_ROUNDS, UNVERIFIED_ANSWER
     from backend.main import agent, app
     from backend.mcp_client import MCPClient
+    from backend.models import Source
+    from backend.sources import REJECTED_ANSWER
 
 
 QUESTION = "Welche Regesten erwähnen Frankfurt am Main?"
@@ -49,7 +51,9 @@ def completion_response(message, streaming):
             }],
         })
 
-    deltas = [{"role": "assistant", "content": message["content"]}]
+    content = message["content"]
+    midpoint = len(content) // 2
+    deltas = [{"role": "assistant", "content": content[:midpoint]}, {"content": content[midpoint:]}]
     for index, tool in enumerate(calls):
         name = tool["function"]["name"]
         arguments = tool["function"]["arguments"]
@@ -126,20 +130,26 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         return events, requests
 
     def assert_answer(self, streaming, response, answer, sources=None):
+        expected_sources = [source.model_dump() for source in sources or []]
         if streaming:
             self.assertEqual(
                 "".join(data["text"] for event, data in response if event == "answer_delta"),
                 answer,
             )
+            self.assertEqual(
+                [data["sources"] for event, data in response if event == "sources"],
+                [expected_sources],
+            )
         else:
             self.assertEqual(response, {
-                "answer": answer, "sources": sources or [], "visualization": None,
+                "answer": answer, "sources": expected_sources, "visualization": None,
             })
 
     async def test_sequential_calls_use_prior_results_and_keep_history(self):
         place = {"items": [{"uuid": "place-from-first-result", "name": "Frankfurt am Main"}]}
         regest_id = "a1234567-89ab-cdef-0123-456789abcdef"
-        records = {"items": [{"identifier": "[RI XIII] H. 4 n. 41", "urn": regest_id}]}
+        url = f"https://www.regesta-imperii.de/id/{regest_id}"
+        records = {"items": [{"identifier": "[RI XIII] H. 4 n. 41", "urn": regest_id, "url": url}]}
         expected_answer = "Ein Treffer ist [RI XIII] H. 4 n. 41."
         first_args = {"name": "Frankfurt am Main"}
         first_call = tool_call("call-place", "resolve_place", first_args)
@@ -159,7 +169,9 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     CallToolResult(content=[TextContent(type="text", text=json.dumps(records))]),
                 ]
                 response, requests = await self.request_chat(streaming, reply)
-                self.assert_answer(streaming, response, expected_answer, [REGESTA_URL + regest_id])
+                self.assert_answer(streaming, response, expected_answer, [
+                    Source(identifier="[RI XIII] H. 4 n. 41", urn=regest_id, url=url, cited=True),
+                ])
                 second_args = {"entity_uuid": place["items"][0]["uuid"]}
                 self.assertEqual(self.mcp.call_tool.await_args_list, [
                     call("resolve_place", first_args), call("load_records", second_args),
@@ -187,7 +199,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 ])
                 if streaming:
                     self.assertEqual([event for event, _ in response], [
-                        "tool_start", "tool_end", "tool_start", "tool_end", "answer_delta", "done",
+                        "tool_start", "tool_end", "tool_start", "tool_end", "answer_delta", "sources", "done",
                     ])
 
     async def test_missing_and_empty_evidence_produces_unverified_answer(self):
@@ -231,6 +243,95 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 self.assert_answer(streaming, response, UNVERIFIED_ANSWER)
                 self.assertEqual(requests, [])
                 self.mcp.call_tool.assert_not_awaited()
+
+    async def test_validates_complete_scripted_answer_before_publishing(self):
+        record = {"identifier": "[RI XIII] H. 4 n. 41", "date": "1442 Mai 30"}
+        scenarios = [
+            ("In **RI XIII, Heft 4, Nr. 41** steht …", True, True, True),
+            ("Erfunden: [RI XIII] H. 4 n. 99999.", True, False, False),
+            ("[RI XIII] H. 4 n. 41 und 99999.", True, False, False),
+            ("Siehe Regest Nr. 41.", True, False, False),
+            ("[RI XIII] H. 4 n. 41", False, False, False),
+            ("Das Regest ist vom 30. Mai 1442.", True, True, False),
+        ]
+        for streaming in (False, True):
+            for draft, retrieved, accepted, cited in scenarios:
+                with self.subTest(streaming=streaming, draft=draft, retrieved=retrieved):
+                    def reply(messages):
+                        if len(messages) == 2:
+                            return tool_turn(tool_call("call-record", "load_records", record))
+                        return {"content": draft}
+
+                    self.mcp.call_tool.return_value = CallToolResult(content=[], structured_content={
+                        "query": record,
+                        "items": [record] if retrieved else [],
+                    })
+                    response, requests = await self.request_chat(streaming, reply)
+                    sources = [Source(**record, cited=cited)] if retrieved else []
+                    self.assert_answer(
+                        streaming, response, draft if accepted else REJECTED_ANSWER, sources,
+                    )
+                    self.assertEqual(len(requests), 2)
+                    if streaming:
+                        self.assertEqual(response[-3][0], "answer_delta")
+                        self.assertEqual(response[-2][0], "sources")
+
+    async def test_collects_and_merges_records_across_rounds(self):
+        signature = "[RI XIII] H. 4 n. 21"
+        appendix = "Chmel, Anh. n. CA-3"
+        other = "[RI XIII] Suppl. 1 n. 147a"
+        text = "Das ausführliche Regest."
+        date = "1442 Mai 30"
+        url = "https://www.regesta-imperii.de/id/1442-05-30_1_0_13_0_0_558_558"
+        record = {"identifier": signature, "summary": "Auszug", "date": date, "url": url}
+        detail = {
+            "identifier": "RI XIII, Heft 4, Nr. 21",
+            "summary": text,
+            "summary_truncated": False,
+            "archival_history": {"text": "Überlieferung", "truncated": False},
+            "duplicates": [{"identifier": appendix}],
+        }
+        answer = f"Siehe {signature} und {appendix}."
+
+        def reply(messages):
+            if len(messages) == 2:
+                return tool_turn(tool_call("call-search", "load_records", {}))
+            if len(messages) == 4:
+                return tool_turn(tool_call("call-detail", "load_records", {"identifier": signature}))
+            return {"content": answer}
+
+        for streaming in (False, True):
+            with self.subTest(streaming=streaming):
+                self.mcp.call_tool.side_effect = [
+                    CallToolResult(content=[], structured_content={
+                        "items": [record, {"identifier": other}, {"url": url}],
+                    }),
+                    CallToolResult(content=[TextContent(type="text", text=json.dumps({"regest": detail}))]),
+                ]
+                response, requests = await self.request_chat(streaming, reply)
+                self.assertEqual(len(requests), 3)
+                self.assert_answer(streaming, response, answer, [
+                    Source(**record, text=text, text_truncated=False, cited=True,
+                           archival_history=detail["archival_history"], duplicates=[appendix]),
+                    Source(identifier=other),
+                    Source(identifier=appendix, cited=True),
+                ])
+
+    async def test_failed_mcp_result_cannot_support_its_signature(self):
+        signature = "[RI XIII] H. 4 n. 41"
+
+        def reply(messages):
+            if len(messages) == 2:
+                return tool_turn(tool_call("call-error", "load_records", {}))
+            return {"content": signature}
+
+        self.mcp.call_tool.return_value = CallToolResult(
+            content=[], structured_content={"regest": {"identifier": signature}}, is_error=True,
+        )
+        for streaming in (False, True):
+            with self.subTest(streaming=streaming), self.assertLogs("backend.agent", level="ERROR"):
+                response, _ = await self.request_chat(streaming, reply)
+                self.assert_answer(streaming, response, REJECTED_ANSWER)
 
     async def test_error_result_and_exception_are_not_evidence(self):
         def reply(messages):
