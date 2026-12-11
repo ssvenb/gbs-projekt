@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from backend.models import Source
+
 
 class TextDelta(BaseModel):
     text: str
@@ -19,7 +21,7 @@ class ToolEnd(BaseModel):
 
 
 class SourcesData(BaseModel):
-    sources: list[str] = Field(default_factory=list)
+    sources: list[Source] = Field(default_factory=list)
 
 
 class VisualizationData(BaseModel):

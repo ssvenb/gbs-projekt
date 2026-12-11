@@ -37,13 +37,15 @@ Für einen Produktionsbuild:
 npm run build
 ```
 
+Die automatisierten Oberflächentests laufen mit `npm test`.
+
 ## Oberfläche
 
 Auf breiten Bildschirmen steht der Chat links und der Ansichtenbereich rechts. Der Nachrichtenverlauf und die aktive Ansicht lassen sich unabhängig voneinander scrollen. Auf schmalen Bildschirmen stehen die Ansichten unter dem Chat und sind über die Seite erreichbar.
 
-Der Ansichtenbereich startet mit **Karte**. Über die Reiter **Zeitleiste**, **Personennetzwerk**, **Steckbrief** und **Quellenansicht** lässt sich die Ansicht wechseln. Die Reiter sind auch mit der Tastatur bedienbar. Jede Ansicht zeigt zunächst einen eigenen Leerzustand.
+Der Ansichtenbereich startet mit **Karte**. Über die Reiter **Zeitleiste**, **Personennetzwerk**, **Steckbrief** und **Quellenansicht** lässt sich die Ansicht wechseln. Die Reiter sind auch mit der Tastatur bedienbar.
 
-Die **Quellenliste** zeigt kompakte Quellenlinks direkt unter der jeweiligen Chatantwort. Der Reiter **Quellenansicht** ist für den Volltext und die detaillierten Metadaten eines ausgewählten Regests vorgesehen und zeigt derzeit einen Platzhalter.
+Der Chat zeigt Antworten als Markdown und führt die **Quellenliste** direkt unter der jeweiligen Antwort. Ein Klick auf eine Signatur öffnet die **Quellenansicht** mit den Quellen dieser Antwort und springt zum ausgewählten Regest. Die Ansicht zeigt die vom MCP-Server gelieferten Datums- und Ortsangaben, Regestentexte und weiteren Metadaten. Zitierte und zusätzlich abgerufene Regesten sind gekennzeichnet. Die Pfeile in der Quellenliste öffnen vorhandene Links zu den Originaleinträgen.
 
 ## Projektstruktur
 
@@ -55,6 +57,7 @@ src/
 │   ├── ChatMessage.tsx
 │   ├── Sources.tsx
 │   └── visualizations/
+│       ├── SourceView.tsx
 │       ├── VisualizationPanel.tsx
 │       └── VisualizationPlaceholder.tsx
 ├── services/
@@ -75,7 +78,7 @@ src/
 
 ## Kommunikation mit dem Backend
 
-Das Frontend verwendet den Streaming-Endpunkt `POST /api/chat/stream`. Die Antworten werden über Server-Sent Events (SSE) schrittweise übertragen und direkt in der Chatansicht aktualisiert.
+Das Frontend verwendet den Streaming-Endpunkt `POST /api/chat/stream`. Agent-Aktivitäten werden über Server-Sent Events (SSE) schrittweise übertragen. Die geprüfte Antwort und die Quellen folgen am Ende der Tool-Schleife.
 
 Der bisherige Endpunkt `POST /api/chat` bleibt im Backend verfügbar.
 
@@ -86,10 +89,10 @@ Unterstützte SSE-Events:
 | Event | Beschreibung |
 |---|---|
 | `reasoning_delta` | Vom LLM bereitgestellter Reasoning-Text |
-| `answer_delta` | Schrittweise generierte Antwort |
+| `answer_delta` | Vollständige, auf Regest-Signaturen geprüfte Antwort |
 | `tool_start` | Beginn eines MCP-Tool-Aufrufs |
 | `tool_end` | Abschluss oder Fehler eines Tool-Aufrufs |
-| `sources` | Quellenlinks |
+| `sources` | Regesten mit Metadaten und Zitatkennzeichnung für die jeweilige Antwort |
 | `visualization` | Strukturierte Visualisierungsdaten |
 | `error` | Fehlermeldung |
 | `done` | Ende der Anfrage |

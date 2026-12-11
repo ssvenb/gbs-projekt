@@ -1,5 +1,6 @@
 
 import type { Visualization } from './visualization';
+import type { Source } from './source';
 
 export type StreamEvent =
   | {
@@ -26,7 +27,7 @@ export type StreamEvent =
     }
   | {
       event: 'sources';
-      data: { sources: string[] };
+      data: { sources: Source[] };
     }
   | {
       event: 'visualization';

@@ -1,8 +1,9 @@
 import type { StreamEvent } from '../types/stream'
+import type { Source } from '../types/source'
 
 export type ChatResponse = {
     answer: string
-    sources: string[]
+    sources: Source[]
     visualization: Record<string, unknown> | null
 }
 

@@ -4,7 +4,9 @@ import { ChatMessage } from './components/ChatMessage'
 import { ChatInput } from './components/ChatInput'
 import { VisualizationPanel } from './components/visualizations/VisualizationPanel'
 import type { Message } from './types/chat'
+import type { SourceSelection } from './types/source'
 import type { StreamEvent } from './types/stream'
+import type { VisualizationView } from './types/view'
 import { streamChatMessage } from './services/chatApi'
 import './App.css'
 
@@ -20,6 +22,17 @@ const initialMessages: Message[] = [
 function App() {
   const [messages, setMessages] = useState<Message[]>(initialMessages)
   const [isLoading, setIsLoading] = useState(false)
+  const [activeView, setActiveView] = useState<VisualizationView>('map')
+  const [sourceSelection, setSourceSelection] = useState<SourceSelection | null>(null)
+
+  const sourceMessage = sourceSelection
+    ? messages.find((message) => message.id === sourceSelection.messageId)
+    : messages.findLast((message) => message.sources?.length)
+
+  function selectSource(messageId: string, identifier: string) {
+    setSourceSelection({ messageId, identifier })
+    setActiveView('sources')
+  }
 
   const chatMessagesRef = useRef<HTMLElement | null>(null)
   const requestInProgress = useRef(false)
@@ -111,10 +124,7 @@ function App() {
             case 'sources':
               return {
                 ...message,
-                sources: event.data.sources.map((url) => ({
-                  title: url,
-                  url,
-                })),
+                sources: event.data.sources,
               }
 
             case 'visualization':
@@ -197,14 +207,24 @@ function App() {
 
           <section className="chat-messages" ref={chatMessagesRef}>
             {messages.map((message) => (
-              <ChatMessage key={message.id} message={message} />
+              <ChatMessage
+                key={message.id}
+                message={message}
+                onSelectSource={(identifier) => selectSource(message.id, identifier)}
+              />
             ))}
           </section>
 
           <ChatInput onSend={handleSend} disabled={isLoading} />
         </section>
 
-        <VisualizationPanel />
+        <VisualizationPanel
+          activeView={activeView}
+          onViewChange={setActiveView}
+          sources={sourceMessage?.sources ?? []}
+          sourceMessageId={sourceMessage?.id}
+          sourceSelection={sourceSelection}
+        />
       </main>
     </div>
   )

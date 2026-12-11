@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useRef, type KeyboardEvent } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import {
   faClock,
@@ -9,6 +9,8 @@ import {
   type IconDefinition,
 } from '@fortawesome/free-solid-svg-icons'
 import type { VisualizationView } from '../../types/view'
+import type { Source, SourceSelection } from '../../types/source'
+import { SourceView } from './SourceView'
 import { VisualizationPlaceholder } from './VisualizationPlaceholder'
 
 type ViewDefinition = {
@@ -47,12 +49,19 @@ const views: readonly ViewDefinition[] = [
     id: 'sources',
     label: 'Quellenansicht',
     icon: faFileLines,
-    emptyMessage: 'Hier erscheinen später der Volltext und die detaillierten Metadaten eines ausgewählten Regests.',
+    emptyMessage: 'Für diese Antwort sind keine Quellen verfügbar.',
   },
 ]
 
-export function VisualizationPanel() {
-  const [activeView, setActiveView] = useState<VisualizationView>('map')
+type VisualizationPanelProps = {
+  activeView: VisualizationView
+  onViewChange: (view: VisualizationView) => void
+  sources: Source[]
+  sourceMessageId?: string
+  sourceSelection: SourceSelection | null
+}
+
+export function VisualizationPanel({ activeView, onViewChange, sources, sourceMessageId, sourceSelection }: VisualizationPanelProps) {
   const panelId = useId()
   const tabRefs = useRef<Partial<Record<VisualizationView, HTMLButtonElement | null>>>({})
 
@@ -78,7 +87,7 @@ export function VisualizationPanel() {
 
     event.preventDefault()
     const nextView = views[nextIndex].id
-    setActiveView(nextView)
+    onViewChange(nextView)
     tabRefs.current[nextView]?.focus()
   }
 
@@ -98,7 +107,7 @@ export function VisualizationPanel() {
             aria-selected={view.id === activeView}
             aria-controls={`${panelId}-view-${view.id}`}
             tabIndex={view.id === activeView ? 0 : -1}
-            onClick={() => setActiveView(view.id)}
+            onClick={() => onViewChange(view.id)}
             onKeyDown={(event) => handleTabKeyDown(event, index)}
           >
             <FontAwesomeIcon icon={view.icon} aria-hidden="true" />
@@ -117,7 +126,11 @@ export function VisualizationPanel() {
           tabIndex={0}
           hidden={view.id !== activeView}
         >
-          <VisualizationPlaceholder icon={view.icon} message={view.emptyMessage} />
+          {view.id === 'sources' && sources.length > 0 ? (
+            <SourceView key={sourceMessageId} sources={sources} selection={sourceSelection} active={activeView === view.id} />
+          ) : (
+            <VisualizationPlaceholder icon={view.icon} message={view.emptyMessage} />
+          )}
         </div>
       ))}
     </section>

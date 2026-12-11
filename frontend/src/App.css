@@ -168,6 +168,19 @@
   overflow-wrap: anywhere;
 }
 
+.message .message-answer > * + * {
+  margin-top: 0.6em;
+}
+
+.message-answer :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1.1em;
+  margin-bottom: 0.35em;
+}
+
+.message-answer pre {
+  white-space: pre-wrap;
+}
+
 .message.assistant {
   width: 80%;
   max-width: 800px;
@@ -242,8 +255,32 @@
 
 .sources-list {
   display: flex;
+  align-items: baseline;
   flex-wrap: wrap;
   gap: 6px;
+  min-width: 0;
+}
+
+.source-list-body,
+.source-groups {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.source-groups[data-expanded='true'] {
+  max-block-size: 12rem;
+  overflow: auto;
+  padding: 4px;
+  margin: -4px;
+}
+
+.sources-toggle {
+  justify-self: start;
+}
+
+.source-entry {
+  display: inline-flex;
   min-width: 0;
 }
 
@@ -262,6 +299,24 @@
   overflow-wrap: anywhere;
 }
 
+button.source-link {
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+}
+
+.source-entry:has(a) button {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.source-entry a {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  border-inline-start: 0;
+}
+
 .source-link:hover {
   background: #f1f5f9;
   border-color: #cbd5e1;
@@ -278,6 +333,75 @@
   line-height: 1;
   color: #94a3b8;
   flex-shrink: 0;
+}
+
+.source-view {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.source-record {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: white;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+
+.source-record[data-selected='true'] {
+  border-color: #24599b;
+}
+
+.source-record header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.source-record :is(h3, h4, p, dl, dd) {
+  margin: 0;
+}
+
+.source-record h4 {
+  margin-bottom: 4px;
+}
+
+.source-record dl {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 4px 10px;
+}
+
+.source-record dt {
+  color: #64748b;
+}
+
+.source-record .source-text {
+  white-space: pre-wrap;
+}
+
+.source-record details section {
+  margin-top: 8px;
+}
+
+.source-details > :is(details, p),
+.source-text-toggle {
+  margin-top: 8px;
+}
+
+.source-record summary {
+  cursor: pointer;
+}
+
+.source-record > a {
+  justify-self: start;
 }
 
 .streaming-cursor {
