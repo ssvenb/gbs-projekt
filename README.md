@@ -12,7 +12,16 @@ Projekt im Modul Graphbasierte Systeme. Im Repository liegen ein React-Frontend,
 | [`frontend/`](frontend/) | React-Chat und Datenstrukturen für die geplanten Visualisierungen |
 | [`docs/`](docs/) | Einstieg in die Projektdokumentation |
 
-Weitere Projektdateien liegen in [`extraction/`](extraction/) für die LLM-Extraktionspipeline, [`ri13_h4_llm_annotationen/`](ri13_h4_llm_annotationen/) für die Ergebnisse und das Importscript zu Heft 4 sowie [`aufgaben/`](aufgaben/) für Aufgaben und Architekturmaterial. [`docker-compose.yml`](docker-compose.yml) beschreibt Neo4j und den Import der RI-alles-Daten.
+Weitere Projektdateien liegen in [`extraction/`](extraction/) für die LLM-Extraktionspipeline, [`ri13_h4_llm_annotationen/`](ri13_h4_llm_annotationen/) für die Ergebnisse und das Importscript zu Heft 4 sowie [`aufgaben/`](aufgaben/) für Aufgaben und Architekturmaterial. [`docker-compose.yml`](docker-compose.yml) beschreibt Neo4j, den Import der RI-alles-Daten, MCP-Server, Backend und Frontend.
+
+## Start mit Docker
+
+```bash
+cp backend/.env.example backend/.env   # LLM_API_KEY aus dem Kurs-Pad eintragen
+docker compose up -d --build
+```
+
+Das Frontend läuft unter http://localhost:5173, das Backend unter http://localhost:8000 und der MCP-Server unter http://localhost:8001/mcp/. Der erste Start importiert die RI-Daten und dauert deshalb einige Minuten.
 
 ## Einstieg
 
