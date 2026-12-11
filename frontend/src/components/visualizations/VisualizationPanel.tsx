@@ -57,10 +57,11 @@ type VisualizationPanelProps = {
   activeView: VisualizationView
   onViewChange: (view: VisualizationView) => void
   sources: Source[]
+  sourceMessageId?: string
   sourceSelection: SourceSelection | null
 }
 
-export function VisualizationPanel({ activeView, onViewChange, sources, sourceSelection }: VisualizationPanelProps) {
+export function VisualizationPanel({ activeView, onViewChange, sources, sourceMessageId, sourceSelection }: VisualizationPanelProps) {
   const panelId = useId()
   const tabRefs = useRef<Partial<Record<VisualizationView, HTMLButtonElement | null>>>({})
 
@@ -126,7 +127,7 @@ export function VisualizationPanel({ activeView, onViewChange, sources, sourceSe
           hidden={view.id !== activeView}
         >
           {view.id === 'sources' && sources.length > 0 ? (
-            <SourceView sources={sources} selection={sourceSelection} active={activeView === view.id} />
+            <SourceView key={sourceMessageId} sources={sources} selection={sourceSelection} active={activeView === view.id} />
           ) : (
             <VisualizationPlaceholder icon={view.icon} message={view.emptyMessage} />
           )}

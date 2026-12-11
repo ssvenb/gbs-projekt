@@ -222,6 +222,7 @@ function App() {
           activeView={activeView}
           onViewChange={setActiveView}
           sources={sourceMessage?.sources ?? []}
+          sourceMessageId={sourceMessage?.id}
           sourceSelection={sourceSelection}
         />
       </main>

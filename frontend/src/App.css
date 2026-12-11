@@ -261,10 +261,22 @@
   min-width: 0;
 }
 
+.source-list-body,
 .source-groups {
   display: grid;
   gap: 5px;
   min-width: 0;
+}
+
+.source-groups[data-expanded='true'] {
+  max-block-size: 12rem;
+  overflow: auto;
+  padding: 4px;
+  margin: -4px;
+}
+
+.sources-toggle {
+  justify-self: start;
 }
 
 .source-entry {
@@ -376,6 +388,11 @@ button.source-link {
 }
 
 .source-record details section {
+  margin-top: 8px;
+}
+
+.source-details > :is(details, p),
+.source-text-toggle {
   margin-top: 8px;
 }
 

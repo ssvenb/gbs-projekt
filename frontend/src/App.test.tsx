@@ -64,6 +64,7 @@ function stubChat(...responses: Response[]) {
   const fetch = vi.fn()
   for (const response of responses) fetch.mockResolvedValueOnce(response)
   vi.stubGlobal('fetch', fetch)
+  return fetch
 }
 
 describe('chat sources', () => {
@@ -140,6 +141,94 @@ describe('chat sources', () => {
     fireEvent.click(panel.getByText('Weitere Angaben'))
     expect(panel.getByText('Stadtarchiv Frankfurt')).toBeTruthy()
     expect(panel.getByRole('link', { name: 'Bei Regesta Imperii öffnen' }).getAttribute('href')).toBe(URL)
+  })
+
+  it('shows a preview and toggles only the text already supplied by MCP', async () => {
+    const text = `${'Der Eintrag nennt Frankfurt am Main. '.repeat(16)}Ende des Auszugs.`
+    const fetch = stubChat(stream('Antwort mit langem Regest', [source(FIRST, {
+      cited: true, text, text_truncated: true, url: URL,
+    })]))
+    render(<App />)
+    send('Frage mit langem Regest')
+    fireEvent.click(await screen.findByRole('button', { name: FIRST }))
+
+    const card = within(within(sourcesPanel()).getByRole('article', { name: FIRST }))
+    const toggle = card.getByRole('button', { name: 'Mehr anzeigen' })
+    const textBlock = document.getElementById(toggle.getAttribute('aria-controls')!)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(textBlock?.textContent?.length).toBeLessThan(text.length)
+    expect(textBlock?.textContent).toMatch(/…$/)
+    expect(card.getByText('Der Text ist gekürzt.')).toBeTruthy()
+
+    fireEvent.click(toggle)
+    expect(card.getByRole('button', { name: 'Weniger anzeigen' }).getAttribute('aria-expanded')).toBe('true')
+    expect(textBlock?.textContent).toBe(text)
+    expect(card.getByText('Der Text ist gekürzt.')).toBeTruthy()
+    expect(card.getByRole('link', { name: 'Bei Regesta Imperii öffnen' }).getAttribute('href')).toBe(URL)
+
+    fireEvent.click(toggle)
+    expect(textBlock?.textContent).toMatch(/…$/)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('collapses cards independently and reopens the selected one from chat', async () => {
+    stubChat(stream('Antwort mit zwei Regesten', [
+      source(FIRST, { cited: true, date: '1442 Mai 30', place: 'Frankfurt am Main', url: URL, text: 'Kurzer Text' }),
+      source(SECOND),
+    ]))
+    render(<App />)
+    send('Frage mit zwei Regesten')
+    const firstChip = await screen.findByRole('button', { name: FIRST })
+    fireEvent.click(firstChip)
+
+    const panel = within(sourcesPanel())
+    const first = within(panel.getByRole('article', { name: FIRST }))
+    const second = within(panel.getByRole('article', { name: SECOND }))
+    const firstSummary = first.getByText('Regestdetails')
+    const secondSummary = second.getByText('Regestdetails')
+    const firstDetails = firstSummary.closest('details')!
+    const secondDetails = secondSummary.closest('details')!
+    expect(first.queryByRole('button', { name: 'Mehr anzeigen' })).toBeNull()
+    expect(second.getByText('Kein Regestentext verfügbar.')).toBeTruthy()
+
+    fireEvent.click(firstSummary)
+    expect(firstDetails.open).toBe(false)
+    expect(secondDetails.open).toBe(true)
+    expect(first.getByText('1442 Mai 30')).toBeTruthy()
+    expect(first.getByText('Frankfurt am Main')).toBeTruthy()
+    expect(first.getByRole('link', { name: 'Bei Regesta Imperii öffnen' })).toBeTruthy()
+    expect(first.getByText('Zitiert')).toBeTruthy()
+    expect(second.getByText('Abgerufen')).toBeTruthy()
+
+    fireEvent.click(secondSummary)
+    fireEvent.click(firstChip)
+    expect(firstDetails.open).toBe(true)
+    expect(secondDetails.open).toBe(false)
+    expect(document.activeElement).toBe(first.getByRole('heading', { name: FIRST }))
+  })
+
+  it('keeps long source lists compact and opens a source revealed from the chat', async () => {
+    const retrieved = Array.from({ length: 7 }, (_, index) => source(`Chmel n. ${index + 1}`))
+    const lastIdentifier = retrieved[6].identifier
+    stubChat(stream('Antwort mit vielen Quellen', [...retrieved, source(FIRST, { cited: true })]))
+    render(<App />)
+    send('Frage mit vielen Quellen')
+
+    const list = within(await screen.findByRole('group', { name: 'Quellen' }))
+    const toggle = list.getByRole('button', { name: '2 weitere Quellen anzeigen' })
+    expect(list.getAllByRole('button')).toHaveLength(7)
+    expect(list.getByRole('button', { name: FIRST })).toBeTruthy()
+    expect(list.queryByRole('button', { name: lastIdentifier })).toBeNull()
+
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(list.getByRole('button', { name: lastIdentifier }))
+    const heading = within(sourcesPanel()).getByRole('heading', { name: lastIdentifier })
+    expect(document.activeElement).toBe(heading)
+
+    fireEvent.click(list.getByRole('button', { name: 'Weniger Quellen anzeigen' }))
+    expect(list.queryByRole('button', { name: lastIdentifier })).toBeNull()
+    expect(heading.closest('article')?.getAttribute('data-selected')).toBe('true')
   })
 
   it('shows a German empty state when sources are unavailable', () => {
