@@ -42,6 +42,63 @@ class SignatureTests(unittest.TestCase):
         self.assertEqual(cited_signatures("Am 30. Mai 1442 wurden 41 Regesten gezählt."), set())
         self.assertNotEqual(cited_signatures("Siehe Regest Nr. 41."), set())
 
+    def test_validates_abbreviated_lists_against_retrieved_records(self):
+        identifiers = [f"[RI XIII] H. 4 n. {number}" for number in range(41, 47)]
+        sources = SourceCollection()
+        sources.add({"items": [{"identifier": identifier} for identifier in identifiers]})
+        supported = "[RI XIII] H. 4 n. 41, 42 (1442); Nr. 43 sowie n. 44 und 45 Nr. 46."
+        self.assertEqual(cited_signatures(supported), {signature_key(ref) for ref in identifiers})
+        answer, records = sources.finalize(supported)
+        self.assertEqual(answer, supported)
+        self.assertTrue(all(record.cited for record in records))
+
+        mixed = "[RI XIII] H. 4 n. 41, 42 (vgl. dort); Nr. 99999 sowie n. 44."
+        answer, records = sources.finalize(mixed)
+        self.assertEqual(answer, REJECTED_ANSWER)
+        self.assertTrue(all(not record.cited for record in records))
+        self.assertEqual(cited_signatures("Chmel, Anh. n. CA-3; CA-4 sowie Nr. CA-5."), {
+            signature_key(f"Chmel, Anh. n. CA-{number}") for number in (3, 4, 5)
+        })
+
+    def test_abbreviated_references_follow_explicit_edition_and_volume_changes(self):
+        text = "[RI XII] H. 4 n. 41; H. 5 n. 42 und Nr. 43, [RI XIII] H. 6 n. 44 sowie 45."
+        self.assertEqual(cited_signatures(text), {
+            signature_key("[RI XII] H. 4 n. 41"),
+            signature_key("[RI XII] H. 5 n. 42"),
+            signature_key("[RI XII] H. 5 n. 43"),
+            signature_key("[RI XIII] H. 6 n. 44"),
+            signature_key("[RI XIII] H. 6 n. 45"),
+        })
+        self.assertEqual(cited_signatures("[RI XII] H. 4 n. 41. H. 5 n. 42."), {
+            signature_key("[RI XII] H. 4 n. 41"), signature_key("[RI XIII] H. 5 n. 42"),
+        })
+
+    def test_abbreviated_lists_do_not_absorb_dates_or_amounts(self):
+        ref = "[RI XIII] H. 4 n. 41"
+        for tail in (
+            ", 14. August 1442.",
+            "; 14. 08. 1442.",
+            ", 1442-08-14.",
+            " und 1442 (Jahr der Ausstellung).",
+            ", 2,5 Mark und 3 Zeugen.",
+            " sowie 5 (Anzahl der Zeugen).",
+        ):
+            with self.subTest(tail=tail):
+                self.assertEqual(cited_signatures(ref + tail), {signature_key(ref)})
+        self.assertEqual(cited_signatures("Im Jahr 1442 nennt das Regest 3 Zeugen im Haus Nr. 7."), set())
+
+    def test_explicit_number_without_clear_context_is_unverified(self):
+        sources = SourceCollection()
+        sources.add({"items": [{"identifier": f"[RI XIII] H. 4 n. {n}"} for n in (41, 42)]})
+        for draft in (
+            "Nr. 42.",
+            "[RI XIII] H. 4 n. 41. Siehe Nr. 42.",
+            "[RI XIII] H. 4 n. 41; [RI XII] Nr. 42.",
+            "[RI XIII] H. 4 n. 41 (vgl. H. 4 n. 42) und Nr. 41.",
+        ):
+            with self.subTest(draft=draft):
+                self.assertEqual(sources.finalize(draft)[0], REJECTED_ANSWER)
+
     def test_collects_only_structured_record_positions(self):
         signatures = ["[RI XIII] H. 4 n. 41", "Chmel n. 558", "[RI XIII] H. 4 n. 42"]
         sources = SourceCollection()

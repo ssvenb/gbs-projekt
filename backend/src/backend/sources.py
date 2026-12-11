@@ -28,12 +28,31 @@ _SIGNATURE = re.compile(
     ){_NUMBER_MARKER}(?P<number>{_NUMBER}){_NUMBER_END}""",
     re.VERBOSE,
 )
+_LIST_WORD = r"\b(?:und|oder|sowie)\b"
 _UNQUALIFIED = re.compile(
-    rf"\b(?:regest(?:en)?\s+{_NUMBER_MARKER}|regestennummern?\s+){_NUMBER}{_NUMBER_END}"
+    rf"(?:\bregest(?:en)?\s+{_NUMBER_MARKER}|\bregestennummern?\s+"
+    rf"|(?:\[\s*ri\s+[a-z0-9]+\s*\]|\bri\s+[a-z0-9]+\b)\s*,?\s*{_NUMBER_MARKER}"
+    rf"|(?:^|(?<=[.!?;,)]))\s*(?:(?:siehe|vgl\.?|{_LIST_WORD})\s+)?{_NUMBER_MARKER})"
+    rf"(?P<number>{_NUMBER}){_NUMBER_END}"
 )
+_LIST_SEPARATOR = re.compile(rf"(?:\s*[,;]\s*(?:{_LIST_WORD}\s+)?|\s+{_LIST_WORD}\s+)")
 _LIST_ENTRY = re.compile(
-    rf"(?:\s*,\s*|\s+(?:und|oder)\s+)(?:{_NUMBER_MARKER})?"
-    rf"(?P<number>{_NUMBER}){_NUMBER_END}(?=\s*(?:[,;.)\]]|$|\b(?:und|oder)\b))"
+    rf"(?:{_LIST_SEPARATOR.pattern}|\s+(?={_NUMBER_MARKER}{_NUMBER}))"
+    rf"(?P<marker>{_NUMBER_MARKER})?(?P<number>{_NUMBER}){_NUMBER_END}"
+)
+_LIST_BOUNDARY = re.compile(rf"\s*(?:[,;:.!?()\[\]]|$|{_LIST_WORD}|{_NUMBER_MARKER}{_NUMBER})")
+_LIST_QUALIFIER = re.compile(r"\s*\((?P<note>[^()]*)\)")
+_MARKED_NUMBER = re.compile(rf"\b{_NUMBER_MARKER}{_NUMBER}{_NUMBER_END}")
+_MONTH = (
+    r"jan(?:uar)?|jänner|feb(?:ruar)?|märz|mrz|apr(?:il)?|mai|jun(?:i)?|jul(?:i)?|"
+    r"aug(?:ust)?|sep(?:t(?:ember)?)?|okt(?:ober)?|nov(?:ember)?|dez(?:ember)?"
+)
+_DATE_OR_QUANTITY = re.compile(
+    rf"(?:[0-9]{{1,2}}\.\s*(?:{_MONTH})\b"
+    r"|[0-9]{1,2}\.\s*[0-9]{1,2}\.\s*[0-9]{2,4}\b"
+    r"|[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}\b"
+    rf"|[0-9]+(?:\.[0-9]{{3}})*,[0-9]+(?:\s+(?!{_LIST_WORD})[^\W\d_]+|\s*[%‰])"
+    r"|[0-9]+\s*\(\s*(?:jahr(?:e|gang|eszahl)?|anzahl|menge|summe)\b)"
 )
 _RECORD_URL = re.compile(
     r"https?://(?:www\.)?regesta-imperii\.de/"
@@ -62,6 +81,16 @@ def signature_key(identifier: str) -> Signature | None:
     return _signature(match) if match else None
 
 
+def _after_list_qualifier(text: str, position: int) -> int:
+    while qualifier := _LIST_QUALIFIER.match(text, position):
+        # A parenthetical citation can refer to a different edition or volume.
+        note = qualifier["note"]
+        if _SIGNATURE.search(note) or _MARKED_NUMBER.search(note):
+            break
+        position = qualifier.end()
+    return position
+
+
 def cited_signatures(answer: str) -> set[Signature]:
     signatures: set[Signature] = set()
     for token in _MARKDOWN.parse(answer):
@@ -77,16 +106,40 @@ def cited_signatures(answer: str) -> set[Signature]:
             continue
 
         text = _normalized_text(text)
-        # A numbered Regest with no series or volume cannot identify a record.
-        signatures.update(("unqualified", "", "", match[0]) for match in _UNQUALIFIED.finditer(text))
+        resolved_numbers: set[int] = set()
+        context: Signature | None = None
+        end = 0
         for match in _SIGNATURE.finditer(text):
             signature = _signature(match)
+            if (
+                context is not None
+                and context[0] != "chmel"
+                and match["part"] is not None
+                and not (match["bracket_series"] or match["series"])
+                and _LIST_SEPARATOR.fullmatch(text, end, match.start())
+            ):
+                signature = (context[0], *signature[1:])
             signatures.add(signature)
-            end = match.end()
+            resolved_numbers.add(match.start("number"))
+            context = signature
+            end = _after_list_qualifier(text, match.end())
             while entry := _LIST_ENTRY.match(text, end):
+                number_start = entry.start("number")
+                if entry["marker"] is None and (
+                    _DATE_OR_QUANTITY.match(text, number_start)
+                    or not _LIST_BOUNDARY.match(text, entry.end())
+                ):
+                    break
                 number = re.sub(r"\s+", "", entry["number"])
                 signatures.add((*signature[:3], number))
-                end = entry.end()
+                resolved_numbers.add(number_start)
+                end = _after_list_qualifier(text, entry.end())
+        # A numbered Regest with no resolvable series or volume cannot identify a record.
+        signatures.update(
+            ("unqualified", "", "", match[0])
+            for match in _UNQUALIFIED.finditer(text)
+            if match.start("number") not in resolved_numbers
+        )
     return signatures
 
 

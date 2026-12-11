@@ -93,8 +93,9 @@ Die Prüfung vergleicht Signaturen aus der sichtbaren Markdown-Antwort mit den S
 
 - Unterstützt werden RI-XIII-Hefte wie `[RI XIII] H. 4 n. 41` und das Supplement wie `[RI XIII] Suppl. 1 n. 147a`. Varianten sind etwa `RI 13, Heft 4, Nr. 41`, `RI XIII, 4, Nr. 41` und `H. 4 n. 41`. Bei einer Heftangabe ohne Reihe gilt RI XIII.
 - Chmel-Hauptteil und -Anhang bleiben getrennt, etwa `Chmel n. 558` und `Chmel, Anh. n. CA-3`. Großschreibung, Leerraum und Strichvarianten dürfen abweichen. Führende Nullen, Buchstabenzusätze, Reihe und Band bleiben für den Vergleich erhalten.
-- Kurze Listen mit gemeinsamem Präfix wie `Chmel n. 558, 559 und 560` werden einzeln geprüft. Die Signatur `H. 35 n. 117a–c` kennzeichnet einen einzelnen Datensatz. Andere Bereiche werden nur akzeptiert, wenn sie als eigene vollständige Signatur im Ergebnis vorkommen.
-- Angaben wie `Regest Nr. 41` ohne Band oder Katalog werden als mehrdeutig verworfen. Lose Zahlen, frei formulierte Siglen und reine URLs oder URNs dienen nicht als Signaturbeleg. Die Prüfung kontrolliert Signaturen, keine einzelnen historischen Aussagen.
+- In zusammenhängenden Listen übernehmen verkürzte Angaben Reihe und Band der vorigen Signatur, etwa `Chmel n. 558, 559 und 560` oder `H. 4 n. 41; Nr. 42 sowie 43 (vgl. dort)`. Kommas, Semikola, `und`, `oder`, `sowie` und wiederholte Nummernpräfixe trennen Einträge. Ein neuer Band übernimmt die Reihe derselben Liste. Eine ausdrückliche Reihenangabe mit Band beginnt einen neuen Bezug.
+- Unmarkierte Folgeeinträge brauchen eine erkennbare Listengrenze. Datums- und Mengenangaben mit erkennbarer Schreibweise werden ausgelassen. Satzgrenzen, freie Prosa und Klammerzusätze mit eigenen Regestverweisen unterbrechen die Vererbung. Angaben wie `Regest Nr. 41` oder ein erkennbares `Nr. 41` ohne eindeutigen Bezug werden als mehrdeutig verworfen.
+- Die Signatur `H. 35 n. 117a–c` kennzeichnet einen einzelnen Datensatz. Andere Bereiche werden nur akzeptiert, wenn sie als eigene vollständige Signatur im Ergebnis vorkommen. Lose Zahlen außerhalb einer erkannten Liste, frei formulierte Siglen und reine URLs oder URNs dienen nicht als Signaturbeleg. Die Prüfung kontrolliert Signaturen, keine einzelnen historischen Aussagen.
 
 ## Tests
 
