@@ -12,6 +12,7 @@ import type { VisualizationView } from '../../types/view'
 import type { Source, SourceSelection } from '../../types/source'
 import { SourceView } from './SourceView'
 import { VisualizationPlaceholder } from './VisualizationPlaceholder'
+import { MapView } from './MapView'
 
 type ViewDefinition = {
   id: VisualizationView
@@ -126,10 +127,20 @@ export function VisualizationPanel({ activeView, onViewChange, sources, sourceMe
           tabIndex={0}
           hidden={view.id !== activeView}
         >
-          {view.id === 'sources' && sources.length > 0 ? (
-            <SourceView key={sourceMessageId} sources={sources} selection={sourceSelection} active={activeView === view.id} />
+          {view.id === 'map' && activeView === 'map' ? (
+            <MapView />
+          ) : view.id === 'sources' && sources.length > 0 ? (
+            <SourceView
+              key={sourceMessageId}
+              sources={sources}
+              selection={sourceSelection}
+              active={activeView === view.id}
+            />
           ) : (
-            <VisualizationPlaceholder icon={view.icon} message={view.emptyMessage} />
+            <VisualizationPlaceholder
+              icon={view.icon}
+              message={view.emptyMessage}
+            />
           )}
         </div>
       ))}
