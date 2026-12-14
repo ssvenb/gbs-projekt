@@ -93,11 +93,20 @@ Unterstützte SSE-Events:
 | `tool_start` | Beginn eines MCP-Tool-Aufrufs |
 | `tool_end` | Abschluss oder Fehler eines Tool-Aufrufs |
 | `sources` | Regesten mit Metadaten und Zitatkennzeichnung für die jeweilige Antwort |
-| `visualization` | Strukturierte Visualisierungsdaten |
+| `visualization` | Karten- und Zeitreihenergebnisse der jeweiligen Antwort |
 | `error` | Fehlermeldung |
 | `done` | Ende der Anfrage |
 
 Die Darstellung von Reasoning hängt vom verwendeten Modell und LLM-Server ab. Nicht jedes Modell stellt Reasoning-Texte bereit.
+
+### Daten für Karte und Zeitleiste
+
+Das typisierte `visualization`-Event speichert `map` und `timeline` an der zugehörigen Assistentennachricht. Dieselbe Struktur steht in der JSON-Antwort. Die nachfolgenden Ansichten können direkt `message.visualization?.map` und `message.visualization?.timeline` lesen.
+
+- **Karte (#32)** verwendet je `itinerary`-Seite die Ortszeilen mit beiden Koordinaten als Marker und `regesta` als Häufigkeit. Ortszeilen mit fehlenden Koordinaten behalten ihre Zählwerte. `without_place` zählt Regesten ohne Ortsangabe.
+- **Zeitleiste (#33)** verwendet je `count_regesta`-Seite `query.group_by`, `items[].group` als Beschriftung und `items[].regesta` als Balkenwert. `start_year`, `end_year` und `uncertain` liefern Zeitraum und Unsicherheitsmarkierung. Für eine Folgeabfrage können die Jahresgrenzen mit den ursprünglichen `query`-Filtern kombiniert werden. `total_regesta` ist der Gesamtwert, während `total` die Zahl der Gruppen ist.
+
+Mehrere Werkzeugergebnisse bleiben als eigene Seiten erhalten. Filter und Paginierung stehen an jeder Seite. Einzelne Regest-Links kommen weiterhin aus `sources`.
 
 ## Aktueller Stand
 
@@ -111,12 +120,13 @@ Bereits umgesetzt:
 - Ladeanzeige und grundlegende Fehlerbehandlung
 - Automatisches Scrollen während der Nachrichtengenerierung
 - Darstellung von Quellenlinks, sofern vorhanden
+- Karten- und Zeitreihendaten an der jeweiligen Assistentenantwort
 - Responsives Layout mit Chat und fünf auswählbaren Visualisierungsansichten
 
 **Vorbereitet, aber noch nicht vollständig integriert:**
 
 - Anzeige von MCP-Tool-Aktivitäten während der Ausführung
-- Datenstrukturen für Karte, Zeitleiste, Steckbrief und Personennetzwerk
+- Datenstrukturen für Steckbrief und Personennetzwerk
 
 **Noch ausstehend:**
 

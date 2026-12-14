@@ -1,10 +1,11 @@
 import type { StreamEvent } from '../types/stream'
 import type { Source } from '../types/source'
+import type { Visualization } from '../types/visualization'
 
 export type ChatResponse = {
     answer: string
     sources: Source[]
-    visualization: Record<string, unknown> | null
+    visualization: Visualization
 }
 
 export async function sendChatMessage(
@@ -75,6 +76,11 @@ export async function streamChatMessage(
             event: eventName,
             data,
         } as StreamEvent
+
+        if (event.event === 'visualization') {
+            const visualization = event.data?.visualization
+            if (!Array.isArray(visualization?.map) || !Array.isArray(visualization?.timeline)) return
+        }
 
         onEvent(event)
 

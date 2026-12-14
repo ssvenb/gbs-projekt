@@ -31,7 +31,7 @@ export type StreamEvent =
     }
   | {
       event: 'visualization';
-      data: { visualization: Visualization | null };
+      data: { visualization: Visualization };
     }
   | {
       event: 'error';

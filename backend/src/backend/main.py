@@ -17,13 +17,7 @@ async def health():
 
 @app.post("/api/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
-    answer, sources = await agent.chat_with_sources(request.message)
-
-    return ChatResponse(
-        answer=answer,
-        sources=sources,
-        visualization=None,  # TODO: Implement visualization if needed
-    )
+    return await agent.chat_response(request.message)
 
 @app.post("/api/chat/stream")
 async def chat_stream(request: ChatRequest):

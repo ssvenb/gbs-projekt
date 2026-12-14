@@ -63,7 +63,6 @@ function App() {
       reasoning: '',
       activities: [],
       sources: [],
-      visualization: null,
       isStreaming: true,
     }
 

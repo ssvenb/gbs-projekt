@@ -69,6 +69,9 @@ data: {"text":"Das lässt sich anhand der verfügbaren Quellen nicht belegen."}
 event: sources
 data: {"sources":[]}
 
+event: visualization
+data: {"visualization":{"map":[],"timeline":[]}}
+
 event: done
 data: {}
 ```
@@ -85,7 +88,18 @@ Weitere unterstützte Events:
 | `visualization` | Strukturierte Visualisierungsdaten |
 | `error` | Fehler während der Verarbeitung |
 
-`/api/chat` liefert `answer`, `sources` und `visualization`. Im Stream folgt `sources` mit demselben Datenformat auf den geprüften Antworttext. Beide Endpunkte sammeln Regesten aus erfolgreichen MCP-Abfragen der jeweiligen Anfrage. Eine Quelle enthält `identifier`, vorhandene Metadaten und `cited`. `cited` gibt an, ob die ausgegebene Antwort die Signatur nennt. Fehlende Angaben sind `null` oder leere Listen. Die Visualisierungsdaten folgen in #30.
+`/api/chat` liefert `answer`, `sources` und `visualization`. Im Stream folgen `sources` und `visualization` im selben Datenformat auf den geprüften Antworttext. Beide Endpunkte sammeln Regesten aus erfolgreichen MCP-Abfragen der jeweiligen Anfrage. Eine Quelle enthält `identifier`, `url`, vorhandene Metadaten und `cited`. `cited` gibt an, ob die ausgegebene Antwort die Signatur nennt. Fehlende Angaben sind `null` oder leere Listen.
+
+### Kartendaten und Zeitreihen
+
+`visualization` hat die Form `{"map": [], "timeline": []}` mit einer Liste von Ergebnissen je Ansicht. Jedes Ergebnis entspricht einer nutzbaren Seite eines erfolgreichen Tool-Aufrufs. Werkzeugreihenfolge, Zeilenreihenfolge, Filter in `query` sowie `total`, `limit`, `offset` und `truncated` bleiben erhalten. Unbrauchbare oder fehlgeschlagene Ergebnisse liefern keine Seite. Bei einer verworfenen Antwort oder vorzeitigem Abbruch bleiben beide Listen leer.
+
+| Feld | Inhalt |
+| --- | --- |
+| `map` | Ergebnisse von `itinerary`. `total` ist die Anzahl benannter Ausstellungsorte in der Abfrage. `without_place` zählt Regesten ohne Ort. `items` enthält `place`, `regesta`, `inferred`, `first_date`, `last_date`, `latitude` und `longitude`. Koordinaten und Datumsgrenzen können `null` sein. Die Reihenfolge ist die vom MCP-Server gelieferte Häufigkeitsreihenfolge. |
+| `timeline` | Ergebnisse von `count_regesta` mit `query.group_by` gleich `year` oder `decade`. `total` zählt Gruppen und `total_regesta` zählt alle Treffer der Abfrage. `items` enthält das Werkzeuglabel `group`, den Gruppenwert `regesta`, `source` sowie `start_year`, `end_year` und `uncertain`. Die Jahresgrenzen sind inklusiv und stammen aus dem Werkzeuglabel. Das Jahrzehnt `1440er` umfasst `1440` bis `1449`. Bei unbekannten Labels bleiben die zusätzlichen Felder `null`. Ein positiver Gesamtwert bleibt auch ohne zeitliche Gruppen verfügbar. |
+
+Die Gesamtsumme kann von der Summe der gesendeten Gruppen abweichen, etwa durch fehlende Datierungen oder Paginierung. Die Aggregatwerkzeuge liefern keine einzelnen Regest-Links. Diese stehen nach einer Regestabfrage in `sources`.
 
 ### Quellenprüfung
 
@@ -120,6 +134,7 @@ backend/
 │   ├── mcp_client.py     # Kommunikation mit dem MCP-Server
 │   ├── agent.py          # Agent-Orchestrierung und Tool Calling
 │   ├── sources.py        # Regestendaten und Signaturprüfung
+│   ├── visualization.py  # Kartendaten und Zeitreihen aus MCP-Ergebnissen
 │   └── stream_events.py  # SSE-Event-Modelle und Formatierung
 ├── .env.example          # Beispielkonfiguration
 ├── pyproject.toml        # Projektkonfiguration und Abhängigkeiten
@@ -141,6 +156,7 @@ Bereits implementiert:
 - Grundlegende Fehlerbehandlung
 - JSON-Antworten und Streaming-Endpunkt für das Frontend
 - Strukturierte Quellen und deterministische Signaturprüfung für beide Chat-Endpunkte
+- Kartendaten und Zeitreihen aus MCP-Ergebnissen in JSON und SSE
 
 Beide Chat-Endpunkte wurden mit simulierten Modellantworten gegen den projektspezifischen MCP-Server und eine lokale RI-alles-Datenbank geprüft.
 
@@ -148,7 +164,7 @@ Beide Chat-Endpunkte wurden mit simulierten Modellantworten gegen den projektspe
 
 - End-to-End-Test der Tool-Schleife mit einem lokalen LLM
 - Anbindung der Wikidata-Tools
-- Aufbereitung von Karten-, Zeitleisten-, Steckbrief- und Netzwerkdaten
+- Aufbereitung von Steckbrief- und Netzwerkdaten
 - Erweiterte Tests und Absicherung der Agent-Orchestrierung
 - Unterstützung weiterer modellabhängiger Reasoning-Formate
 

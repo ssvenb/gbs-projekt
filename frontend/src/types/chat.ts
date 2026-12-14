@@ -10,6 +10,6 @@ export type Message = {
   sources?: Source[]
   reasoning?: string
   activities?: AgentActivity[]
-  visualization?: Visualization | null
+  visualization?: Visualization
   isStreaming?: boolean
 }
