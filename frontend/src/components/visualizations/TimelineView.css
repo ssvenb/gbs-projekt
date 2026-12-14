@@ -1,0 +1,97 @@
+.timeline-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px;
+  color: #334155;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.timeline-query,
+.timeline-result-picker {
+  display: grid;
+  gap: 4px;
+}
+
+.timeline-result-picker select {
+  width: 100%;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  color: inherit;
+  background: white;
+  font: inherit;
+}
+
+.timeline-chart,
+.timeline-empty,
+.timeline-tooltip {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.timeline-chart {
+  min-width: 0;
+  background: white;
+}
+
+.timeline-empty,
+.timeline-tooltip {
+  padding: 10px 12px;
+  background: #f8fafc;
+}
+
+.timeline-group-label {
+  fill: #475569;
+  font-size: 12px;
+}
+
+.timeline-bar {
+  fill: #24599b;
+}
+
+.timeline-bar-uncertain {
+  fill: #dce8f8;
+  stroke: #24599b;
+  stroke-dasharray: 4 2;
+}
+
+.timeline-bar[role='button'] {
+  cursor: pointer;
+}
+
+.timeline-bar:focus-visible {
+  outline: 2px solid #24599b;
+  outline-offset: 2px;
+}
+
+.timeline-tooltip {
+  display: grid;
+  gap: 4px;
+  max-width: 15rem;
+  box-shadow: 0 2px 6px #0f172a1a;
+}
+
+.timeline-counts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+}
+
+.timeline-counts dd {
+  font-weight: 600;
+  text-align: right;
+}
+
+.timeline-empty,
+.timeline-counts,
+.timeline-counts dd,
+.timeline-note {
+  margin: 0;
+}
+
+.timeline-note {
+  color: #475569;
+}
