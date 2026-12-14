@@ -29,6 +29,12 @@ function App() {
     ? messages.find((message) => message.id === sourceSelection.messageId)
     : messages.findLast((message) => message.sources?.length)
 
+  const mapMessage = messages.findLast(
+    (message) =>
+      message.role === 'assistant' &&
+      (message.visualization?.map.length ?? 0) > 0
+  )
+
   function selectSource(messageId: string, identifier: string) {
     setSourceSelection({ messageId, identifier })
     setActiveView('sources')
@@ -223,6 +229,7 @@ function App() {
           sources={sourceMessage?.sources ?? []}
           sourceMessageId={sourceMessage?.id}
           sourceSelection={sourceSelection}
+          mapData={mapMessage?.visualization?.map ?? []}
         />
       </main>
     </div>

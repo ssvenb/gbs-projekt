@@ -13,6 +13,7 @@ import type { Source, SourceSelection } from '../../types/source'
 import { SourceView } from './SourceView'
 import { VisualizationPlaceholder } from './VisualizationPlaceholder'
 import { MapView } from './MapView'
+import type { ItineraryResult } from '../../types/visualization'
 
 type ViewDefinition = {
   id: VisualizationView
@@ -60,9 +61,10 @@ type VisualizationPanelProps = {
   sources: Source[]
   sourceMessageId?: string
   sourceSelection: SourceSelection | null
+  mapData: ItineraryResult[]
 }
 
-export function VisualizationPanel({ activeView, onViewChange, sources, sourceMessageId, sourceSelection }: VisualizationPanelProps) {
+export function VisualizationPanel({ activeView, onViewChange, sources, sourceMessageId, sourceSelection, mapData }: VisualizationPanelProps) {
   const panelId = useId()
   const tabRefs = useRef<Partial<Record<VisualizationView, HTMLButtonElement | null>>>({})
 
@@ -128,7 +130,7 @@ export function VisualizationPanel({ activeView, onViewChange, sources, sourceMe
           hidden={view.id !== activeView}
         >
           {view.id === 'map' && activeView === 'map' ? (
-            <MapView />
+            <MapView data={mapData} />
           ) : view.id === 'sources' && sources.length > 0 ? (
             <SourceView
               key={sourceMessageId}
