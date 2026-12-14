@@ -639,7 +639,10 @@ button.source-link {
   cursor: pointer;
 }
 
-.message-map-link {
+.message-visualization-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: 8px;
 }
 

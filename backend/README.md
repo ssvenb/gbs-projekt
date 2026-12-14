@@ -48,6 +48,7 @@ Die interaktive API-Dokumentation befindet sich unter http://127.0.0.1:8000/docs
 | GET | `/api/health` | Prüft, ob das Backend erreichbar ist |
 | POST | `/api/chat` | Verarbeitet Chatnachrichten und liefert eine JSON-Antwort |
 | POST | `/api/chat/stream` | Überträgt Antworten, Reasoning und Agent-Aktivitäten über SSE |
+| POST | `/api/timeline/regesta` | Liefert eine Seite mit Regesten zu einer ausgewählten Zeitgruppe |
 
 Beispielanfrage an `/api/chat/stream`:
 
@@ -99,7 +100,78 @@ Weitere unterstützte Events:
 | `map` | Ergebnisse von `itinerary`. `total` ist die Anzahl benannter Ausstellungsorte in der Abfrage. `without_place` zählt Regesten ohne Ort. `items` enthält `place`, `regesta`, `inferred`, `first_date`, `last_date`, `latitude` und `longitude`. Koordinaten und Datumsgrenzen können `null` sein. Die Reihenfolge ist die vom MCP-Server gelieferte Häufigkeitsreihenfolge. |
 | `timeline` | Ergebnisse von `count_regesta` mit `query.group_by` gleich `year` oder `decade`. `total` zählt Gruppen und `total_regesta` zählt alle Treffer der Abfrage. `items` enthält das Werkzeuglabel `group`, den Gruppenwert `regesta`, `source` sowie `start_year`, `end_year` und `uncertain`. Die Jahresgrenzen sind inklusiv und stammen aus dem Werkzeuglabel. Das Jahrzehnt `1440er` umfasst `1440` bis `1449`. Bei unbekannten Labels bleiben die zusätzlichen Felder `null`. Ein positiver Gesamtwert bleibt auch ohne zeitliche Gruppen verfügbar. |
 
-Die Gesamtsumme kann von der Summe der gesendeten Gruppen abweichen, etwa durch fehlende Datierungen oder Paginierung. Die Aggregatwerkzeuge liefern keine einzelnen Regest-Links. Diese stehen nach einer Regestabfrage in `sources`.
+Die Gesamtsumme kann von der Summe der gesendeten Gruppen abweichen, etwa durch fehlende Datierungen oder Paginierung. Links zu abgerufenen Regesten stehen in `sources`. Links zu den Regesten einer ausgewählten Zeitgruppe stehen in `items` der Detailabfrage.
+
+### Regesten zu einer Zeitgruppe
+
+`POST /api/timeline/regesta` übernimmt `query` und die ausgewählte Gruppe aus einem `timeline`-Ergebnis. Das Backend ermittelt die Treffer deterministisch über `search_regesta`. Die Abfrage läuft ohne LLM und liefert Regestendaten ohne Zitatkennzeichnung.
+
+| Feld der Anfrage | Inhalt |
+| --- | --- |
+| `query` | Originalabfrage von `count_regesta` mit `group_by` (`year` oder `decade`), `heft`, `place`, `date_from`, `date_to`, `entity_uuid`, `include_subentries` und der Aggregatpaginierung `offset` und `limit`. Datumsfilter stehen im Format `JJJJ-MM-TT` oder sind `null`. |
+| `bucket` | Zeitgruppe mit `group`, erwartetem Trefferwert `regesta`, inklusiven Grenzen `start_year` und `end_year`, booleschem `uncertain` und `source: null`. |
+| `offset`, `limit` | Paginierung der Regestenliste. `offset` beginnt bei 0. `limit` erlaubt 1 bis 100 Treffer und ist standardmäßig 25. Die Oberfläche fordert zehn Treffer je Seite an. |
+
+Die Detailabfrage unterstützt Abfragen ohne Registerfilter mit `entity_uuid: null`. In diesem Fall hat `include_subentries` keine Auswirkung auf die Suche. Heft, Ausstellungsort und ursprüngliche Datumsgrenzen werden unverändert an `search_regesta` weitergegeben. Dazu gehören offene Datumsgrenzen mit `null`, damit die Regeln zur Berücksichtigung fehlerhafter Datumsangaben gleich bleiben.
+
+Das Backend liest die ersten vier Zeichen von Anfangs- und Enddatum als Jahre. Ein Regest gehört genau dann zur ausgewählten Gruppe, wenn **beide** Gruppenschlüssel übereinstimmen. Bei `year` sind die Schlüssel die beiden Jahre. Bei `decade` sind es jeweils die Anfangsjahre der Jahrzehnte. Für `unsicher 1440er–1450er` werden beispielsweise die Schlüssel `(1440, 1450)` mit der inklusiven Grenze `end_year: 1459` übertragen. Unterschiedliche Schlüssel ergeben eine eigene unsichere Gruppe. Unsichere Datierungen innerhalb derselben Gruppe werden in dieser Gruppe gezählt. Regesten ohne zwei auswertbare Datumsgrenzen gehören keiner Zeitgruppe an.
+
+Die Treffer behalten die Reihenfolge der MCP-Suche. Erst nach der vollständigen Zuordnung wird die Trefferzahl mit `bucket.regesta` verglichen und die gewünschte Seite ausgewählt. Die Antwort enthält `query`, `bucket`, die exakte Trefferzahl `total`, `offset`, `limit`, `truncated` für weitere Treffer und `items`. Jedes Element enthält `identifier`, `exchange_identifier`, `urn`, `url`, `date`, `start_date`, `end_date`, `date_uncertain`, `place`, `place_inferred`, `summary` und `summary_truncated`. Fehlende Metadaten und Links stehen als `null` im Ergebnis.
+
+Mit laufendem Backend und dem geprüften RI-XIII-Datenbestand lässt sich die erste Seite für Heft 4 im Jahr 1442 so abrufen.
+
+```bash
+curl -fsS http://127.0.0.1:8000/api/timeline/regesta \
+  -H 'Content-Type: application/json' --data-binary @- <<'JSON'
+{
+  "query": {
+    "group_by": "year", "heft": "4", "date_from": null, "date_to": null,
+    "place": null, "entity_uuid": null, "include_subentries": true,
+    "offset": 0, "limit": 100
+  },
+  "bucket": {
+    "group": "1442", "regesta": 39, "source": null,
+    "start_year": 1442, "end_year": 1442, "uncertain": false
+  },
+  "offset": 0, "limit": 10
+}
+JSON
+```
+
+Antwortauszug mit dem ersten Treffer. Die vollständige Antwort enthält zusätzlich die unveränderten Objekte `query` und `bucket` sowie die übrigen Treffer der Seite.
+
+```json
+{
+  "total": 39,
+  "offset": 0,
+  "limit": 10,
+  "truncated": true,
+  "items": [
+    {
+      "identifier": "[RI XIII] H. 4 n. 43",
+      "date": "[Vor 1442 Herbst]",
+      "start_date": "1442-01-01",
+      "end_date": "1442-12-31",
+      "date_uncertain": true,
+      "place": null,
+      "url": "https://www.regesta-imperii.de/id/ri_1442-00-00_000001_000001_013_004_000_009613_0000000043"
+    }
+  ]
+}
+```
+
+Für die zweite Regestenseite das äußere `offset` auf `10` setzen. `query.offset` gehört zur Aggregation und wird unverändert übernommen.
+
+| HTTP-Status | Bedeutung |
+| --- | --- |
+| `409` | `count_mismatch`. Die ermittelte Trefferzahl weicht von `bucket.regesta` ab. `detail` enthält `expected` und `actual`. |
+| `422` | Ungültige Anfrage, Registerfilter (`unsupported_entity_scope`) oder zu großer Kandidatenbereich (`candidate_limit_exceeded`). |
+| `502` | Fehlgeschlagene MCP-Suche (`mcp_search_failed`) oder widersprüchliche Ergebnisseiten (`inconsistent_candidate_pages`). |
+| `504` | Zeitüberschreitung der Regestensuche (`lookup_timeout`). |
+
+Fachliche Fehler liefern `detail.code` und `detail.message`. Bei ungültigen Eingabefeldern enthält `detail` die FastAPI-Validierungsfehler.
+
+Pro Abfrage gelten höchstens **2.000 Kandidaten**, **100 Kandidaten je MCP-Seite** und **30 Sekunden** Zeitlimit. Für jede Regestenseite wird der ursprüngliche Kandidatenbereich erneut durchsucht. Ein eigenes MCP-Werkzeug für Zeitgruppen könnte die exakte Auswahl und Paginierung auf Datenbankseite durchführen und zusätzliche Filter wie Registereinträge und Unterlemmata unterstützen.
 
 ### Quellenprüfung
 
@@ -119,7 +191,17 @@ Im Verzeichnis `backend/` ausführen:
 uv run python -m unittest discover -s tests -v
 ```
 
-Die Tests prüfen beide Chat-Endpunkte mit simulierten LLM- und MCP-Antworten.
+Die Tests prüfen beide Chat-Endpunkte mit simulierten LLM- und MCP-Antworten sowie die Zuordnung und Paginierung der Regesten im Zeitraum-Endpunkt. Für die MCP-Tests mit verfügbarer Importdatenbank im Verzeichnis `mcp/` `uv run pytest` ausführen. [MCP-Startanleitung](../mcp/README.md#start)
+
+### Verifikation von Heft 4
+
+- **Live-Neo4j über MCP:** Heft 4 enthielt **1.054 Regesten**. Die vollständigen Aggregationen ergaben **54 Jahresgruppen** und **6 Jahrzehntgruppen**. Beide Gruppensummen betrugen **1.054**. Für **1442** wurden **39 von 39** und für **1490er** **44 von 44** erwarteten Regesten gefunden. Alle **83** Treffer passten mit beiden Datumsgrenzen exakt in ihre Zeitgruppe. Die geprüften Seiten enthielten keine Dubletten oder Auslassungen und blieben bei Wiederholung stabil.
+- **Lokale Messung:** Pro Regestenseite wurden **1.054 Kandidaten** über **11 MCP-Aufrufe** geprüft. Die gemessenen Antwortzeiten lagen bei **401,0 bis 593,5 ms**.
+- **Chat-Integration mit geskripteten LLM-Antworten:** `/api/chat` und `/api/chat/stream` lieferten dieselben Zeitgruppen, typisierten Grenzen, Originalfilter und Regestenzahlen aus der Live-Datenbank. Damit wurde der Zeitreihenanteil von #30 geprüft.
+- **Headless Chrome mit Live-Daten:** Jahres- und Jahrzehntbalken für Heft 4 wurden dargestellt. Periodenauswahl, Trefferliste, Seitenwechsel, Originalquellenlinks, erneutes Öffnen einer früheren Zeitleiste und der Wechsel zwischen Karte, Zeitleiste und Quellenansicht wurden geprüft. Damit wurden beide Abnahmekriterien von #33 erfüllt.
+- **Testfixtures:** In Heft 4 lagen bei der Live-Prüfung keine unsicheren Gruppen über mehrere Jahre oder Jahrzehnte vor. Die Zuordnung, Darstellung und Auswahl solcher Gruppen wurden mit Testfixtures geprüft.
+
+In Stufe 6 bestanden **33 Backend-Tests**, **120 MCP-Tests mit Live-Neo4j** und **36 Frontend-Tests**. In den abschließenden Läufen gab es keine fehlgeschlagenen oder übersprungenen Tests. Frontend-Lint, Produktionsbuild und `git diff --check` bestanden. Vite meldete weiterhin die Warnung zur Größe des Hauptbundles.
 
 ## Projektstruktur
 
@@ -135,6 +217,7 @@ backend/
 │   ├── agent.py          # Agent-Orchestrierung und Tool Calling
 │   ├── sources.py        # Regestendaten und Signaturprüfung
 │   ├── visualization.py  # Kartendaten und Zeitreihen aus MCP-Ergebnissen
+│   ├── timeline_lookup.py # Regesten zu einer Zeitgruppe ermitteln
 │   └── stream_events.py  # SSE-Event-Modelle und Formatierung
 ├── .env.example          # Beispielkonfiguration
 ├── pyproject.toml        # Projektkonfiguration und Abhängigkeiten
@@ -157,6 +240,7 @@ Bereits implementiert:
 - JSON-Antworten und Streaming-Endpunkt für das Frontend
 - Strukturierte Quellen und deterministische Signaturprüfung für beide Chat-Endpunkte
 - Kartendaten und Zeitreihen aus MCP-Ergebnissen in JSON und SSE
+- Paginierte Regestenliste für eine gewählte Zeitgruppe
 
 Beide Chat-Endpunkte wurden mit simulierten Modellantworten gegen den projektspezifischen MCP-Server und eine lokale RI-alles-Datenbank geprüft.
 
@@ -168,4 +252,4 @@ Beide Chat-Endpunkte wurden mit simulierten Modellantworten gegen den projektspe
 - Erweiterte Tests und Absicherung der Agent-Orchestrierung
 - Unterstützung weiterer modellabhängiger Reasoning-Formate
 
-Die projektspezifischen Tools werden im MCP-Server bereitgestellt. Das Backend erkennt sie dynamisch und enthält keine eigenen Cypher-Abfragen oder fest definierten MCP-Tools.
+Die projektspezifischen Tools und ihre Cypher-Abfragen liegen im MCP-Server. Der Chat-Agent erkennt die Tools dynamisch. Die Detailabfrage für Zeitgruppen ruft gezielt `search_regesta` über den MCP-Client auf.

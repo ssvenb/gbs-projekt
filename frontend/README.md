@@ -11,6 +11,7 @@ Die Anwendung ermöglicht die Eingabe historischer Fragen und zeigt Antworten so
 - CSS
 - Font Awesome für Icons
 - Server-Sent Events (SSE) für Streaming
+- Leaflet für die Karte und Recharts für die Zeitleiste
 
 ## Voraussetzungen
 
@@ -37,7 +38,7 @@ Für einen Produktionsbuild:
 npm run build
 ```
 
-Die automatisierten Oberflächentests laufen mit `npm test`.
+Die Oberflächentests laufen mit `npm test`, der Lint-Check mit `npm run lint`.
 
 ## Oberfläche
 
@@ -59,10 +60,13 @@ src/
 │   └── visualizations/
 │       ├── MapView.tsx
 │       ├── SourceView.tsx
+│       ├── TimelineView.tsx
+│       ├── TimelineLookupResults.tsx
 │       ├── VisualizationPanel.tsx
 │       └── VisualizationPlaceholder.tsx
 ├── services/
-│   └── chatApi.ts
+│   ├── chatApi.ts
+│   └── timelineApi.ts
 ├── types/
 │   ├── agent.ts
 │   ├── chat.ts
@@ -102,20 +106,35 @@ Die Darstellung von Reasoning hängt vom verwendeten Modell und LLM-Server ab. N
 
 ### Daten für Karte und Zeitleiste
 
-Das typisierte `visualization`-Event speichert `map` und `timeline` an der zugehörigen Assistentennachricht. Dieselbe Struktur steht in der JSON-Antwort. Die nachfolgenden Ansichten können direkt `message.visualization?.map` und `message.visualization?.timeline` lesen.
-
-- **Karte (#32)** zeigt die `itinerary`-Ergebnisse pro Assistentenantwort. Standardmäßig gehört die Karte zur neuesten Antwort. **Karte anzeigen** öffnet die Ergebnisse einer älteren Antwort und zeigt die zugehörige Frage.
-- **Zeitleiste (#33)** verwendet je `count_regesta`-Seite `query.group_by`, `items[].group` als Beschriftung und `items[].regesta` als Balkenwert. `start_year`, `end_year` und `uncertain` liefern Zeitraum und Unsicherheitsmarkierung. Für eine Folgeabfrage können die Jahresgrenzen mit den ursprünglichen `query`-Filtern kombiniert werden. `total_regesta` ist der Gesamtwert, während `total` die Zahl der Gruppen ist.
-
-Mehrere Werkzeugergebnisse bleiben als eigene Seiten erhalten. Filter und Paginierung stehen an jeder Seite. Einzelne Regest-Links kommen weiterhin aus `sources`.
+Beim `visualization`-Event ordnet das Frontend `map` und `timeline` der zugehörigen Assistentennachricht zu. Beide Listen stehen im selben Format in der JSON-Antwort. Jedes Werkzeugergebnis enthält seine eigenen Filter und Angaben zur Paginierung.
 
 ### Karte der Ausstellungsorte
 
+- Die Karte zeigt die `itinerary`-Ergebnisse der neuesten Assistentenantwort. **Karte anzeigen** öffnet die Ergebnisse einer früheren Antwort zusammen mit ihrer Frage.
 - Leaflet zeichnet Kreise an den vom MCP-Server gelieferten Koordinaten. Der Radius entspricht einem gemeinsamen Faktor mal Quadratwurzel der Regestenzahl. Die Kreisfläche ist damit proportional zur Anzahl. Der Grundfaktor beträgt 3 Pixel und wird bei Bedarf für die gesamte Seite reduziert, sodass der größte Kreis einen Radius von höchstens 32 Pixeln hat. Die Legende gilt für die ausgewählte Seite.
 - Ein Klick auf einen Kreis zeigt Ort, Regestenzahl, Zahl der Regesten mit erschlossenem Ausstellungsort und vorhandene Datumsgrenzen. Beim Wechsel der Ergebnisseite richtet sich der Ausschnitt an ihren Koordinaten aus.
 - **Regesten ohne Ausstellungsort** sind die Gesamtzahl `without_place` für die Abfrage. **Ausstellungsorte ohne verfügbare Koordinaten** werden mit ihren Regestenzahlen für die aktuelle Seite aufgelistet. Diese Ortszeilen bleiben als Lücken sichtbar.
 - Bei mehreren Ergebnissen wählt man eine Seite mit ihren eigenen Heft- und Datumsfiltern aus. Teilseiten zeigen den Bereich der Ortszeilen und die Gesamtzahl. Weitere Seiten müssen bereits in der Antwort vorliegen. Die Karte führt keine zusätzlichen Tool-Aufrufe aus.
 - Die Karte braucht vorhandene `itinerary`-Ergebnisse und für den Kartenhintergrund Zugriff auf OpenStreetMap. `itinerary` liefert Ortsaggregate. Einzelregesten und ihre Links stehen in der Quellenliste der Antwort.
+
+### Zeitleiste der Regesten
+
+Recharts zeigt die Ergebnisse von `count_regesta` als horizontale Balken pro Jahr oder Jahrzehnt. Beschriftung und Anzahl stammen aus `group` und `regesta`. Standardmäßig zeigt der Reiter **Zeitleiste** die neueste Antwort mit ihrer Frage. **Zeitleiste anzeigen** unter einer früheren Antwort öffnet deren Ergebnisse erneut.
+
+Mit **Zeitleistenergebnis** lässt sich zwischen gelieferten Aggregationen oder Teilseiten wechseln. Jede Auswahl zeigt ihre ursprünglichen Filter, etwa Heft, Datumsgrenzen, Ausstellungsort und Registereintrag. **Teilseite** kennzeichnet einen Ausschnitt der insgesamt `total` Zeitgruppen. Das Diagramm zeigt die bereits gelieferten Gruppen. **Regesten gesamt (Abfrage)** zeigt `total_regesta` getrennt von der Summe der angezeigten Gruppen. Die Gesamtzahl kann auch Regesten ohne vollständige Datumsgrenzen enthalten.
+
+Eine Datierung über mehrere Jahres- oder Jahrzehntgruppen erscheint als eigene **unsicher** beschriftete Gruppe mit gestricheltem Balkenrand. Eine unsichere Datierung innerhalb einer einzigen Gruppe wird in dieser Gruppe gezählt.
+
+Ein Klick auf einen Balken oder **Enter** bzw. **Leertaste** auf einem fokussierten Balken öffnet **Regesten** unter dem Diagramm. Die Liste zeigt die Signatur, verfügbare Datums- und Ortsangaben, den Regestenauszug sowie vorhandene Links zu den Originaleinträgen. Gekürzte Auszüge sind gekennzeichnet. Die erwartete Balkenzahl und die Zahl der gefundenen Regesten werden getrennt angezeigt. **Vorherige Regestenseite** und **Nächste Regestenseite** blättern durch Seiten mit bis zu zehn Treffern.
+
+Beim Laden, bei leeren Ergebnissen und bei Fehlern erscheinen Hinweise auf Deutsch. Die Detailabfrage ist für Gruppen mit bekannten Jahresgrenzen und ohne Registerfilter verfügbar. Ein Periodenwechsel startet die Regestenliste auf der ersten Seite. Beim Wechsel zu einem anderen Reiter innerhalb derselben Antwort bleibt die Auswahl erhalten. [API für die Regestenliste](../backend/README.md#regesten-zu-einer-zeitgruppe)
+
+#### Zeitleiste lokal prüfen
+
+1. Starte die Anwendung mit einem bereits importierten RI-XIII-Datenbestand nach der bestehenden Startanleitung. [Lokale Umgebung](../CONTRIBUTING.md#1-lokale-umgebung)
+2. Frage „Wie viele Regesten enthält Heft 4 pro Jahr? Verwende `count_regesta` mit `heft="4"`, `group_by="year"` und `limit=100`.“ Öffne **Zeitleiste** oder **Zeitleiste anzeigen**. Im geprüften Datenbestand enthält die vollständige Jahresaggregation 54 Gruppen.
+3. Wähle **1442** mit der Maus oder Tastatur. Prüfe, dass **Regesten 1–10 von 39** erscheint. Öffne einen vorhandenen Link **Bei Regesta Imperii öffnen** und prüfe mit **Nächste Regestenseite**, dass die Anzeige zu **Regesten 11–20 von 39** wechselt.
+4. Frage „Wie viele Regesten enthält Heft 4 pro Jahrzehnt? Verwende `count_regesta` mit `heft="4"` und `group_by="decade"`.“ Wähle im neuen Ergebnis **1490er** und prüfe die 44 Treffer. Öffne anschließend die erste Antwort über **Zeitleiste anzeigen** erneut und prüfe die zugehörige Frage und die Jahresbalken. [Ergebnisse der Live-Prüfung](../backend/README.md#verifikation-von-heft-4)
 
 ## Aktueller Stand
 
@@ -129,18 +148,16 @@ Bereits umgesetzt:
 - Ladeanzeige und grundlegende Fehlerbehandlung
 - Automatisches Scrollen während der Nachrichtengenerierung
 - Darstellung von Quellenlinks, sofern vorhanden
-- Kartenansicht mit Ausstellungsorten und Zeitreihendaten an der jeweiligen Assistentenantwort
+- Karte der Ausstellungsorte und Zeitleiste mit Regestenliste je Assistentenantwort
 - Responsives Layout mit Chat und fünf auswählbaren Visualisierungsansichten
 
 **Vorbereitet, aber noch nicht vollständig integriert:**
 
-- Anzeige von MCP-Tool-Aktivitäten während der Ausführung
 - Datenstrukturen für Steckbrief und Personennetzwerk
 
 **Noch ausstehend:**
 
-- Integration der ausgewählten Bibliotheken für Zeitleiste und Personennetzwerk
-- Integration der projektspezifischen MCP-Tools
+- Visualisierung von Personennetzwerk und Steckbrief
 - Erweiterte Quellenvalidierung und Visualisierungslogik
 - Optimierung des automatischen Scrollverhaltens
 
@@ -153,11 +170,11 @@ Die Visualisierungsbibliotheken wurden anhand der funktionalen Anforderungen, ih
 | Ansicht | Bibliothek | Begründung |
 |---|---|---|
 | Karte | [Leaflet](https://leafletjs.com/) und [React Leaflet](https://react-leaflet.js.org/) | Unterstützt interaktive Karten mit individuell gestaltbaren Markern, Popups und geografischen Koordinaten. Die Anzahl der Regesten pro Ausstellungsort kann über die Markergröße dargestellt werden. React Leaflet ermöglicht die Integration in die bestehende React-Anwendung. |
-| Zeitleiste | [Recharts](https://recharts.github.io/) | Ermöglicht responsive und individuell gestaltbare Balkendiagramme mit interaktiven Tooltips und Klickereignissen. Für die Darstellung aggregierter Regestenzahlen pro Jahr oder Jahrzehnt ist ein Balkendiagramm besser geeignet als eine ereignisbasierte Zeitleiste mit vis-timeline. |
+| Zeitleiste | [Recharts](https://recharts.github.io/) | Responsives Balkendiagramm für Regestenzahlen je Jahr oder Jahrzehnt mit Tooltips und auswählbaren Zeitgruppen. |
 | Personennetzwerk | [Cytoscape.js](https://js.cytoscape.org/) | Unterstützt interaktive Graphvisualisierungen, verschiedene Layout-Algorithmen und eine flexible Gestaltung von Knoten und Kanten. Knotengröße und Farbe können anhand von Zentralitätswerten und Community-Zugehörigkeiten angepasst werden. Im Vergleich zu Sigma.js liegt der Schwerpunkt für dieses Projekt auf der flexiblen Darstellung überschaubarer Teilgraphen. |
 
 Für die Steckbrief- und Quellenansicht werden React und CSS ohne zusätzliche Visualisierungsbibliotheken verwendet.
 
 Die einzelnen Visualisierungen werden als eigenständige React-Komponenten implementiert. Die zugrunde liegenden Datenmodelle bleiben unabhängig von den verwendeten Bibliotheken. Dadurch können einzelne Bibliotheken bei Bedarf ausgetauscht werden, ohne die Backend-Schnittstellen oder die übrige Anwendungsstruktur grundlegend verändern zu müssen.
 
-Leaflet und React Leaflet sind für die Karte integriert. Die weiteren Bibliotheken werden bei der Umsetzung ihrer Visualisierungskomponenten installiert.
+Leaflet und React Leaflet sind für die Karte integriert, Recharts für die Zeitleiste. Cytoscape.js ist für das Personennetzwerk vorgesehen.

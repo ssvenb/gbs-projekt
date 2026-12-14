@@ -25,16 +25,24 @@ function App() {
   const [activeView, setActiveView] = useState<VisualizationView>('map')
   const [sourceSelection, setSourceSelection] = useState<SourceSelection | null>(null)
   const [mapMessageId, setMapMessageId] = useState<string | null>(null)
+  const [timelineMessageId, setTimelineMessageId] = useState<string | null>(null)
 
   const sourceMessage = sourceSelection
     ? messages.find((message) => message.id === sourceSelection.messageId)
     : messages.findLast((message) => message.sources?.length)
 
+  const latestAssistantIndex = messages.findLastIndex((message) => message.role === 'assistant')
   const mapMessageIndex = mapMessageId
     ? messages.findIndex((message) => message.id === mapMessageId)
-    : messages.findLastIndex((message) => message.role === 'assistant')
+    : latestAssistantIndex
   const mapMessage = messages[mapMessageIndex]
   const mapQuestion = messages[mapMessageIndex - 1]
+
+  const timelineMessageIndex = timelineMessageId
+    ? messages.findIndex((message) => message.id === timelineMessageId)
+    : latestAssistantIndex
+  const timelineMessage = messages[timelineMessageIndex]
+  const timelineQuestion = messages[timelineMessageIndex - 1]
 
   function selectSource(messageId: string, identifier: string) {
     setSourceSelection({ messageId, identifier })
@@ -55,6 +63,7 @@ function App() {
     requestInProgress.current = true
     setIsLoading(true)
     setMapMessageId(null)
+    setTimelineMessageId(null)
 
     const assistantId = crypto.randomUUID()
 
@@ -222,6 +231,10 @@ function App() {
                   setMapMessageId(message.id)
                   setActiveView('map')
                 }}
+                onSelectTimeline={() => {
+                  setTimelineMessageId(message.id)
+                  setActiveView('timeline')
+                }}
               />
             ))}
           </section>
@@ -239,6 +252,10 @@ function App() {
           mapMessageId={mapMessage?.id}
           mapQuestion={mapQuestion?.role === 'user' ? mapQuestion.content : undefined}
           mapPending={mapMessage?.isStreaming ?? false}
+          timelineData={timelineMessage?.visualization?.timeline ?? []}
+          timelineMessageId={timelineMessage?.id}
+          timelineQuestion={timelineQuestion?.role === 'user' ? timelineQuestion.content : undefined}
+          timelinePending={timelineMessage?.isStreaming ?? false}
         />
       </main>
     </div>

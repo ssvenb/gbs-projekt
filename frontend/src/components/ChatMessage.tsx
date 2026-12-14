@@ -8,10 +8,14 @@ type ChatMessageProps = {
   message: Message
   onSelectSource: (identifier: string) => void
   onSelectMap: () => void
+  onSelectTimeline: () => void
 }
 
-export function ChatMessage({ message, onSelectSource, onSelectMap }: ChatMessageProps) {
+export function ChatMessage({ message, onSelectSource, onSelectMap, onSelectTimeline }: ChatMessageProps) {
   const isAssistant = message.role === 'assistant'
+  const visualization = isAssistant ? message.visualization : undefined
+  const hasMap = Boolean(visualization?.map.length)
+  const hasTimeline = Boolean(visualization?.timeline.length)
 
   return (
     <div className={`message ${message.role}`}>
@@ -53,8 +57,11 @@ export function ChatMessage({ message, onSelectSource, onSelectMap }: ChatMessag
       {isAssistant && (
         <Sources sources={message.sources ?? []} onSelect={onSelectSource} />
       )}
-      {isAssistant && Boolean(message.visualization?.map.length) && (
-        <button type="button" className="source-link message-map-link" onClick={onSelectMap}>Karte anzeigen</button>
+      {(hasMap || hasTimeline) && (
+        <div className="message-visualization-links">
+          {hasMap && <button type="button" className="source-link" onClick={onSelectMap}>Karte anzeigen</button>}
+          {hasTimeline && <button type="button" className="source-link" onClick={onSelectTimeline}>Zeitleiste anzeigen</button>}
+        </div>
       )}
     </div>
   )

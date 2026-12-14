@@ -1,5 +1,7 @@
 from backend.models import ChatRequest, ChatResponse
 from backend.agent import RegestaAgent
+from backend.mcp_client import MCPClient
+from backend.timeline_lookup import TimelineLookupRequest, TimelineLookupResponse, lookup_timeline
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 
@@ -10,6 +12,7 @@ app = FastAPI(
 )
 
 agent = RegestaAgent()
+timeline_mcp = MCPClient()
 
 @app.get("/api/health")
 async def health():
@@ -29,3 +32,7 @@ async def chat_stream(request: ChatRequest):
             "X-Accel-Buffering": "no",
         },
     )
+
+@app.post("/api/timeline/regesta", response_model=TimelineLookupResponse)
+async def timeline_regesta(request: TimelineLookupRequest):
+    return await lookup_timeline(request, timeline_mcp)
