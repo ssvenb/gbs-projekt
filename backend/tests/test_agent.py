@@ -22,6 +22,27 @@ with patch.dict(os.environ, {
 
 QUESTION = "Welche Regesten erwähnen Frankfurt am Main?"
 UNSUPPORTED_TEXT = "Die Frage sei durch eine erfundene Urkunde belegt."
+DATE_QUERY = {"heft": "4", "date_from": "1440-01-01", "date_to": "1459-12-31", "limit": 25, "offset": 0}
+PAGE = {"total": 1, "offset": 0, "limit": 25, "truncated": False}
+ITINERARY = {
+    **PAGE, "total": 2, "query": DATE_QUERY, "without_place": 3,
+    "items": [
+        {"place": "Frankfurt am Main", "regesta": 19, "inferred": 2,
+         "first_date": "1442-05-30", "last_date": "1442-10-12", "latitude": 50.11, "longitude": 8.68},
+        {"place": "Unbestimmter Ausstellungsort", "regesta": 1, "inferred": 0,
+         "first_date": None, "last_date": None, "latitude": None, "longitude": None},
+    ],
+}
+YEAR_COUNTS = {
+    **PAGE, "total": 2,
+    "query": {**DATE_QUERY, "group_by": "year", "place": "Frankfurt am Main",
+              "entity_uuid": None, "include_subentries": True},
+    "total_regesta": 22,
+    "items": [
+        {"group": "1442", "regesta": 19, "source": None},
+        {"group": "unsicher 1449–1450", "regesta": 1, "source": None},
+    ],
+}
 
 
 def tool_call(call_id, name, arguments):
@@ -54,6 +75,8 @@ def completion_response(message, streaming):
     content = message["content"]
     midpoint = len(content) // 2
     deltas = [{"role": "assistant", "content": content[:midpoint]}, {"content": content[midpoint:]}]
+    if "reasoning_content" in message:
+        deltas[0]["reasoning_content"] = message["reasoning_content"]
     for index, tool in enumerate(calls):
         name = tool["function"]["name"]
         arguments = tool["function"]["arguments"]
@@ -129,8 +152,9 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(events[-1], ("done", {}))
         return events, requests
 
-    def assert_answer(self, streaming, response, answer, sources=None):
+    def assert_answer(self, streaming, response, answer, sources=None, visualization=None):
         expected_sources = [source.model_dump() for source in sources or []]
+        expected_visualization = visualization or {"map": [], "timeline": []}
         if streaming:
             self.assertEqual(
                 "".join(data["text"] for event, data in response if event == "answer_delta"),
@@ -140,9 +164,13 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 [data["sources"] for event, data in response if event == "sources"],
                 [expected_sources],
             )
+            self.assertEqual(
+                [data["visualization"] for event, data in response if event == "visualization"],
+                [expected_visualization],
+            )
         else:
             self.assertEqual(response, {
-                "answer": answer, "sources": expected_sources, "visualization": None,
+                "answer": answer, "sources": expected_sources, "visualization": expected_visualization,
             })
 
     async def test_sequential_calls_use_prior_results_and_keep_history(self):
@@ -199,7 +227,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 ])
                 if streaming:
                     self.assertEqual([event for event, _ in response], [
-                        "tool_start", "tool_end", "tool_start", "tool_end", "answer_delta", "sources", "done",
+                        "tool_start", "tool_end", "tool_start", "tool_end", "answer_delta", "sources",
+                        "visualization", "done",
                     ])
 
     async def test_missing_and_empty_evidence_produces_unverified_answer(self):
@@ -276,8 +305,9 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     )
                     self.assertEqual(len(requests), 2)
                     if streaming:
-                        self.assertEqual(response[-3][0], "answer_delta")
-                        self.assertEqual(response[-2][0], "sources")
+                        self.assertEqual([event for event, _ in response[-4:]], [
+                            "answer_delta", "sources", "visualization", "done",
+                        ])
 
     async def test_collects_and_merges_records_across_rounds(self):
         signature = "[RI XIII] H. 4 n. 21"
@@ -403,11 +433,140 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(self.mcp.call_tool.await_count, MAX_TOOL_ROUNDS)
                 if streaming:
                     self.assertNotIn("answer_delta", [event for event, _ in response])
-                    event, data = response[-2]
+                    event, data = response[-3]
                     self.assertEqual(event, "error")
                     answer = data["message"]
+                    self.assertEqual(response[-2], ("visualization", {"visualization": {"map": [], "timeline": []}}))
                 else:
                     answer = response["answer"]
                     self.assertEqual(response["sources"], [])
+                    self.assertEqual(response["visualization"], {"map": [], "timeline": []})
                 self.assertIn("erlaubten Tool-Runden", answer)
                 self.assertIn(UNVERIFIED_ANSWER, answer)
+
+    def register_visualization_tools(self):
+        self.tools.extend(Tool(name=name, input_schema={"type": "object"}) for name in ("itinerary", "count_regesta"))
+
+    async def test_collects_map_and_temporal_pages_across_tool_rounds(self):
+        self.register_visualization_tools()
+        map_without_places = {
+            **ITINERARY, "total": 0, "items": [], "without_place": 4,
+            "query": {**DATE_QUERY, "heft": "5"},
+        }
+        decade_counts = {
+            **YEAR_COUNTS, "total": 1,
+            "query": {**YEAR_COUNTS["query"], "group_by": "decade"},
+            "items": [{"group": "1440er", "regesta": 19, "source": None}],
+        }
+        source = {"identifier": "[RI XIII] H. 4 n. 41", "url": "https://www.regesta-imperii.de/id/1442-08-14_41"}
+        answer = "Siehe [RI XIII] H. 4 n. 41."
+
+        def reply(messages):
+            if len(messages) == 2:
+                return tool_turn(tool_call("map-first", "itinerary", {"heft": "4"}),
+                                 tool_call("year", "count_regesta", {"group_by": "year"}))
+            if len(messages) == 5:
+                return tool_turn(tool_call("map-second", "itinerary", {"heft": "5"}),
+                                 tool_call("decade", "count_regesta", {"group_by": "decade"}),
+                                 tool_call("source", "load_records", {}))
+            return {"content": answer}
+
+        expected = {
+            "map": [ITINERARY, map_without_places],
+            "timeline": [
+                {**YEAR_COUNTS, "items": [
+                    {**YEAR_COUNTS["items"][0], "start_year": 1442, "end_year": 1442, "uncertain": False},
+                    {**YEAR_COUNTS["items"][1], "start_year": 1449, "end_year": 1450, "uncertain": True},
+                ]},
+                {**decade_counts, "items": [
+                    {**decade_counts["items"][0], "start_year": 1440, "end_year": 1449, "uncertain": False},
+                ]},
+            ],
+        }
+        for streaming in (False, True):
+            with self.subTest(streaming=streaming):
+                self.mcp.call_tool.side_effect = [
+                    CallToolResult(content=[], structured_content=ITINERARY),
+                    CallToolResult(content=[], structured_content=YEAR_COUNTS),
+                    CallToolResult(content=[], structured_content=map_without_places),
+                    CallToolResult(content=[TextContent(type="text", text=json.dumps(decade_counts))]),
+                    CallToolResult(content=[], structured_content={"items": [source]}),
+                ]
+                response, _ = await self.request_chat(streaming, reply)
+                self.assert_answer(streaming, response, answer, [Source(**source, cited=True)], expected)
+                self.assertEqual(self.mcp.call_tool.await_count, 5)
+
+    async def test_excludes_empty_failed_non_temporal_and_unrelated_results(self):
+        self.register_visualization_tools()
+        calls = [
+            tool_call("empty-map", "itinerary", {}),
+            tool_call("empty-year", "count_regesta", {"group_by": "year"}),
+            tool_call("failed-map", "itinerary", {}),
+            tool_call("failed-timeline", "count_regesta", {"group_by": "year"}),
+            tool_call("place-count", "count_regesta", {"group_by": "place"}),
+            tool_call("other", "load_records", {}),
+        ]
+        answer = "Keine Darstellung verfügbar."
+        reasoning = json.dumps({"map": [ITINERARY], "timeline": [YEAR_COUNTS]})
+
+        def reply(messages):
+            if len(messages) == 2:
+                return tool_turn(*calls)
+            return {"content": answer, "reasoning_content": reasoning}
+
+        for streaming in (False, True):
+            with self.subTest(streaming=streaming):
+                self.mcp.call_tool.side_effect = [
+                    CallToolResult(content=[], structured_content={**ITINERARY, "items": [], "total": 0,
+                                                                   "without_place": 0}),
+                    CallToolResult(content=[], structured_content={**YEAR_COUNTS, "items": [], "total": 0,
+                                                                   "total_regesta": 0}),
+                    CallToolResult(content=[], structured_content=ITINERARY, is_error=True),
+                    CallToolResult(content=[], structured_content=YEAR_COUNTS, is_error=True),
+                    CallToolResult(content=[], structured_content={**YEAR_COUNTS, "query": {
+                        **YEAR_COUNTS["query"], "group_by": "place",
+                    }}),
+                    CallToolResult(content=[], structured_content=ITINERARY),
+                ]
+                with self.assertLogs("backend.agent", level="ERROR"):
+                    response, _ = await self.request_chat(streaming, reply)
+                self.assert_answer(streaming, response, answer)
+                if streaming:
+                    self.assertIn(("reasoning_delta", {"text": reasoning}), response)
+
+    async def test_citation_rejection_discards_visualization_but_keeps_retrieved_sources(self):
+        self.register_visualization_tools()
+        source = {"identifier": "[RI XIII] H. 4 n. 41", "url": "https://www.regesta-imperii.de/id/1442-08-14_41"}
+
+        def reply(messages):
+            if len(messages) == 2:
+                return tool_turn(tool_call("map", "itinerary", {}),
+                                 tool_call("count", "count_regesta", {"group_by": "year"}),
+                                 tool_call("source", "load_records", {}))
+            return {"content": "[RI XIII] H. 4 n. 41; n. 99999."}
+
+        for streaming in (False, True):
+            with self.subTest(streaming=streaming):
+                self.mcp.call_tool.side_effect = [
+                    CallToolResult(content=[], structured_content=ITINERARY),
+                    CallToolResult(content=[], structured_content=YEAR_COUNTS),
+                    CallToolResult(content=[], structured_content={"items": [source]}),
+                ]
+                response, _ = await self.request_chat(streaming, reply)
+                self.assert_answer(streaming, response, REJECTED_ANSWER, [Source(**source)])
+
+    async def test_preserves_positive_timeline_total_without_dated_groups(self):
+        self.register_visualization_tools()
+        result = {**YEAR_COUNTS, "total": 0, "items": [], "total_regesta": 2}
+        answer = "Zwei Treffer ohne zeitliche Gruppierung."
+
+        def reply(messages):
+            if len(messages) == 2:
+                return tool_turn(tool_call("counts", "count_regesta", {"group_by": "year"}))
+            return {"content": answer}
+
+        for streaming in (False, True):
+            with self.subTest(streaming=streaming):
+                self.mcp.call_tool.return_value = CallToolResult(content=[], structured_content=result)
+                response, _ = await self.request_chat(streaming, reply)
+                self.assert_answer(streaming, response, answer, visualization={"map": [], "timeline": [result]})

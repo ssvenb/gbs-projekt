@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from backend.models import Source
+from backend.visualization import Visualization
 
 
 class TextDelta(BaseModel):
@@ -25,7 +26,7 @@ class SourcesData(BaseModel):
 
 
 class VisualizationData(BaseModel):
-    visualization: dict | None = None
+    visualization: Visualization = Field(default_factory=Visualization)
 
 
 class ErrorData(BaseModel):

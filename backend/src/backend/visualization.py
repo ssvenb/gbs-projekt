@@ -1,0 +1,107 @@
+import logging
+import re
+from typing import Literal
+
+from pydantic import BaseModel, Field, FiniteFloat, NonNegativeInt, ValidationError
+
+logger = logging.getLogger(__name__)
+
+
+class Page(BaseModel):
+    total: NonNegativeInt
+    offset: NonNegativeInt
+    limit: NonNegativeInt
+    truncated: bool
+
+
+class DateQuery(BaseModel):
+    heft: str | None
+    date_from: str | None
+    date_to: str | None
+    limit: NonNegativeInt
+    offset: NonNegativeInt
+
+
+class ItineraryPlace(BaseModel):
+    place: str
+    regesta: NonNegativeInt
+    inferred: NonNegativeInt
+    first_date: str | None
+    last_date: str | None
+    latitude: FiniteFloat | None
+    longitude: FiniteFloat | None
+
+
+class ItineraryResult(Page):
+    query: DateQuery
+    without_place: NonNegativeInt
+    items: list[ItineraryPlace]
+
+
+class TimelineQuery(DateQuery):
+    group_by: Literal["year", "decade"]
+    place: str | None
+    entity_uuid: str | None
+    include_subentries: bool
+
+
+class TimelineBucket(BaseModel):
+    group: str
+    regesta: NonNegativeInt
+    source: str | None
+    start_year: int | None = None
+    end_year: int | None = None
+    uncertain: bool | None = None
+
+    def set_bounds(self, group_by: Literal["year", "decade"]) -> None:
+        # Decode the tool's bucket label into inclusive calendar bounds.
+        suffix = "er" if group_by == "decade" else ""
+        single = re.fullmatch(rf"([0-9]{{1,4}}){suffix}", self.group)
+        span = re.fullmatch(rf"unsicher ([0-9]{{1,4}}){suffix}–([0-9]{{1,4}}){suffix}", self.group)
+        if single:
+            start = end = int(single[1])
+        elif span:
+            start, end = int(span[1]), int(span[2])
+        else:
+            self.start_year = self.end_year = self.uncertain = None
+            return
+        self.start_year = start
+        self.end_year = end + (9 if group_by == "decade" else 0)
+        self.uncertain = span is not None
+
+
+class TimelineResult(Page):
+    query: TimelineQuery
+    total_regesta: NonNegativeInt
+    items: list[TimelineBucket]
+
+
+class Visualization(BaseModel):
+    map: list[ItineraryResult] = Field(default_factory=list)
+    timeline: list[TimelineResult] = Field(default_factory=list)
+
+
+def collect_visualization(visualization: Visualization, tool_name: str, data: object) -> None:
+    if tool_name not in ("itinerary", "count_regesta"):
+        return
+
+    # Text-only MCP results may supply one JSON object per content block.
+    for payload in data if isinstance(data, list) else [data]:
+        if not isinstance(payload, dict):
+            continue
+        try:
+            if tool_name == "itinerary":
+                itinerary = ItineraryResult.model_validate(payload, strict=True)
+                if itinerary.items or itinerary.without_place:
+                    visualization.map.append(itinerary)
+            else:
+                query = payload.get("query")
+                if not isinstance(query, dict) or query.get("group_by") not in ("year", "decade"):
+                    continue
+                timeline = TimelineResult.model_validate(payload, strict=True)
+                if timeline.items or timeline.total_regesta:
+                    for row in timeline.items:
+                        row.set_bounds(timeline.query.group_by)
+                    visualization.timeline.append(timeline)
+        except ValidationError:
+            logger.warning("Ignoring malformed visualization result from %s", tool_name)

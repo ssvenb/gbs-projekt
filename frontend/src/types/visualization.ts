@@ -1,19 +1,53 @@
 
-export interface MapLocation {
-  id: string;
-  name: string;
-  latitude: number;
-  longitude: number;
-  count?: number;
+interface Page {
+  total: number;
+  offset: number;
+  limit: number;
+  truncated: boolean;
 }
 
-export interface TimelineEvent {
-  id: string;
-  title: string;
-  startDate: string;
-  endDate?: string;
-  description?: string;
-  sourceUrl?: string;
+interface DateQuery {
+  heft: string | null;
+  date_from: string | null;
+  date_to: string | null;
+  limit: number;
+  offset: number;
+}
+
+export interface ItineraryPlace {
+  place: string;
+  regesta: number;
+  inferred: number;
+  first_date: string | null;
+  last_date: string | null;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+export interface ItineraryResult extends Page {
+  query: DateQuery;
+  without_place: number;
+  items: ItineraryPlace[];
+}
+
+export interface TimelineBucket {
+  group: string;
+  regesta: number;
+  source: string | null;
+  start_year: number | null;
+  end_year: number | null;
+  uncertain: boolean | null;
+}
+
+export interface TimelineResult extends Page {
+  query: DateQuery & {
+    group_by: 'year' | 'decade';
+    place: string | null;
+    entity_uuid: string | null;
+    include_subentries: boolean;
+  };
+  total_regesta: number;
+  items: TimelineBucket[];
 }
 
 export interface EntityProfileData {
@@ -35,27 +69,7 @@ export interface NetworkEdge {
   label?: string;
 }
 
-export type Visualization =
-  | {
-      type: 'map';
-      data: {
-        locations: MapLocation[];
-      };
-    }
-  | {
-      type: 'timeline';
-      data: {
-        events: TimelineEvent[];
-      };
-    }
-  | {
-      type: 'profile';
-      data: EntityProfileData;
-    }
-  | {
-      type: 'network';
-      data: {
-        nodes: NetworkNode[];
-        edges: NetworkEdge[];
-      };
-    };
+export interface Visualization {
+  map: ItineraryResult[];
+  timeline: TimelineResult[];
+}

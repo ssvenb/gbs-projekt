@@ -1,8 +1,15 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { ChatMessage } from './components/ChatMessage'
 import type { Source } from './types/source'
 import type { StreamEvent } from './types/stream'
+import type { Visualization } from './types/visualization'
+
+vi.mock(import('./components/ChatMessage'), async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ChatMessage: vi.fn(actual.ChatMessage) }
+})
 
 const FIRST = '[RI XIII] H. 4 n. 41'
 const SECOND = 'Chmel n. 558'
@@ -40,15 +47,27 @@ function source(identifier: string, fields: Partial<Source> = {}): Source {
   }
 }
 
-function stream(answer: string, sources: Source[]): Response {
+function stream(answer: string, sources: Source[], visualization?: Visualization): Response {
   const events: StreamEvent[] = [
     { event: 'answer_delta', data: { text: answer } },
     { event: 'sources', data: { sources } },
-    { event: 'done', data: {} },
   ]
-  return new Response(events.map((event) => (
+  if (visualization) events.push({ event: 'visualization', data: { visualization } })
+  events.push({ event: 'done', data: {} })
+
+  const frames = events.map((event) => (
     `event: ${event.event}\ndata: ${JSON.stringify(event.data)}\n\n`
-  )).join(''), { headers: { 'Content-Type': 'text/event-stream' } })
+  )).join('')
+  const split = frames.indexOf('event: visualization') + 'event: visual'.length
+  const encoder = new TextEncoder()
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode(frames.slice(0, split)))
+      controller.enqueue(encoder.encode(frames.slice(split)))
+      controller.close()
+    },
+  })
+  return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } })
 }
 
 function send(question: string) {
@@ -80,6 +99,45 @@ describe('chat sources', () => {
     Reflect.deleteProperty(Element.prototype, 'scrollTo')
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
     vi.unstubAllGlobals()
+    vi.mocked(ChatMessage).mockClear()
+  })
+
+  it('associates streamed visualization pages with their own assistant message', async () => {
+    const page = { total: 1, limit: 25, offset: 0, truncated: false }
+    const query = { heft: '4', date_from: null, date_to: null, limit: 25, offset: 0 }
+    const first: Visualization = {
+      map: [{ ...page, query, without_place: 2, items: [{
+        place: 'Frankfurt am Main', regesta: 19, inferred: 2,
+        first_date: '1442-05-30', last_date: '1442-10-12', latitude: null, longitude: null,
+      }] }],
+      timeline: [],
+    }
+    const second: Visualization = {
+      map: [],
+      timeline: [{ ...page, total_regesta: 21, query: {
+        ...query, group_by: 'year', place: null, entity_uuid: null, include_subentries: true,
+      }, items: [{
+        group: '1442', regesta: 19, source: null, start_year: 1442, end_year: 1442, uncertain: false,
+      }] }],
+    }
+    stubChat(stream('Erste Antwort mit Kartendaten', [], first), stream('Zweite Antwort mit Zeitleistendaten', [], second))
+    render(<App />)
+
+    function latestRender(content: string) {
+      return vi.mocked(ChatMessage).mock.calls.findLast(([props]) => props.message.content === content)?.[0].message
+    }
+
+    send('Frage zur Karte')
+    await screen.findByText('Erste Antwort mit Kartendaten')
+    await waitFor(() => {
+      expect(latestRender('Erste Antwort mit Kartendaten')?.visualization).toEqual(first)
+      expect((screen.getByRole('textbox') as HTMLInputElement).disabled).toBe(false)
+    })
+    send('Frage zur Zeitleiste')
+    await screen.findByText('Zweite Antwort mit Zeitleistendaten')
+    await waitFor(() => expect(latestRender('Zweite Antwort mit Zeitleistendaten')?.visualization).toEqual(second))
+    expect(latestRender('Erste Antwort mit Kartendaten')?.visualization).toEqual(first)
+    expect(latestRender('Erste Antwort mit Kartendaten')?.id).not.toBe(latestRender('Zweite Antwort mit Zeitleistendaten')?.id)
   })
 
   it('renders Markdown and the compact source list below the assistant answer', async () => {

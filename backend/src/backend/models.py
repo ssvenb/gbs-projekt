@@ -1,5 +1,7 @@
 from pydantic import BaseModel, Field
 
+from backend.visualization import Visualization
+
 
 class ChatRequest(BaseModel):
     message: str
@@ -47,4 +49,4 @@ class Source(BaseModel):
 class ChatResponse(BaseModel):
     answer: str
     sources: list[Source]
-    visualization: dict | None = None
+    visualization: Visualization = Field(default_factory=Visualization)

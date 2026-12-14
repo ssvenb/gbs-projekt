@@ -10,8 +10,8 @@ from openai.types.chat import (
 
 from backend.llm_client import LLMClient
 from backend.mcp_client import MCPClient
-from backend.models import Source
-from backend.sources import SourceCollection
+from backend.models import ChatResponse, Source
+from backend.sources import REJECTED_ANSWER, SourceCollection
 from backend.stream_events import (
     DoneData,
     ErrorData,
@@ -19,8 +19,10 @@ from backend.stream_events import (
     TextDelta,
     ToolEnd,
     ToolStart,
+    VisualizationData,
     format_sse,
 )
+from backend.visualization import Visualization, collect_visualization
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +84,21 @@ def _has_tool_data(value: object) -> bool:
     if isinstance(value, str):
         return bool(value.strip())
     return value is not None
+
+
+def _final_response(
+    answer: str,
+    has_evidence: bool,
+    sources: SourceCollection,
+    visualization: Visualization,
+) -> ChatResponse:
+    fallback = UNVERIFIED_ANSWER if not has_evidence or not answer.strip() else None
+    answer, records = sources.finalize(answer, fallback=fallback)
+    return ChatResponse(
+        answer=answer,
+        sources=records,
+        visualization=Visualization() if answer == REJECTED_ANSWER else visualization,
+    )
 
 
 class RegestaAgent:
@@ -151,28 +168,31 @@ class RegestaAgent:
         return content, data, "success"
 
     async def chat_with_sources(self, question: str) -> tuple[str, list[Source]]:
+        response = await self.chat_response(question)
+        return response.answer, response.sources
+
+    async def chat_response(self, question: str) -> ChatResponse:
         messages: list[ChatCompletionMessageParam] = [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": question},
         ]
         sources = SourceCollection()
+        visualization = Visualization()
         has_evidence = False
 
         available_tools = await self._discover_tools()
         if not available_tools:
-            return UNVERIFIED_ANSWER, []
+            return ChatResponse(answer=UNVERIFIED_ANSWER, sources=[])
 
         tools = list(available_tools.values())
         for _ in range(MAX_TOOL_ROUNDS):
             response = await self.llm.complete(messages, tools=tools)
             if not response.tool_calls:
-                answer = response.content or ""
-                fallback = UNVERIFIED_ANSWER if not has_evidence or not answer.strip() else None
-                return sources.finalize(answer, fallback=fallback)
+                return _final_response(response.content or "", has_evidence, sources, visualization)
 
             if any(not call.id for call in response.tool_calls):
                 logger.warning("LLM returned a tool call without an ID")
-                return INVALID_TOOL_CALL_MESSAGE, []
+                return ChatResponse(answer=INVALID_TOOL_CALL_MESSAGE, sources=[])
 
             messages.append({
                 "role": "assistant",
@@ -190,12 +210,12 @@ class RegestaAgent:
                         call.function.arguments,
                         available_tools,
                     )
+                    if data is not None:
+                        has_evidence = True
+                        sources.add(data)
+                        collect_visualization(visualization, call.function.name, data)
                 else:
-                    content, data = "Dieser Tool-Aufruf wird nicht unterstützt.", None
-
-                if data is not None:
-                    has_evidence = True
-                    sources.add(data)
+                    content = "Dieser Tool-Aufruf wird nicht unterstützt."
 
                 messages.append({
                     "role": "tool",
@@ -203,7 +223,7 @@ class RegestaAgent:
                     "content": content,
                 })
 
-        return ROUND_LIMIT_MESSAGE, []
+        return ChatResponse(answer=ROUND_LIMIT_MESSAGE, sources=[])
 
     async def stream_chat(self, question: str) -> AsyncIterator[str]:
         messages: list[ChatCompletionMessageParam] = [
@@ -215,12 +235,14 @@ class RegestaAgent:
         if not available_tools:
             yield format_sse("answer_delta", TextDelta(text=UNVERIFIED_ANSWER))
             yield format_sse("sources", SourcesData())
+            yield format_sse("visualization", VisualizationData())
             yield format_sse("done", DoneData())
             return
 
         tools = list(available_tools.values())
         has_evidence = False
         sources = SourceCollection()
+        visualization = Visualization()
         for _ in range(MAX_TOOL_ROUNDS):
             content_parts: list[str] = []
             pending_calls: dict[int, dict[str, str]] = {}
@@ -280,16 +302,16 @@ class RegestaAgent:
                     "error",
                     ErrorData(message="Die LLM-Anfrage ist fehlgeschlagen."),
                 )
+                yield format_sse("visualization", VisualizationData())
                 yield format_sse("done", DoneData())
                 return
 
             # A turn can send text before tool calls, so only publish final-turn text.
             if not pending_calls:
-                answer = "".join(content_parts)
-                fallback = UNVERIFIED_ANSWER if not has_evidence or not answer.strip() else None
-                answer, records = sources.finalize(answer, fallback=fallback)
-                yield format_sse("answer_delta", TextDelta(text=answer))
-                yield format_sse("sources", SourcesData(sources=records))
+                response = _final_response("".join(content_parts), has_evidence, sources, visualization)
+                yield format_sse("answer_delta", TextDelta(text=response.answer))
+                yield format_sse("sources", SourcesData(sources=response.sources))
+                yield format_sse("visualization", VisualizationData(visualization=response.visualization))
                 yield format_sse("done", DoneData())
                 return
 
@@ -300,6 +322,7 @@ class RegestaAgent:
             if any(not call["id"] for call in assembled_calls):
                 logger.warning("LLM returned a tool call without an ID")
                 yield format_sse("error", ErrorData(message=INVALID_TOOL_CALL_MESSAGE))
+                yield format_sse("visualization", VisualizationData())
                 yield format_sse("done", DoneData())
                 return
 
@@ -336,6 +359,7 @@ class RegestaAgent:
                 if data is not None:
                     has_evidence = True
                     sources.add(data)
+                    collect_visualization(visualization, name, data)
 
                 yield format_sse(
                     "tool_end",
@@ -349,4 +373,5 @@ class RegestaAgent:
                 })
 
         yield format_sse("error", ErrorData(message=ROUND_LIMIT_MESSAGE))
+        yield format_sse("visualization", VisualizationData())
         yield format_sse("done", DoneData())
