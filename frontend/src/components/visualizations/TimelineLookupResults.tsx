@@ -23,7 +23,7 @@ function RegestPreview({ item }: { item: TimelineRegest }) {
             ? ` (${range})` : ''}{item.date_uncertain ? ' (unsicher)' : ''}
         </dd>
         <dt>Ausstellungsort</dt>
-        <dd>{item.place || 'Nicht verfügbar'}{item.place_inferred ? ' (erschlossen)' : ''}</dd>
+        <dd>{item.place || 'Nicht verfügbar'}{item.place && item.place_inferred ? ' (erschlossen)' : ''}</dd>
       </dl>
       <p className="source-text">{item.summary || 'Kein Regestenauszug verfügbar.'}</p>
       {item.summary_truncated && <p className="sources-label">Der Text ist gekürzt.</p>}

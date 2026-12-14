@@ -4,7 +4,7 @@ import App from './App'
 import { ChatMessage } from './components/ChatMessage'
 import type { Source } from './types/source'
 import type { StreamEvent } from './types/stream'
-import type { TimelineBucket, TimelineRegest, TimelineResult, Visualization } from './types/visualization'
+import type { TimelineBucket, TimelineLookupResponse, TimelineRegest, TimelineResult, Visualization } from './types/visualization'
 
 vi.mock(import('./components/ChatMessage'), async (importOriginal) => {
   const actual = await importOriginal()
@@ -347,7 +347,9 @@ describe('chat sources', () => {
       fireEvent.click(group)
       expect(fetch).toHaveBeenCalledTimes(2)
 
-      await deliverPage(lookupResponse(result))
+      const firstPage: TimelineLookupResponse = await lookupResponse(result).json()
+      firstPage.items[1] = regest(2, { place: null, place_inferred: true })
+      await deliverPage(Response.json(firstPage))
       const first = within(timelinePanel().getByRole('article', { name: '[RI XIII] H. 4 n. 1' }))
       expect(first.getByText('1442-05-30 – 1442-06-02 (unsicher)')).toBeTruthy()
       expect(first.getByText('Frankfurt am Main')).toBeTruthy()
@@ -356,6 +358,8 @@ describe('chat sources', () => {
       expect(first.getByRole('link').getAttribute('href')).toBe(URL)
       expect(first.queryByText('Zitiert')).toBeNull()
       const second = within(timelinePanel().getByRole('article', { name: '[RI XIII] H. 4 n. 2' }))
+      expect(second.getByText('Nicht verfügbar')).toBeTruthy()
+      expect(second.queryByText(/erschlossen/)).toBeNull()
       expect(second.queryByRole('link')).toBeNull()
       expect(timelinePanel().getByText('Regesten 1–10 von 19')).toBeTruthy()
 
