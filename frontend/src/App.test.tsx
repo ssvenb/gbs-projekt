@@ -138,6 +138,18 @@ describe('chat sources', () => {
     await waitFor(() => expect(latestRender('Zweite Antwort mit Zeitleistendaten')?.visualization).toEqual(second))
     expect(latestRender('Erste Antwort mit Kartendaten')?.visualization).toEqual(first)
     expect(latestRender('Erste Antwort mit Kartendaten')?.id).not.toBe(latestRender('Zweite Antwort mit Zeitleistendaten')?.id)
+
+    const map = within(screen.getByRole('tabpanel', { name: 'Karte' }))
+    expect(map.getByText('Frage zur Zeitleiste')).toBeTruthy()
+    expect(map.getByText('Für diese Antwort sind keine Kartendaten verfügbar.')).toBeTruthy()
+    expect(map.queryByText('Heft 4')).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Zeitleiste' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Karte anzeigen' }))
+    expect(screen.getByRole('tab', { name: 'Karte' }).getAttribute('aria-selected')).toBe('true')
+    const olderMap = within(screen.getByRole('tabpanel', { name: 'Karte' }))
+    expect(olderMap.getByText('Frage zur Karte')).toBeTruthy()
+    expect(olderMap.getByText('Heft 4')).toBeTruthy()
+    expect(olderMap.queryByText('Frage zur Zeitleiste')).toBeNull()
   })
 
   it('renders Markdown and the compact source list below the assistant answer', async () => {

@@ -12,6 +12,8 @@ import type { VisualizationView } from '../../types/view'
 import type { Source, SourceSelection } from '../../types/source'
 import { SourceView } from './SourceView'
 import { VisualizationPlaceholder } from './VisualizationPlaceholder'
+import { MapView } from './MapView'
+import type { ItineraryResult } from '../../types/visualization'
 
 type ViewDefinition = {
   id: VisualizationView
@@ -59,9 +61,15 @@ type VisualizationPanelProps = {
   sources: Source[]
   sourceMessageId?: string
   sourceSelection: SourceSelection | null
+  mapData: ItineraryResult[]
+  mapMessageId?: string
+  mapQuestion?: string
+  mapPending: boolean
 }
 
-export function VisualizationPanel({ activeView, onViewChange, sources, sourceMessageId, sourceSelection }: VisualizationPanelProps) {
+export function VisualizationPanel({
+  activeView, onViewChange, sources, sourceMessageId, sourceSelection, mapData, mapMessageId, mapQuestion, mapPending,
+}: VisualizationPanelProps) {
   const panelId = useId()
   const tabRefs = useRef<Partial<Record<VisualizationView, HTMLButtonElement | null>>>({})
 
@@ -126,10 +134,20 @@ export function VisualizationPanel({ activeView, onViewChange, sources, sourceMe
           tabIndex={0}
           hidden={view.id !== activeView}
         >
-          {view.id === 'sources' && sources.length > 0 ? (
-            <SourceView key={sourceMessageId} sources={sources} selection={sourceSelection} active={activeView === view.id} />
+          {view.id === 'map' ? (
+            <MapView key={mapMessageId} data={mapData} question={mapQuestion} pending={mapPending} active={activeView === 'map'} />
+          ) : view.id === 'sources' && sources.length > 0 ? (
+            <SourceView
+              key={sourceMessageId}
+              sources={sources}
+              selection={sourceSelection}
+              active={activeView === view.id}
+            />
           ) : (
-            <VisualizationPlaceholder icon={view.icon} message={view.emptyMessage} />
+            <VisualizationPlaceholder
+              icon={view.icon}
+              message={view.emptyMessage}
+            />
           )}
         </div>
       ))}

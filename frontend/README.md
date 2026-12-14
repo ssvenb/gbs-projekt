@@ -57,6 +57,7 @@ src/
 │   ├── ChatMessage.tsx
 │   ├── Sources.tsx
 │   └── visualizations/
+│       ├── MapView.tsx
 │       ├── SourceView.tsx
 │       ├── VisualizationPanel.tsx
 │       └── VisualizationPlaceholder.tsx
@@ -103,10 +104,18 @@ Die Darstellung von Reasoning hängt vom verwendeten Modell und LLM-Server ab. N
 
 Das typisierte `visualization`-Event speichert `map` und `timeline` an der zugehörigen Assistentennachricht. Dieselbe Struktur steht in der JSON-Antwort. Die nachfolgenden Ansichten können direkt `message.visualization?.map` und `message.visualization?.timeline` lesen.
 
-- **Karte (#32)** verwendet je `itinerary`-Seite die Ortszeilen mit beiden Koordinaten als Marker und `regesta` als Häufigkeit. Ortszeilen mit fehlenden Koordinaten behalten ihre Zählwerte. `without_place` zählt Regesten ohne Ortsangabe.
+- **Karte (#32)** zeigt die `itinerary`-Ergebnisse pro Assistentenantwort. Standardmäßig gehört die Karte zur neuesten Antwort. **Karte anzeigen** öffnet die Ergebnisse einer älteren Antwort und zeigt die zugehörige Frage.
 - **Zeitleiste (#33)** verwendet je `count_regesta`-Seite `query.group_by`, `items[].group` als Beschriftung und `items[].regesta` als Balkenwert. `start_year`, `end_year` und `uncertain` liefern Zeitraum und Unsicherheitsmarkierung. Für eine Folgeabfrage können die Jahresgrenzen mit den ursprünglichen `query`-Filtern kombiniert werden. `total_regesta` ist der Gesamtwert, während `total` die Zahl der Gruppen ist.
 
 Mehrere Werkzeugergebnisse bleiben als eigene Seiten erhalten. Filter und Paginierung stehen an jeder Seite. Einzelne Regest-Links kommen weiterhin aus `sources`.
+
+### Karte der Ausstellungsorte
+
+- Leaflet zeichnet Kreise an den vom MCP-Server gelieferten Koordinaten. Der Radius entspricht einem gemeinsamen Faktor mal Quadratwurzel der Regestenzahl. Die Kreisfläche ist damit proportional zur Anzahl. Der Grundfaktor beträgt 3 Pixel und wird bei Bedarf für die gesamte Seite reduziert, sodass der größte Kreis einen Radius von höchstens 32 Pixeln hat. Die Legende gilt für die ausgewählte Seite.
+- Ein Klick auf einen Kreis zeigt Ort, Regestenzahl, Zahl der Regesten mit erschlossenem Ausstellungsort und vorhandene Datumsgrenzen. Beim Wechsel der Ergebnisseite richtet sich der Ausschnitt an ihren Koordinaten aus.
+- **Regesten ohne Ausstellungsort** sind die Gesamtzahl `without_place` für die Abfrage. **Ausstellungsorte ohne verfügbare Koordinaten** werden mit ihren Regestenzahlen für die aktuelle Seite aufgelistet. Diese Ortszeilen bleiben als Lücken sichtbar.
+- Bei mehreren Ergebnissen wählt man eine Seite mit ihren eigenen Heft- und Datumsfiltern aus. Teilseiten zeigen den Bereich der Ortszeilen und die Gesamtzahl. Weitere Seiten müssen bereits in der Antwort vorliegen. Die Karte führt keine zusätzlichen Tool-Aufrufe aus.
+- Die Karte braucht vorhandene `itinerary`-Ergebnisse und für den Kartenhintergrund Zugriff auf OpenStreetMap. `itinerary` liefert Ortsaggregate. Einzelregesten und ihre Links stehen in der Quellenliste der Antwort.
 
 ## Aktueller Stand
 
@@ -120,7 +129,7 @@ Bereits umgesetzt:
 - Ladeanzeige und grundlegende Fehlerbehandlung
 - Automatisches Scrollen während der Nachrichtengenerierung
 - Darstellung von Quellenlinks, sofern vorhanden
-- Karten- und Zeitreihendaten an der jeweiligen Assistentenantwort
+- Kartenansicht mit Ausstellungsorten und Zeitreihendaten an der jeweiligen Assistentenantwort
 - Responsives Layout mit Chat und fünf auswählbaren Visualisierungsansichten
 
 **Vorbereitet, aber noch nicht vollständig integriert:**
@@ -130,7 +139,7 @@ Bereits umgesetzt:
 
 **Noch ausstehend:**
 
-- Integration der ausgewählten Bibliotheken und Darstellung historischer Daten in den Ansichten
+- Integration der ausgewählten Bibliotheken für Zeitleiste und Personennetzwerk
 - Integration der projektspezifischen MCP-Tools
 - Erweiterte Quellenvalidierung und Visualisierungslogik
 - Optimierung des automatischen Scrollverhaltens
@@ -151,4 +160,4 @@ Für die Steckbrief- und Quellenansicht werden React und CSS ohne zusätzliche V
 
 Die einzelnen Visualisierungen werden als eigenständige React-Komponenten implementiert. Die zugrunde liegenden Datenmodelle bleiben unabhängig von den verwendeten Bibliotheken. Dadurch können einzelne Bibliotheken bei Bedarf ausgetauscht werden, ohne die Backend-Schnittstellen oder die übrige Anwendungsstruktur grundlegend verändern zu müssen.
 
-Die ausgewählten Bibliotheken werden bei der Umsetzung der jeweiligen Visualisierungskomponenten installiert und integriert.
+Leaflet und React Leaflet sind für die Karte integriert. Die weiteren Bibliotheken werden bei der Umsetzung ihrer Visualisierungskomponenten installiert.
