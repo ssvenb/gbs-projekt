@@ -62,9 +62,14 @@ type VisualizationPanelProps = {
   sourceMessageId?: string
   sourceSelection: SourceSelection | null
   mapData: ItineraryResult[]
+  mapMessageId?: string
+  mapQuestion?: string
+  mapPending: boolean
 }
 
-export function VisualizationPanel({ activeView, onViewChange, sources, sourceMessageId, sourceSelection, mapData }: VisualizationPanelProps) {
+export function VisualizationPanel({
+  activeView, onViewChange, sources, sourceMessageId, sourceSelection, mapData, mapMessageId, mapQuestion, mapPending,
+}: VisualizationPanelProps) {
   const panelId = useId()
   const tabRefs = useRef<Partial<Record<VisualizationView, HTMLButtonElement | null>>>({})
 
@@ -129,8 +134,8 @@ export function VisualizationPanel({ activeView, onViewChange, sources, sourceMe
           tabIndex={0}
           hidden={view.id !== activeView}
         >
-          {view.id === 'map' && activeView === 'map' ? (
-            <MapView data={mapData} />
+          {view.id === 'map' ? (
+            <MapView key={mapMessageId} data={mapData} question={mapQuestion} pending={mapPending} active={activeView === 'map'} />
           ) : view.id === 'sources' && sources.length > 0 ? (
             <SourceView
               key={sourceMessageId}

@@ -24,16 +24,17 @@ function App() {
   const [isLoading, setIsLoading] = useState(false)
   const [activeView, setActiveView] = useState<VisualizationView>('map')
   const [sourceSelection, setSourceSelection] = useState<SourceSelection | null>(null)
+  const [mapMessageId, setMapMessageId] = useState<string | null>(null)
 
   const sourceMessage = sourceSelection
     ? messages.find((message) => message.id === sourceSelection.messageId)
     : messages.findLast((message) => message.sources?.length)
 
-  const mapMessage = messages.findLast(
-    (message) =>
-      message.role === 'assistant' &&
-      (message.visualization?.map.length ?? 0) > 0
-  )
+  const mapMessageIndex = mapMessageId
+    ? messages.findIndex((message) => message.id === mapMessageId)
+    : messages.findLastIndex((message) => message.role === 'assistant')
+  const mapMessage = messages[mapMessageIndex]
+  const mapQuestion = messages[mapMessageIndex - 1]
 
   function selectSource(messageId: string, identifier: string) {
     setSourceSelection({ messageId, identifier })
@@ -53,6 +54,7 @@ function App() {
 
     requestInProgress.current = true
     setIsLoading(true)
+    setMapMessageId(null)
 
     const assistantId = crypto.randomUUID()
 
@@ -216,6 +218,10 @@ function App() {
                 key={message.id}
                 message={message}
                 onSelectSource={(identifier) => selectSource(message.id, identifier)}
+                onSelectMap={() => {
+                  setMapMessageId(message.id)
+                  setActiveView('map')
+                }}
               />
             ))}
           </section>
@@ -230,6 +236,9 @@ function App() {
           sourceMessageId={sourceMessage?.id}
           sourceSelection={sourceSelection}
           mapData={mapMessage?.visualization?.map ?? []}
+          mapMessageId={mapMessage?.id}
+          mapQuestion={mapQuestion?.role === 'user' ? mapQuestion.content : undefined}
+          mapPending={mapMessage?.isStreaming ?? false}
         />
       </main>
     </div>

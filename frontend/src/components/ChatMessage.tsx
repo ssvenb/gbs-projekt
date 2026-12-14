@@ -7,9 +7,10 @@ import { AgentActivity } from './AgentActivity'
 type ChatMessageProps = {
   message: Message
   onSelectSource: (identifier: string) => void
+  onSelectMap: () => void
 }
 
-export function ChatMessage({ message, onSelectSource }: ChatMessageProps) {
+export function ChatMessage({ message, onSelectSource, onSelectMap }: ChatMessageProps) {
   const isAssistant = message.role === 'assistant'
 
   return (
@@ -51,6 +52,9 @@ export function ChatMessage({ message, onSelectSource }: ChatMessageProps) {
 
       {isAssistant && (
         <Sources sources={message.sources ?? []} onSelect={onSelectSource} />
+      )}
+      {isAssistant && Boolean(message.visualization?.map.length) && (
+        <button type="button" className="source-link message-map-link" onClick={onSelectMap}>Karte anzeigen</button>
       )}
     </div>
   )
