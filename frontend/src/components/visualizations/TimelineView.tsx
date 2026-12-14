@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { BarShapeProps, YAxisTickContentProps } from 'recharts'
-import type { TimelineBucket, TimelineResult } from '../../types/visualization'
+import { ENTITY_SCOPE_MESSAGE, TimelineLookupError, type LookupRegesta } from '../../services/timelineApi'
+import type { TimelineBucket, TimelineLookupBucket, TimelineLookupRequest, TimelineResult } from '../../types/visualization'
+import { TimelineLookupResults, type TimelineLookupState } from './TimelineLookupResults'
 import './TimelineView.css'
 
 export type TimelineGroupSelection = {
@@ -15,9 +17,15 @@ export type TimelineViewProps = {
   pending?: boolean
   active?: boolean
   onGroupSelect?: (selection: TimelineGroupSelection) => void
+  lookupRegesta?: LookupRegesta
 }
 
 const formatCount = new Intl.NumberFormat('de-DE').format
+const LOOKUP_PAGE_SIZE = 10
+
+function isLookupBucket(bucket: TimelineBucket): bucket is TimelineLookupBucket {
+  return bucket.source === null && bucket.start_year !== null && bucket.end_year !== null && bucket.uncertain !== null
+}
 
 function aggregationLabel({ group_by }: TimelineResult['query']) {
   return group_by === 'year' ? 'Jahr' : 'Jahrzehnt'
@@ -62,15 +70,17 @@ function GroupTick({ x, y, payload }: YAxisTickContentProps) {
   )
 }
 
-function TimelineChart({ result, onGroupSelect }: {
+function TimelineChart({ result, onGroupSelect, selectedBucket }: {
   result: TimelineResult
   onGroupSelect?: TimelineViewProps['onGroupSelect']
+  selectedBucket?: TimelineBucket
 }) {
   const { query, items } = result
 
   function renderBar({ x, y, width, height, originalDataIndex }: BarShapeProps) {
     const bucket = items[originalDataIndex]
-    const select = onGroupSelect && (() => onGroupSelect({ query, bucket }))
+    const select = onGroupSelect && isLookupBucket(bucket) ? () => onGroupSelect({ query, bucket }) : undefined
+    const selected = bucket === selectedBucket
     const label = `${bucket.group}, ${formatCount(bucket.regesta)} ${bucket.regesta === 1 ? 'Regest' : 'Regesten'}`
 
     return (
@@ -80,8 +90,9 @@ function TimelineChart({ result, onGroupSelect }: {
         width={width}
         height={height}
         rx={3}
-        className={bucket.uncertain ? 'timeline-bar timeline-bar-uncertain' : 'timeline-bar'}
+        className={`timeline-bar${bucket.uncertain ? ' timeline-bar-uncertain' : ''}${selected ? ' timeline-bar-selected' : ''}`}
         aria-label={label}
+        aria-pressed={select ? selected : undefined}
         role={select ? 'button' : 'img'}
         tabIndex={select ? 0 : undefined}
         onClick={select}
@@ -125,7 +136,7 @@ function TimelineChart({ result, onGroupSelect }: {
   )
 }
 
-export function TimelineView({ data, question, pending = false, active = true, onGroupSelect }: TimelineViewProps) {
+export function TimelineView({ data, question, pending = false, active = true, onGroupSelect, lookupRegesta }: TimelineViewProps) {
   const [selectedIndex, setSelectedIndex] = useState(0)
   const index = data[selectedIndex] ? selectedIndex : 0
   const result = data[index]
@@ -139,10 +150,6 @@ export function TimelineView({ data, question, pending = false, active = true, o
       </div>
     )
   }
-
-  const { query, items, total_regesta } = result
-  const dateRange = dateLabel(query)
-  const groupedCount = items.reduce((count, bucket) => count + bucket.regesta, 0)
 
   return (
     <div className="timeline-view">
@@ -160,7 +167,62 @@ export function TimelineView({ data, question, pending = false, active = true, o
           </select>
         </label>
       )}
+      <TimelineResultContent
+        key={index}
+        result={result}
+        active={active}
+        onGroupSelect={onGroupSelect}
+        lookupRegesta={lookupRegesta}
+      />
+    </div>
+  )
+}
 
+function TimelineResultContent({ result, active, onGroupSelect, lookupRegesta }: {
+  result: TimelineResult
+  active: boolean
+} & Pick<TimelineViewProps, 'onGroupSelect' | 'lookupRegesta'>) {
+  const [lookupState, setLookupState] = useState<(TimelineLookupState & { result: TimelineResult }) | null>(null)
+  const requestController = useRef<AbortController | null>(null)
+  const lookup = lookupState?.result === result ? lookupState : null
+  const { query, items, total_regesta } = result
+  const dateRange = dateLabel(query)
+  const groupedCount = items.reduce((count, bucket) => count + bucket.regesta, 0)
+  const entityScope = Boolean(lookupRegesta && query.entity_uuid !== null)
+  const canLookup = lookupRegesta && !entityScope
+
+  useEffect(() => () => requestController.current?.abort(), [result, lookupRegesta])
+
+  async function loadPage(request: TimelineLookupRequest) {
+    if (!canLookup) return
+
+    requestController.current?.abort()
+    const controller = new AbortController()
+    requestController.current = controller
+    const selection = { result, request }
+    setLookupState({ ...selection, status: 'loading' })
+
+    try {
+      const page = await lookupRegesta(request, controller.signal)
+      if (!controller.signal.aborted) setLookupState({ ...selection, status: 'success', page })
+    } catch (error) {
+      if (controller.signal.aborted) return
+      const message = error instanceof TimelineLookupError
+        ? error.message
+        : 'Die Regesten konnten nicht geladen werden. Prüfe die Verbindung und versuche es erneut.'
+      setLookupState({ ...selection, status: 'error', message })
+    }
+  }
+
+  function selectGroup(selection: TimelineGroupSelection) {
+    onGroupSelect?.(selection)
+    if (!isLookupBucket(selection.bucket)) return
+    if (lookup?.request.bucket === selection.bucket && lookup.status !== 'error') return
+    void loadPage({ query: selection.query, bucket: selection.bucket, offset: 0, limit: LOOKUP_PAGE_SIZE })
+  }
+
+  return (
+    <>
       <div className="timeline-query">
         <strong>{aggregationLabel(query)} · {volumeLabel(query)}</strong>
         {dateRange && <span>Abfragezeitraum: {dateRange}</span>}
@@ -172,7 +234,13 @@ export function TimelineView({ data, question, pending = false, active = true, o
       </div>
 
       {/* Mount the chart only when it can measure the panel. Keep the selected result across tab switches. */}
-      {items.length > 0 ? active && <TimelineChart key={index} result={result} onGroupSelect={onGroupSelect} /> : (
+      {items.length > 0 ? active && (
+        <TimelineChart
+          result={result}
+          onGroupSelect={canLookup || onGroupSelect ? selectGroup : undefined}
+          selectedBucket={lookup?.request.bucket}
+        />
+      ) : (
         <p className="timeline-empty">Auf dieser Ergebnisseite sind keine Zeitgruppen verfügbar.</p>
       )}
 
@@ -183,6 +251,16 @@ export function TimelineView({ data, question, pending = false, active = true, o
         <dd>{formatCount(groupedCount)}</dd>
       </dl>
       <p className="timeline-note">Die Gesamtzahl kann Regesten ohne vollständige Datumsgrenzen enthalten, die keiner Zeitgruppe zugeordnet sind.</p>
-    </div>
+      {entityScope && <p className="timeline-empty">{ENTITY_SCOPE_MESSAGE}</p>}
+      {canLookup && items.some((bucket) => !isLookupBucket(bucket)) && (
+        <p className="timeline-note">Für Zeitgruppen ohne eindeutige Jahresgrenzen ist keine Regestensuche verfügbar.</p>
+      )}
+      {lookup && (
+        <TimelineLookupResults
+          lookup={lookup}
+          onPageChange={(offset) => void loadPage({ ...lookup.request, offset })}
+        />
+      )}
+    </>
   )
 }

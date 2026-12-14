@@ -13,6 +13,7 @@ import { SourceView } from './SourceView'
 import { VisualizationPlaceholder } from './VisualizationPlaceholder'
 import { MapView } from './MapView'
 import { TimelineView } from './TimelineView'
+import { lookupTimelineRegesta } from '../../services/timelineApi'
 import type { ItineraryResult, TimelineResult } from '../../types/visualization'
 
 const views = [
@@ -139,6 +140,7 @@ export function VisualizationPanel({
               question={timelineQuestion}
               pending={timelinePending}
               active={activeView === 'timeline'}
+              lookupRegesta={lookupTimelineRegesta}
             />
           ) : view.id === 'sources' && sources.length > 0 ? (
             <SourceView

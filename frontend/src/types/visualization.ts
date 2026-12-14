@@ -50,6 +50,41 @@ export interface TimelineResult extends Page {
   items: TimelineBucket[];
 }
 
+export interface TimelineLookupBucket extends TimelineBucket {
+  source: null;
+  start_year: number;
+  end_year: number;
+  uncertain: boolean;
+}
+
+export interface TimelineLookupRequest {
+  query: TimelineResult['query'];
+  bucket: TimelineLookupBucket;
+  offset: number;
+  limit: number;
+}
+
+export interface TimelineRegest {
+  identifier: string;
+  exchange_identifier: string | null;
+  urn: string | null;
+  url: string | null;
+  date: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  date_uncertain: boolean;
+  place: string | null;
+  place_inferred: boolean;
+  summary: string | null;
+  summary_truncated: boolean;
+}
+
+export interface TimelineLookupResponse extends Page {
+  query: TimelineLookupRequest['query'];
+  bucket: TimelineLookupBucket;
+  items: TimelineRegest[];
+}
+
 export interface EntityProfileData {
   id: string;
   name: string;

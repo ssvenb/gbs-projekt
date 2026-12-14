@@ -60,6 +60,16 @@
   stroke-dasharray: 4 2;
 }
 
+.timeline-bar-selected {
+  fill: #173c6b;
+  stroke: #173c6b;
+  stroke-width: 2;
+}
+
+.timeline-bar-uncertain.timeline-bar-selected {
+  fill: #a9c7eb;
+}
+
 .timeline-bar[role='button'] {
   cursor: pointer;
 }
@@ -97,4 +107,49 @@
 
 .timeline-note {
   color: #475569;
+}
+
+.timeline-lookup {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.timeline-lookup > :is(h3, p) {
+  margin: 0;
+}
+
+.timeline-lookup-error {
+  padding: 8px 10px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  color: #991b1b;
+  background: #fef2f2;
+}
+
+.timeline-regest-list {
+  display: grid;
+  gap: 8px;
+  max-height: min(45dvh, 30rem);
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline-regest-list:focus-visible {
+  outline: 2px solid #24599b;
+  outline-offset: -2px;
+}
+
+.timeline-lookup-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.timeline-lookup-pages button:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
