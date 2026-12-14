@@ -26,6 +26,7 @@
 }
 
 .timeline-chart,
+.timeline-question,
 .timeline-empty,
 .timeline-tooltip {
   border: 1px solid #e2e8f0;
@@ -37,6 +38,7 @@
   background: white;
 }
 
+.timeline-question,
 .timeline-empty,
 .timeline-tooltip {
   padding: 10px 12px;
@@ -85,6 +87,7 @@
   text-align: right;
 }
 
+.timeline-question,
 .timeline-empty,
 .timeline-counts,
 .timeline-counts dd,

@@ -1,10 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { ChatMessage } from './components/ChatMessage'
 import type { Source } from './types/source'
 import type { StreamEvent } from './types/stream'
-import type { Visualization } from './types/visualization'
+import type { TimelineResult, Visualization } from './types/visualization'
 
 vi.mock(import('./components/ChatMessage'), async (importOriginal) => {
   const actual = await importOriginal()
@@ -150,6 +150,138 @@ describe('chat sources', () => {
     expect(olderMap.getByText('Frage zur Karte')).toBeTruthy()
     expect(olderMap.getByText('Heft 4')).toBeTruthy()
     expect(olderMap.queryByText('Frage zur Zeitleiste')).toBeNull()
+  })
+
+  describe('timeline integration', () => {
+    const yearly: TimelineResult = {
+      total: 1, limit: 25, offset: 0, truncated: false, total_regesta: 19,
+      query: {
+        heft: '4', date_from: null, date_to: null, limit: 25, offset: 0,
+        group_by: 'year', place: null, entity_uuid: null, include_subentries: true,
+      },
+      items: [{ group: '1442', regesta: 19, source: null, start_year: 1442, end_year: 1442, uncertain: false }],
+    }
+    const decade: TimelineResult = {
+      ...yearly, total_regesta: 21,
+      query: { ...yearly.query, group_by: 'decade' },
+      items: [{ group: '1440er', regesta: 21, source: null, start_year: 1440, end_year: 1449, uncertain: false }],
+    }
+
+    let panelWidth: number
+    let resize: () => void
+
+    beforeEach(() => {
+      panelWidth = 540
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.closest('[hidden]') ? 0 : panelWidth
+      })
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.closest('[hidden]') ? 0 : Number.parseFloat(this.style.height) || 0
+      })
+      vi.stubGlobal('ResizeObserver', class {
+        callback: () => void
+        constructor(callback: () => void) { this.callback = callback }
+        observe(element: HTMLElement) {
+          if (element.classList.contains('recharts-responsive-container')) resize = this.callback
+        }
+        disconnect() {}
+      })
+    })
+
+    afterEach(() => vi.restoreAllMocks())
+
+    function timelinePanel() {
+      return within(screen.getByRole('tabpanel', { name: 'Zeitleiste' }))
+    }
+
+    it('renders streamed data for the latest answer, reopens older timelines, and clears on a new question', async () => {
+      const fetch = stubChat(
+        stream('Erste Antwort zur Zeitleiste', [], { map: [], timeline: [yearly] }),
+        stream('Zweite Antwort zur Zeitleiste', [], { map: [], timeline: [decade] }),
+        stream('Antwort ohne Zeitdaten', [], { map: [], timeline: [] }),
+      )
+      render(<App />)
+      fireEvent.click(screen.getByRole('tab', { name: 'Zeitleiste' }))
+      expect(timelinePanel().getByText('Für diese Antwort sind keine Zeitdaten verfügbar.')).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Zeitleiste anzeigen' })).toBeNull()
+
+      send('Welche Jahre sind belegt?')
+      const year = await timelinePanel().findByRole('img', { name: '1442, 19 Regesten' })
+      expect(year.getAttribute('tabindex')).toBeNull()
+      expect(timelinePanel().getByText('Welche Jahre sind belegt?')).toBeTruthy()
+      expect(timelinePanel().queryByRole('button', { name: /1442/ })).toBeNull()
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Karte' }))
+      await waitFor(() => expect((screen.getByRole('textbox') as HTMLInputElement).disabled).toBe(false))
+      send('Welche Jahrzehnte sind belegt?')
+      const latest = (await screen.findByText('Zweite Antwort zur Zeitleiste')).closest('.message') as HTMLElement
+      await within(latest).findByRole('button', { name: 'Zeitleiste anzeigen' })
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Zeitleiste' }))
+      expect(timelinePanel().getByText('Welche Jahrzehnte sind belegt?')).toBeTruthy()
+      expect(timelinePanel().getByRole('img', { name: '1440er, 21 Regesten' })).toBeTruthy()
+      expect(timelinePanel().queryByRole('img', { name: '1442, 19 Regesten' })).toBeNull()
+
+      const older = screen.getByText('Erste Antwort zur Zeitleiste').closest('.message') as HTMLElement
+      fireEvent.click(screen.getByRole('tab', { name: 'Karte' }))
+      fireEvent.click(within(older).getByRole('button', { name: 'Zeitleiste anzeigen' }))
+      expect(timelinePanel().getByText('Welche Jahre sind belegt?')).toBeTruthy()
+      expect(timelinePanel().getByRole('img', { name: '1442, 19 Regesten' })).toBeTruthy()
+      expect(timelinePanel().queryByText('Welche Jahrzehnte sind belegt?')).toBeNull()
+
+      await waitFor(() => expect((screen.getByRole('textbox') as HTMLInputElement).disabled).toBe(false))
+      send('Was steht im Regest?')
+      expect(timelinePanel().getByText('Die Antwort wird erstellt …')).toBeTruthy()
+      expect(timelinePanel().queryByRole('application')).toBeNull()
+      const noTimeline = (await screen.findByText('Antwort ohne Zeitdaten')).closest('.message') as HTMLElement
+      expect(await timelinePanel().findByText('Für diese Antwort sind keine Zeitdaten verfügbar.')).toBeTruthy()
+      expect(timelinePanel().getByText('Was steht im Regest?')).toBeTruthy()
+      expect(within(noTimeline).queryByRole('button', { name: 'Zeitleiste anzeigen' })).toBeNull()
+      expect(screen.getAllByRole('button', { name: 'Zeitleiste anzeigen' })).toHaveLength(2)
+      expect(fetch).toHaveBeenCalledTimes(3)
+    })
+
+    it('preserves the selected timeline result across map and source tabs and measures the visible panel', async () => {
+      const fetch = stubChat(stream('Antwort mit Karte und Zeitleiste', [source(FIRST, { cited: true })], {
+        timeline: [yearly, decade],
+        map: [{
+          total: 1, limit: 25, offset: 0, truncated: false, without_place: 2,
+          query: { heft: '4', date_from: null, date_to: null, limit: 25, offset: 0 },
+          items: [{
+            place: 'Frankfurt am Main', regesta: 19, inferred: 2,
+            first_date: '1442-05-30', last_date: '1442-10-12', latitude: null, longitude: null,
+          }],
+        }],
+      }))
+      render(<App />)
+      send('Wann und wo wurden Regesten ausgestellt?')
+      const timelineAction = await screen.findByRole('button', { name: 'Zeitleiste anzeigen' })
+      expect(screen.queryByRole('application', { hidden: true })).toBeNull()
+      fireEvent.click(timelineAction)
+      expect(timelinePanel().getByRole('application', { name: 'Regesten je Jahr' }).getAttribute('width')).toBe('540')
+
+      const picker = timelinePanel().getByRole('combobox', { name: 'Zeitleistenergebnis' }) as HTMLSelectElement
+      fireEvent.change(picker, { target: { value: '1' } })
+      const chart = timelinePanel().getByRole('application', { name: 'Regesten je Jahrzehnt' })
+      panelWidth = 340
+      act(() => resize())
+      expect(chart.getAttribute('width')).toBe('340')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Karte anzeigen' }))
+      const map = within(screen.getByRole('tabpanel', { name: 'Karte' }))
+      expect(map.getByText('Wann und wo wurden Regesten ausgestellt?')).toBeTruthy()
+      expect(map.getByText('Frankfurt am Main · 19 Regesten')).toBeTruthy()
+      expect(screen.queryByRole('application', { hidden: true })).toBeNull()
+
+      fireEvent.click(screen.getByRole('button', { name: FIRST }))
+      expect(within(sourcesPanel()).getByRole('heading', { name: FIRST })).toBeTruthy()
+      panelWidth = 280
+      fireEvent.click(screen.getByRole('tab', { name: 'Zeitleiste' }))
+      expect(picker.value).toBe('1')
+      expect(timelinePanel().getByRole('application', { name: 'Regesten je Jahrzehnt' }).getAttribute('width')).toBe('280')
+      expect(timelinePanel().getByRole('img', { name: '1440er, 21 Regesten' })).toBeTruthy()
+      expect(fetch).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('renders Markdown and the compact source list below the assistant answer', async () => {

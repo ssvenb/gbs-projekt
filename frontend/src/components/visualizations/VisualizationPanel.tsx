@@ -6,34 +6,25 @@ import {
   faIdCard,
   faMapLocationDot,
   faShareNodes,
-  type IconDefinition,
 } from '@fortawesome/free-solid-svg-icons'
 import type { VisualizationView } from '../../types/view'
 import type { Source, SourceSelection } from '../../types/source'
 import { SourceView } from './SourceView'
 import { VisualizationPlaceholder } from './VisualizationPlaceholder'
 import { MapView } from './MapView'
-import type { ItineraryResult } from '../../types/visualization'
+import { TimelineView } from './TimelineView'
+import type { ItineraryResult, TimelineResult } from '../../types/visualization'
 
-type ViewDefinition = {
-  id: VisualizationView
-  label: string
-  icon: IconDefinition
-  emptyMessage: string
-}
-
-const views: readonly ViewDefinition[] = [
+const views = [
   {
     id: 'map',
     label: 'Karte',
     icon: faMapLocationDot,
-    emptyMessage: 'Keine Ausstellungsorte verfügbar.',
   },
   {
     id: 'timeline',
     label: 'Zeitleiste',
     icon: faClock,
-    emptyMessage: 'Keine Ereignisse für die Zeitleiste verfügbar.',
   },
   {
     id: 'network',
@@ -53,7 +44,7 @@ const views: readonly ViewDefinition[] = [
     icon: faFileLines,
     emptyMessage: 'Für diese Antwort sind keine Quellen verfügbar.',
   },
-]
+] as const
 
 type VisualizationPanelProps = {
   activeView: VisualizationView
@@ -65,10 +56,15 @@ type VisualizationPanelProps = {
   mapMessageId?: string
   mapQuestion?: string
   mapPending: boolean
+  timelineData: TimelineResult[]
+  timelineMessageId?: string
+  timelineQuestion?: string
+  timelinePending: boolean
 }
 
 export function VisualizationPanel({
   activeView, onViewChange, sources, sourceMessageId, sourceSelection, mapData, mapMessageId, mapQuestion, mapPending,
+  timelineData, timelineMessageId, timelineQuestion, timelinePending,
 }: VisualizationPanelProps) {
   const panelId = useId()
   const tabRefs = useRef<Partial<Record<VisualizationView, HTMLButtonElement | null>>>({})
@@ -136,6 +132,14 @@ export function VisualizationPanel({
         >
           {view.id === 'map' ? (
             <MapView key={mapMessageId} data={mapData} question={mapQuestion} pending={mapPending} active={activeView === 'map'} />
+          ) : view.id === 'timeline' ? (
+            <TimelineView
+              key={timelineMessageId}
+              data={timelineData}
+              question={timelineQuestion}
+              pending={timelinePending}
+              active={activeView === 'timeline'}
+            />
           ) : view.id === 'sources' && sources.length > 0 ? (
             <SourceView
               key={sourceMessageId}

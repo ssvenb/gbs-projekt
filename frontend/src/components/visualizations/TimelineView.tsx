@@ -11,6 +11,9 @@ export type TimelineGroupSelection = {
 
 export type TimelineViewProps = {
   data: readonly TimelineResult[]
+  question?: string
+  pending?: boolean
+  active?: boolean
   onGroupSelect?: (selection: TimelineGroupSelection) => void
 }
 
@@ -122,13 +125,19 @@ function TimelineChart({ result, onGroupSelect }: {
   )
 }
 
-export function TimelineView({ data, onGroupSelect }: TimelineViewProps) {
+export function TimelineView({ data, question, pending = false, active = true, onGroupSelect }: TimelineViewProps) {
   const [selectedIndex, setSelectedIndex] = useState(0)
   const index = data[selectedIndex] ? selectedIndex : 0
   const result = data[index]
+  const questionLabel = question && <p className="timeline-question"><strong>Frage</strong> {question}</p>
 
   if (!result) {
-    return <div className="timeline-view"><p className="timeline-empty">Für diese Antwort sind keine Zeitdaten verfügbar.</p></div>
+    return (
+      <div className="timeline-view">
+        {questionLabel}
+        <p className="timeline-empty">{pending ? 'Die Antwort wird erstellt …' : 'Für diese Antwort sind keine Zeitdaten verfügbar.'}</p>
+      </div>
+    )
   }
 
   const { query, items, total_regesta } = result
@@ -137,6 +146,7 @@ export function TimelineView({ data, onGroupSelect }: TimelineViewProps) {
 
   return (
     <div className="timeline-view">
+      {questionLabel}
       {data.length > 1 && (
         <label className="timeline-result-picker">
           Zeitleistenergebnis
@@ -161,7 +171,8 @@ export function TimelineView({ data, onGroupSelect }: TimelineViewProps) {
         <span>{pageLabel(result)}</span>
       </div>
 
-      {items.length > 0 ? <TimelineChart key={index} result={result} onGroupSelect={onGroupSelect} /> : (
+      {/* Mount the chart only when it can measure the panel. Keep the selected result across tab switches. */}
+      {items.length > 0 ? active && <TimelineChart key={index} result={result} onGroupSelect={onGroupSelect} /> : (
         <p className="timeline-empty">Auf dieser Ergebnisseite sind keine Zeitgruppen verfügbar.</p>
       )}
 
