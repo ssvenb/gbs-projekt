@@ -113,7 +113,7 @@ uv run python -m extraction.cli export-csv   # ../db/import/llm/legal_acts_v2.cs
 ```
 
 - `entity-ids` braucht die Instanz, aus der extrahiert wurde: Die Entity-uuids in `out/*.jsonl` entstehen bei jedem Import neu, die Register-ID (`xmlId`) bleibt.
-- `export-csv` nimmt pro Regest das letzte Ergebnis der aktuellen Vokabular-Version, prüft es mit `validate_output` und schreibt nur gültige Angaben. Rollen aus Suppl. 1 lässt es aus (im RAMEN-Import hängen dort die Register-Entities von Heft 1). Es endet mit Exit-Code 1, wenn einer Rolle die `xmlId` fehlt.
+- `export-csv` nimmt pro Regest das letzte Ergebnis der aktuellen Vokabular-Version, prüft es mit `validate_output` und schreibt nur gültige Angaben. Rollen aus Suppl. 1 lässt es aus (im RAMEN-Import hängen dort die Register-Entities von Heft 1). Fehlt einer Rolle die `xmlId`, schreibt es nichts und endet mit Exit-Code 1.
 - Format des `importKey`: `llm-<version>:<heft>:<regest-uuid>:A<i>` bzw. `:R<i>`. Die Regestnummer taugt nicht als Schlüssel: Bei vielen Regesten fehlt sie, einige kommen in einem Heft doppelt vor.
 - Stand 16.12.2026 (v2): 24.624 Regesten, 33.306 Rechtsakte, 52.390 Rollen, 8.247 verworfene Angaben, 33 Rollen aus Suppl. 1 ausgelassen.
 - Den Import übernimmt `setup` in `docker-compose.yml` (siehe [CONTRIBUTING.md](../CONTRIBUTING.md), Abschnitt 1).

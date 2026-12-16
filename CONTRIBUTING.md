@@ -28,7 +28,7 @@ Reihenfolge beim Start:
   - Stand im Knoten `(:ImportStatus {name: 'llm-import'})` mit `status` und `version` (z. B. `v2`). Ist die Version `complete`, wird übersprungen.
   - Der Import ist idempotent (`MERGE` über `importKey`). Bricht er ab, setzt der nächste Start ihn fort.
   - Regesten werden über die deterministische `uuid` gefunden, Entities über die feste Register-ID (`Annotation {type: 'xmlId'}`), nicht über die bei jedem Import neue Entity-uuid.
-  - Am Ende zählt er die Zeilen ohne passendes Regest oder ohne Entity, gibt sie aus und speichert sie am Marker (`legalActsWithoutRegesta`, `rolesWithoutRegesta`, `rolesWithoutEntity`). Mit `8ae81a60` sind alle drei 0.
+  - Am Ende zählt er die Zeilen ohne passendes Regest oder ohne Entity, gibt sie aus und speichert sie am Marker (`legalActsWithoutRegesta`, `rolesWithoutRegesta`, `rolesWithoutEntity`), dazu Rollen, deren `xmlId` an mehreren Entities hängt (`rolesWithSeveralEntities`).
   - **Neue Extraktionsversion:** CSV-Dateien mit `extraction.cli export-csv` erzeugen (siehe [extraction/README.md](extraction/README.md)) und `LLM_VERSION` in `import-llm-once.sh` hochsetzen. Beim nächsten Start entfernt `setup` die Annotationen der alten Version und importiert die neue.
 - **Sauber neu importieren:**
 

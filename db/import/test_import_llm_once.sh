@@ -30,6 +30,7 @@ cat >"$FIXTURES/llm/roles_v2.csv" <<'EOF'
 importKey,regest_uuid,entity_xmlId,role,register_role,evidence,evidence_field,confidence,model
 llm-v2:H4:u1:R1,u1,Y1,beneficiary,"nennung, empfaenger",dem Johannes,Summary,0.85,test-model
 llm-v2:H4:u1:R2,u1,Y-missing,petitioner,,auf Bitten,Summary,0.7,test-model
+llm-v2:H4:u1:R3,u1,Y-dup,affected,,betroffen,Summary,0.6,test-model
 EOF
 cat >"$FIXTURES/llm/legal_acts_v3.csv" <<'EOF'
 importKey,regest_uuid,act,object,year_ref,amount,evidence,evidence_field,confidence,model
@@ -62,6 +63,8 @@ cypher() {
 seed() { # ri-import marker status
   cypher "CREATE (:Collection:Regesta {uuid: 'u1', identifier: 'r1'}),
     (:Entity:Person {uuid: 'e1'})-[:HAS_ANNOTATION]->(:Annotation {type: 'xmlId', value: 'Y1'}),
+    (:Entity:Person {uuid: 'e2'})-[:HAS_ANNOTATION]->(:Annotation {type: 'xmlId', value: 'Y-dup'}),
+    (:Entity:Person {uuid: 'e3'})-[:HAS_ANNOTATION]->(:Annotation {type: 'xmlId', value: 'Y-dup'}),
     (:ImportStatus {name: 'ri-import', status: '$1'})" >/dev/null
 }
 
@@ -104,13 +107,14 @@ check "empty field is null" TRUE "$(llm "WHERE a.type = 'ri:legalAct' RETURN a.y
 check "confidence is a number" 0.9 "$(llm "WHERE a.type = 'ri:legalAct' RETURN a.confidence")"
 check "provenance" "v2 unreviewed test-model" "$(llm "WHERE a.type = 'ri:legalAct' RETURN a.prompt_version + ' ' + a.status + ' ' + a.model")"
 check "one role, entity found via xmlId" 1 "$(cypher "MATCH (:Entity {uuid:'e1'})-[:HAS_ANNOTATION]->(a {type:'ri:appearsIn'})-[:REFERS_TO]->(:Regesta {uuid:'u1'}) RETURN count(a)")"
-check "register role kept" "nennung, empfaenger" "$(llm "WHERE a.type = 'ri:appearsIn' RETURN a.register_role")"
+check "register role kept" "nennung, empfaenger" "$(llm "WHERE a.importKey = 'llm-v2:H4:u1:R1' RETURN a.register_role")"
 check "marker complete v2" "complete v2" "$(cypher "MATCH (m:ImportStatus {name:'llm-import'}) RETURN m.status + ' ' + m.version")"
-check "counts on marker" "2 1 2 0 1" "$(cypher "MATCH (m:ImportStatus {name:'llm-import'}) RETURN m.legalActRows + ' ' + m.legalActsWithoutRegesta + ' ' + m.roleRows + ' ' + m.rolesWithoutRegesta + ' ' + m.rolesWithoutEntity")"
+check "counts on marker" "2 1 3 0 1 1" "$(cypher "MATCH (m:ImportStatus {name:'llm-import'}) RETURN m.legalActRows + ' ' + m.legalActsWithoutRegesta + ' ' + m.roleRows + ' ' + m.rolesWithoutRegesta + ' ' + m.rolesWithoutEntity + ' ' + m.rolesWithSeveralEntities")"
+check "warns about several entities" yes "$(log_has "mehreren Entities")"
 check "warns about unmatched rows" yes "$(log_has "WARNUNG")"
 check "second run exits 0" 0 "$(run_setup v2)"
 check "second run skips" yes "$(log_has "wird übersprungen")"
-check "no duplicates" 2 "$(llm "RETURN count(a)")"
+check "no duplicates" 3 "$(llm "RETURN count(a)")"
 
 echo "--- failed import: marked failed, rerun continues without duplicates"
 check "broken script exits 1" 1 "$(run_setup v3 broken.cyp)"
@@ -119,10 +123,14 @@ check "v2 removed when switching" 0 "$(llm "WHERE a.prompt_version = 'v2' RETURN
 cypher "MATCH (m:ImportStatus {name:'llm-import'}) SET m.status = 'failed', m.version = 'v2'" >/dev/null
 check "rerun of failed v2 exits 0" 0 "$(run_setup v2)"
 check "rerun says it continues" yes "$(log_has "wird fortgesetzt")"
-check "rerun imports" 2 "$(llm "RETURN count(a)")"
-check "rerun again: still no duplicates" 2 "$(cypher "MATCH (m:ImportStatus {name:'llm-import'}) SET m.status = 'running' WITH 1 AS x MATCH (a:Annotation {source:'llm'}) RETURN count(a)")"
+check "rerun imports" 3 "$(llm "RETURN count(a)")"
+check "rerun again: still no duplicates" 3 "$(cypher "MATCH (m:ImportStatus {name:'llm-import'}) SET m.status = 'running' WITH 1 AS x MATCH (a:Annotation {source:'llm'}) RETURN count(a)")"
 run_setup v2 >/dev/null
-check "after interrupted rerun no duplicates" 2 "$(llm "RETURN count(a)")"
+check "after interrupted rerun no duplicates" 3 "$(llm "RETURN count(a)")"
+
+echo "--- invalid version is refused"
+check "quote in LLM_VERSION exits 1" 1 "$(run_setup "v2'x")"
+check "says invalid version" yes "$(log_has "Ungültige LLM_VERSION")"
 
 echo "--- new version v3 replaces v2"
 check "exits 0" 0 "$(run_setup v3)"

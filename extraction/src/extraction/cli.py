@@ -237,13 +237,16 @@ def cmd_export_csv(args, cfg) -> int:
     files = sorted(OUT.glob("*.jsonl"), key=lambda f: _heft_sort_key(f.stem))
     records = [r for f in files for r in load_records(f).values()]
     acts, roles, stats = build_rows(records, vocab, load_xml_ids(Path(args.ids)))
+    if stats["rollen_ohne_xml_id"]:
+        print(f"{stats['rollen_ohne_xml_id']} Rollen ohne xmlId: nichts geschrieben ('entity-ids' neu erzeugen?)")
+        return 1
     target = Path(args.output)
     write_csv(target / f"legal_acts_{vocab.version}.csv", acts, ACT_COLUMNS)
     write_csv(target / f"roles_{vocab.version}.csv", roles, ROLE_COLUMNS)
     print(f"{target}: {stats['regesten']} Regesten, {stats['legal_acts']} Rechtsakte, {stats['roles']} Rollen, "
           f"{stats['verworfen']} verworfen, {stats['rollen_ausgelassen']} Rollen aus Suppl. 1 ausgelassen, "
           f"{stats['rollen_ohne_xml_id']} Rollen ohne xmlId")
-    return 1 if stats["rollen_ohne_xml_id"] else 0
+    return 0
 
 
 def _heft_sort_key(stem: str) -> tuple[int, float, str]:

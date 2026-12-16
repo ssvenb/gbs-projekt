@@ -8,8 +8,10 @@
 #   no marker, running, failed -> (re)run the import: it is idempotent (MERGE on
 #                                importKey), so an interrupted import just continues
 #   other version          -> remove the LLM annotations of that version, then import
+#                                (removed first: if the new import fails, the old
+#                                version is gone and the next start continues the new one)
 # At the end it counts the CSV rows that found no Regesta or no Entity and stores
-# the numbers on the marker.
+# the numbers on the marker, also roles whose xmlId matches more than one Entity.
 set -euo pipefail
 
 VERSION="${LLM_VERSION:-v2}"
@@ -30,6 +32,9 @@ query() {
   printf '%s\n' "$out" | tail -n 1 | tr -d '"'
 }
 
+# The version goes into Cypher strings and file names.
+[[ $VERSION =~ ^[A-Za-z0-9._-]+$ ]] || fail "Ungültige LLM_VERSION '$VERSION' (erlaubt: Buchstaben, Ziffern, . _ -)."
+
 ri=$(query "OPTIONAL MATCH (m:ImportStatus {name: 'ri-import'}) RETURN coalesce(m.status, 'none')") || exit 1
 [ "$ri" = complete ] || fail "Der RI-Import ist nicht abgeschlossen (Status '$ri'), die LLM-Ergänzung wird nicht importiert."
 
@@ -43,6 +48,7 @@ if [ "$status" = complete ] && [ "$old" = "$VERSION" ]; then
   exit 0
 fi
 
+[[ -z $old || $old =~ ^[A-Za-z0-9._-]+$ ]] || fail "Ungültige Version '$old' am Marker llm-import."
 if [ -n "$old" ] && [ "$old" != "$VERSION" ]; then
   echo "LLM-Ergänzung $old wird durch $VERSION ersetzt: Annotationen von $old werden entfernt."
   query "MATCH (a:Annotation {source: 'llm', prompt_version: '$old'}) CALL (a) { DETACH DELETE a } IN TRANSACTIONS OF 1000 ROWS RETURN count(*)" >/dev/null || exit 1
@@ -69,20 +75,25 @@ roles=$(query "LOAD CSV WITH HEADERS FROM $ROLES AS row
   OPTIONAL MATCH (r:Regesta {uuid: row.regest_uuid})
   OPTIONAL MATCH (x:Annotation {value: row.entity_xmlId, type: 'xmlId'})<-[:HAS_ANNOTATION]-(:Entity)
   WITH row, r, count(x) AS e
-  WITH count(*) AS n, sum(CASE WHEN r IS NULL THEN 1 ELSE 0 END) AS noR, sum(CASE WHEN e = 0 THEN 1 ELSE 0 END) AS noE
-  RETURN n + '|' + noR + '|' + noE") || exit 1
+  WITH count(*) AS n, sum(CASE WHEN r IS NULL THEN 1 ELSE 0 END) AS noR, sum(CASE WHEN e = 0 THEN 1 ELSE 0 END) AS noE,
+    sum(CASE WHEN e > 1 THEN 1 ELSE 0 END) AS multiE
+  RETURN n + '|' + noR + '|' + noE + '|' + multiE") || exit 1
 IFS='|' read -r acts_n acts_no_regest <<<"$acts"
-IFS='|' read -r roles_n roles_no_regest roles_no_entity <<<"$roles"
+IFS='|' read -r roles_n roles_no_regest roles_no_entity roles_multi_entity <<<"$roles"
 
 query "MATCH (m:ImportStatus {name: 'llm-import'})
   SET m.status = 'complete', m.finishedAt = toString(datetime()),
     m.legalActRows = $acts_n, m.legalActsWithoutRegesta = $acts_no_regest,
-    m.roleRows = $roles_n, m.rolesWithoutRegesta = $roles_no_regest, m.rolesWithoutEntity = $roles_no_entity
+    m.roleRows = $roles_n, m.rolesWithoutRegesta = $roles_no_regest, m.rolesWithoutEntity = $roles_no_entity,
+    m.rolesWithSeveralEntities = $roles_multi_entity
   RETURN m.status" >/dev/null || exit 1
 
 echo "LLM-Ergänzung $VERSION importiert nach $(( ($(date +%s) - start) / 60 )) min:"
 echo "  Rechtsakte: $acts_n Zeilen, ohne Regest $acts_no_regest"
-echo "  Rollen:     $roles_n Zeilen, ohne Regest $roles_no_regest, ohne Entity $roles_no_entity"
+echo "  Rollen:     $roles_n Zeilen, ohne Regest $roles_no_regest, ohne Entity $roles_no_entity, mehrere Entities $roles_multi_entity"
 if [ "$acts_no_regest" != 0 ] || [ "$roles_no_regest" != 0 ] || [ "$roles_no_entity" != 0 ]; then
   echo "WARNUNG: Nicht alle Zeilen wurden zugeordnet (Datenfassung von RI_alles.csv oder Register geändert?)." >&2
+fi
+if [ "$roles_multi_entity" != 0 ]; then
+  echo "WARNUNG: $roles_multi_entity Rollen hängen an mehreren Entities mit derselben xmlId." >&2
 fi
