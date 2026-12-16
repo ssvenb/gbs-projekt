@@ -11,7 +11,7 @@ trap 'docker run --rm -v "$WORK:/w" alpine rm -rf /w/out >/dev/null 2>&1; rm -rf
 failures=0
 
 MAIN='https://gitlab.rlp.net/adwmainz/regesta-imperii/lab/regesta-imperii-data/-/raw/main/data/regesta-csv/RI_alles.csv'
-PINNED='https://gitlab.rlp.net/adwmainz/regesta-imperii/lab/regesta-imperii-data/-/raw/182ce5fc/data/regesta-csv/RI_alles.csv'
+PINNED='https://gitlab.rlp.net/adwmainz/regesta-imperii/lab/regesta-imperii-data/-/raw/8ae81a60/data/regesta-csv/RI_alles.csv'
 OTHER='https://gitlab.rlp.net/adwmainz/regesta-imperii/lab/regesta-imperii-data/-/raw/v2/data/regesta-csv/RI_alles.csv'
 PLACES='https://gitlab.rlp.net/adwmainz/regesta-imperii/lab/regesta-imperii-data/-/raw/main/data/places/RI-Places.csv'
 
