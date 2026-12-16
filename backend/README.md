@@ -22,9 +22,9 @@ uv sync
 Die Datei `.env` im Verzeichnis `backend/` erstellen und die Verbindungsdaten eintragen:
 
 ```dotenv
-LLM_BASE_URL=http://127.0.0.1:8888/v1
-LLM_MODEL=your-model-id
-LLM_API_KEY=your-api-key
+LLM_BASE_URL=http://framework.mni.thm.de:9960/v1
+LLM_MODEL=qwen4-35B-UD-Q8
+LLM_API_KEY=<Token aus dem Kurs-Pad>
 
 MCP_NEO4J_URL=http://127.0.0.1:8001/mcp/
 ```
