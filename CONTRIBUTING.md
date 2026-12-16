@@ -24,6 +24,12 @@ Reihenfolge beim Start:
 - Der Import läuft nur in eine **leere** Datenbank ([db/import/import-once.sh](db/import/import-once.sh)). Sein Stand steht im Knoten `(:ImportStatus {name: 'ri-import'})`, `status` ist `running`, `failed` oder `complete`. Ein Unique-Constraint auf `ImportStatus.name` verhindert, dass zwei gleichzeitig gestartete `setup` beide importieren.
 - Jeder weitere Start (`docker compose up`, Start-Button in Docker Desktop, `docker compose run --rm setup`) sieht `complete`, meldet „Import bereits abgeschlossen …, wird übersprungen.“ und legt nichts an. Dafür braucht es kein Netz: Das atag-Plugin wird nur geladen, wenn es fehlt, und das Importskript wird nur gebraucht, wenn wirklich importiert wird.
 - **Unvollständiger Import:** Bricht der Import ab (Netzaussetzer, Container gestoppt), bleibt der Status `running` oder `failed`. `setup` endet dann bei jedem Start mit einem Fehler und importiert nichts, damit keine Dubletten entstehen. Dasselbe gilt, wenn eine Abfrage von `setup` scheitert oder die Datenbank Daten ohne Marker enthält. Prüfen lässt sich der Stand im Browser mit `MATCH (m:ImportStatus) RETURN m`.
+- **LLM-Ergänzung (#39):** Nach dem RI-Import importiert `setup` als zweiten Schritt die geprüften Ergebnisse der Extraktion aus [db/import/llm/](db/import/llm/) ([import-llm-once.sh](db/import/import-llm-once.sh), [import-llm.cyp](db/import/import-llm.cyp)). Neo4j liest die CSV-Dateien per `LOAD CSV` aus seinem Import-Ordner (Bind-Mount `/import/llm`).
+  - Stand im Knoten `(:ImportStatus {name: 'llm-import'})` mit `status` und `version` (z. B. `v2`). Ist die Version `complete`, wird übersprungen.
+  - Der Import ist idempotent (`MERGE` über `importKey`). Bricht er ab, setzt der nächste Start ihn fort.
+  - Regesten werden über die deterministische `uuid` gefunden, Entities über die feste Register-ID (`Annotation {type: 'xmlId'}`), nicht über die bei jedem Import neue Entity-uuid.
+  - Am Ende zählt er die Zeilen ohne passendes Regest oder ohne Entity, gibt sie aus und speichert sie am Marker (`legalActsWithoutRegesta`, `rolesWithoutRegesta`, `rolesWithoutEntity`). Mit `8ae81a60` sind alle drei 0.
+  - **Neue Extraktionsversion:** CSV-Dateien mit `extraction.cli export-csv` erzeugen (siehe [extraction/README.md](extraction/README.md)) und `LLM_VERSION` in `import-llm-once.sh` hochsetzen. Beim nächsten Start entfernt `setup` die Annotationen der alten Version und importiert die neue.
 - **Sauber neu importieren:**
 
   ```sh
@@ -47,6 +53,8 @@ Reihenfolge beim Start:
 - **Tests** (brauchen Docker, laufen gegen Wegwerf-Container):
   - `db/import/test_import_once.sh`: Importsteuerung gegen ein Wegwerf-Neo4j, etwa 3 Minuten
   - `db/import/test_fetch_import_script.sh`: Download und Pin mit lokalen Testdateien
+  - `db/import/test_import_llm_once.sh`: Import der LLM-Ergänzung mit kleinen CSV-Dateien, etwa 2 Minuten
+  - Unter Git Bash auf Windows liegt `mktemp` in einem Ordner, den Docker nicht sieht. Dann `TMPDIR` auf einen Ordner unter `C:\Users\…` setzen, z. B. `TMPDIR="$HOME/tmp" MSYS_NO_PATHCONV=1 bash db/import/test_import_llm_once.sh`.
 
 ## 2. Issues und Board
 
@@ -109,7 +117,7 @@ Eine CI gibt es noch nicht; die Prüfungen laufen lokal.
 - Annotationen aus der LLM-Extraktion tragen immer:
   - `source: 'llm'`, `model`, `prompt_version`, `status: 'unreviewed'`
   - `confidence` und `evidence` (wörtliche Belegstelle aus dem Regesttext)
-  - einen `importKey` mit Prompt-Version und Heft-Kennung, z. B. `llm-v2:H5:…`
+  - einen `importKey` mit Prompt-Version, Heft-Kennung und Regest-uuid, z. B. `llm-v2:H5:<uuid>:A1`
 - Das LLM ordnet nur **vorhandenen Register-Entities** Rollen zu und legt keine neuen Entities an. Rollen und Rechtsakte stammen nur aus dem festgelegten Vokabular.
 - Änderungen am Vokabular bekommen eine neue `prompt_version`.
 

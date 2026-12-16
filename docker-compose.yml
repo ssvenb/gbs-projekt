@@ -47,6 +47,9 @@ services:
       # Bind mount in the project folder (git-ignored), so the data survives
       # 'docker compose down' and the import does not run again.
       - ./db/neo4j-data:/data
+      # Checked LLM extraction (db/import/llm/*.csv) for setup's second step,
+      # read with LOAD CSV from the import folder.
+      - ./db/import/llm:/import/llm:ro
     healthcheck:
       test: ["CMD", "cypher-shell", "-u", "neo4j", "-p", "password", "RETURN 1"]
       interval: 10s
@@ -58,6 +61,8 @@ services:
   # the import is 'running', 'failed' or 'complete'. On every later start setup
   # sees 'complete' and exits successfully without creating anything. If an
   # earlier import broke off, setup exits with an error and creates nothing.
+  # Then it imports the checked LLM extraction (db/import/import-llm-once.sh),
+  # once per version, with its own marker (:ImportStatus {name:'llm-import'}).
   # Clean reimport: docker compose down, delete db/neo4j-data, docker compose up -d
   setup:
     image: neo4j:5.26
@@ -69,7 +74,10 @@ services:
     volumes:
       - scripts:/scripts
       - ./db/import/import-once.sh:/import-once.sh:ro
-    command: bash /import-once.sh
+      - ./db/import/import-llm-once.sh:/import-llm-once.sh:ro
+      - ./db/import/import-llm.cyp:/import-llm.cyp:ro
+    # Second step: the checked LLM extraction, once per version (import-llm-once.sh).
+    command: bash -c "bash /import-once.sh && bash /import-llm-once.sh"
 
   mcp:
     build: ./mcp
