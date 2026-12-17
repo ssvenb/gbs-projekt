@@ -9,16 +9,16 @@ from pydantic import BaseModel, Field
 from ri_mcp import db
 from ri_mcp.errors import SOURCES, invalid
 from ri_mcp.models import Page, RegestItem, item, page_fields, page_rows
-from ri_mcp.scope import IN_RI13, NOT_REJECTED, ORDER_R, PAGE, SCOPE_WHERE, scope_params, subtree
+from ri_mcp.scope import IN_RI13, NOT_REJECTED, ORDER_R, PAGE, SCOPE_WHERE, date_range, scope_params, subtree
 from ri_mcp.tools.params import (
-    EntityUuid, Heft, HeftName, IncludeSubentries, Limit, Offset, RoleName, SourceName,
+    DateFrom, DateTo, EntityUuid, Heft, HeftName, IncludeSubentries, Limit, Offset, RoleName, SourceName,
 )
 
 NAME = "regesta_by_entity"
 DESCRIPTION = (
     "Liefert die Regesten, in denen ein Registereintrag (uuid aus find_entity) vorkommt, mit "
     "seinen Rollen dort (z. B. empfaenger = Empfänger, nennung = genannt) und deren Herkunft "
-    "(register, llm, manual); optional gefiltert nach Rolle, Heft und Herkunft, standardmäßig mit "
+    "(register, llm, manual); optional gefiltert nach Rolle, Heft, Zeitraum und Herkunft, mit "
     "Unterlemmata. Für Fragen wie „Welche Urkunden erhielt Frankfurt?“ oder „Wo wird Person X "
     "genannt?“. Beispiel: regesta_by_entity(entity_uuid=\"<uuid>\", role=\"empfaenger\", heft=\"4\")"
 )
@@ -62,6 +62,8 @@ class RegestaByEntityQuery(BaseModel):
     entity_uuid: str
     role: RoleName | None
     heft: HeftName | None
+    date_from: str | None
+    date_to: str | None
     source: list[SourceName]
     include_subentries: bool
     limit: int
@@ -80,6 +82,8 @@ async def regesta_by_entity(
         Field(description="Nur Regesten, in denen der Eintrag diese Rolle hat, z. B. empfaenger."),
     ] = None,
     heft: Heft = None,
+    date_from: DateFrom = None,
+    date_to: DateTo = None,
     source: Annotated[
         list[SourceName] | None,
         Field(description="Herkunft der Rollen: register (RI-Register), llm (Sprachmodell), manual. Standard: alle."),
@@ -88,17 +92,18 @@ async def regesta_by_entity(
     limit: Limit = 25,
     offset: Offset = 0,
 ) -> RegestaByEntityResult:
+    start, end = date_range(date_from, date_to)
     sources = sorted(set(source), key=SOURCES.index) if source is not None else list(SOURCES)
     if not sources:
         raise invalid("source", "Der Parameter 'source' ist eine leere Liste.")
     query = RegestaByEntityQuery(
-        entity_uuid=entity_uuid, role=role, heft=heft, source=sources,
+        entity_uuid=entity_uuid, role=role, heft=heft, date_from=start, date_to=end, source=sources,
         include_subentries=include_subentries, limit=limit, offset=offset,
     )
     ents = await subtree(entity_uuid, include_subentries)
     if ents is None:
         return RegestaByEntityResult(query=query, items=[], **page_fields(0, offset, limit, 0))
-    params = await scope_params(heft, None, None)
+    params = await scope_params(heft, start, end)
     rows = await db.aread(
         QUERY, ents=ents, sources=sources, role=role, limit=limit, offset=offset, **params
     )

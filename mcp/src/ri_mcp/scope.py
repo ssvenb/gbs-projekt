@@ -40,14 +40,34 @@ ENTITY_FILTER: LiteralString = """
 """
 
 # Zusätzliche Filter, angehängt an SCOPE (MCP-035, MCP-036).
+# $fields: Labels der durchsuchten Textknoten (Standard nur Summary); $any_text: kleingeschriebene
+# Alternativen, von denen mindestens eine vorkommen muss; $has_fields: ohne Suchtext nur Regesten,
+# die eines dieser Textfelder haben.
 TEXT_FILTER: LiteralString = """
   AND ($text IS NULL OR EXISTS {
-    MATCH (r)<-[:PART_OF]-(s:Summary) WHERE toLower(s.text) CONTAINS toLower($text) })
+    MATCH (r)<-[:PART_OF]-(s:Content)
+    WHERE any(l IN labels(s) WHERE l IN $fields) AND toLower(s.text) CONTAINS toLower($text) })
+  AND ($any_text IS NULL OR EXISTS {
+    MATCH (r)<-[:PART_OF]-(s:Content)
+    WHERE any(l IN labels(s) WHERE l IN $fields) AND any(t IN $any_text WHERE toLower(s.text) CONTAINS t) })
+  AND ($has_fields IS NULL OR EXISTS {
+    MATCH (r)<-[:PART_OF]-(s:Content)
+    WHERE any(l IN labels(s) WHERE l IN $has_fields) AND trim(coalesce(s.text, '')) <> '' })
 """
 PLACE_FILTER: LiteralString = """
   AND ($place IS NULL OR EXISTS {
     MATCH (r)-[:HAS_ANNOTATION]->(:Annotation {type: 'ri:placeOfIssue'})-[:REFERS_TO]->(p:Place)
     WHERE toLower(p.label) = toLower($place) })
+"""
+
+# Normierte Ausstellungsorte in RI XIII, deren Name $stem enthält, häufigste zuerst (Vorschläge,
+# wenn `place` nichts trifft).
+PLACE_SUGGESTIONS: LiteralString = """
+MATCH (:Department {label: 'RI13'})<-[:PART_OF]-(:Volume)<-[:PART_OF]-(r:Regesta)
+      -[:HAS_ANNOTATION]->(:Annotation {type: 'ri:placeOfIssue'})-[:REFERS_TO]->(p:Place)
+WHERE p.label <> '-' AND toLower(p.label) CONTAINS toLower($stem)
+RETURN p.label AS place, count(DISTINCT r) AS regesta
+ORDER BY regesta DESC, place LIMIT 10
 """
 
 # Normierter Ausstellungsort ohne Platzhalter „-“ (MCP-027); Ausdruck auf r.
@@ -130,6 +150,19 @@ def date_range(date_from: str | None, date_to: str | None) -> tuple[str | None, 
 
 def none_if_blank(value: str | None) -> str | None:
     return value if value is not None and value.strip() else None
+
+
+def place_stem(place: str) -> str:
+    """Kern eines Ortsnamens für Vorschläge: ohne Klammerzusatz und Komma-Teil („Erfurt (Thüringen), Stadt“)."""
+    return re.split(r"[(,/]", place, maxsplit=1)[0].strip() or place.strip()
+
+
+async def place_suggestions(place: str | None) -> list[str]:
+    """Ähnliche normierte Ausstellungsorte, wenn `place` keinen Treffer hat."""
+    if place is None:
+        return []
+    rows = await db.aread(PLACE_SUGGESTIONS, stem=place_stem(place))
+    return [r["place"] for r in rows]
 
 
 async def scope_params(heft: str | None, date_from: str | None, date_to: str | None) -> dict[str, Any]:

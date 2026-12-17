@@ -94,7 +94,7 @@ async def test_enum_values(server):  # MCP-024, MCP-041, MCP-043, MCP-044, MCP-0
     async with Client(server) as client:
         tools = {t.name: t.input_schema for t in (await client.list_tools()).tools}
     heft = enum_values(tools["search_regesta"]["properties"]["heft"])
-    assert heft[0] == "Chmel" and heft[-1] == "Suppl. 1" and len(heft) == 40 and "38" in heft
+    assert heft[0] == "Chmel" and heft[-1] == "Suppl. 1" and len(heft) == 42 and "40" in heft
     assert enum_values(tools["find_entity"]["properties"]["type"]) == ["Person", "Place", "Thing", "Event"]
     assert len(enum_values(tools["regesta_by_entity"]["properties"]["role"])) == 17
     assert enum_values(tools["regesta_by_entity"]["properties"]["source"]) == ["register", "llm", "manual"]
@@ -108,7 +108,7 @@ async def test_enum_values(server):  # MCP-024, MCP-041, MCP-043, MCP-044, MCP-0
         ("search_regesta", {"limit": 101}, "limit"),
         ("search_regesta", {"offset": -1}, "offset"),
         ("search_regesta", {"heft": "RI XIII H. 4"}, "heft"),
-        ("search_regesta", {"heft": "39"}, "heft"),
+        ("search_regesta", {"heft": "41"}, "heft"),
         ("search_regesta", {"date_from": "Mai 1442"}, "date_from"),
         ("search_regesta", {"date_to": "1442-02-30"}, "date_to"),
         ("search_regesta", {"date_from": "1443", "date_to": "1442"}, "date_from"),
@@ -116,7 +116,7 @@ async def test_enum_values(server):  # MCP-024, MCP-041, MCP-043, MCP-044, MCP-0
         ("get_regest", {}, "identifier"),
         ("get_regest", {"identifier": "  "}, "identifier"),
         ("find_entity", {"name": "Frankfurt", "type": "Stadt"}, "type"),
-        ("find_entity", {"type": "Place"}, "name"),
+        ("find_entity", {"name": "", "type": "Place"}, "name"),
         ("regesta_by_entity", {"entity_uuid": "x", "role": "kaeufer"}, "role"),
         ("regesta_by_entity", {"entity_uuid": "x", "source": ["wikipedia"]}, "source"),
         ("regesta_by_entity", {"entity_uuid": "x", "source": []}, "source"),
@@ -168,11 +168,12 @@ async def test_query_echo_with_defaults(server, fake_db):  # MCP-007
         by_entity = payload(await client.call_tool("regesta_by_entity", {"entity_uuid": "u"}))
         count = payload(await client.call_tool("count_regesta", {"group_by": "decade", "heft": "4"}))
     assert search["query"] == {
-        "text": None, "heft": None, "date_from": "1442-01-01", "date_to": None, "place": None,
+        "text": None, "any_text": None, "fields": ["summary"], "heft": None, "date_from": "1442-01-01", "date_to": None, "place": None,
         "limit": 25, "offset": 0,
     }
     assert by_entity["query"] == {
-        "entity_uuid": "u", "role": None, "heft": None, "source": ["register", "llm", "manual"],
+        "entity_uuid": "u", "role": None, "heft": None, "date_from": None, "date_to": None,
+        "source": ["register", "llm", "manual"],
         "include_subentries": True, "limit": 25, "offset": 0,
     }
     assert count["query"]["include_subentries"] is True and count["query"]["heft"] == "4"
@@ -184,7 +185,7 @@ async def test_parameters_are_passed_as_query_parameters(server, fake_db):  # MC
     async with Client(server) as client:
         result = await client.call_tool("search_regesta", {"text": injection, "place": injection})
     assert not result.is_error
-    query, params = calls[-1]
+    query, params = next(c for c in calls if "UNWIND range" in c[0])
     assert injection not in query
     assert params["text"] == injection and params["place"] == injection
 
@@ -229,3 +230,155 @@ async def test_count_by_role_reports_source(server, fake_db):  # MCP-033
     assert [(g["group"], g["source"], g["regesta"]) for g in data["items"]] == [
         ("empfaenger", "register", 5), ("nennung", "register", 5), ("nennung", "llm", 3),
     ]
+
+
+async def test_heft_40_is_accepted(server, fake_db):  # MCP-024, Heftliste mit H. 39/40
+    async with Client(server) as client:
+        result = await client.call_tool("search_regesta", {"heft": "40"})
+    assert not result.is_error and payload(result)["query"]["heft"] == "40"
+
+
+async def test_heft_description_names_regions(server):  # Regionen statt nur Heftnummern
+    async with Client(server) as client:
+        tools = {t.name: t.input_schema for t in (await client.list_tools()).tools}
+    description = json.dumps(tools["search_regesta"]["properties"]["heft"], ensure_ascii=False)
+    for region in ("4 Frankfurt am Main", "7 Köln", "10 Thüringen", "11 Sachsen"):
+        assert region in description
+
+
+async def test_find_entity_without_name_counts_from_scope(server, fake_db):  # find_entity ohne name
+    answers, calls = fake_db
+    hit = {"uuid": "p", "label": "Weltzli // Ulrich", "labels": ["Entity", "Person"], "regesta": 7}
+    answers["$offset"] = [{"total": 1, "items": [hit]}]
+    async with Client(server) as client:
+        data = payload(await client.call_tool("find_entity", {"type": "Person", "heft": "10", "role": "nennung"}))
+    query, params = calls[-1]
+    assert query.lstrip().startswith("MATCH (:Department")  # Einstieg über die Regesten im Umfang
+    assert (params["name"], params["type"], params["heft"], params["role"]) == (None, "Person", "10", "nennung")
+    assert data["query"] == {
+        "name": None, "type": "Person", "heft": "10", "role": "nennung", "limit": 25, "offset": 0,
+    }
+    assert data["items"] == [{"uuid": "p", "label": "Weltzli // Ulrich", "type": "Person", "regesta": 7}]
+
+
+async def test_find_entity_with_name_filters_heft_and_role(server, fake_db):
+    _, calls = fake_db
+    async with Client(server) as client:
+        data = payload(await client.call_tool("find_entity", {"name": " Kloster ", "heft": "7"}))
+    query, params = calls[-1]
+    assert query.lstrip().startswith("MATCH (e:Entity)")
+    assert "$role IS NULL OR a.role = $role" in query and "v.label = $heft" in query
+    assert "regesta > 0 OR ($heft IS NULL AND $role IS NULL)" in query  # ohne Treffer im Heft weggelassen
+    assert params["name"] == "Kloster" and params["heft"] == "7" and params["chmel_dups"] == []
+    assert data["total"] == 0
+
+
+async def test_search_any_text_and_fields(server, fake_db):
+    answers, calls = fake_db
+    row = {
+        "uuid": "u", "identifier": "[RI XIII] H. 4 n. 23", "exchangeIdentifier": "ex", "urn": None,
+        "date": "1442 Mai 31", "start_date": "1442-05-31", "end_date": "1442-05-31", "sorting": "s",
+        "place_original": "Frankfurt", "place": "Frankfurt am Main", "summary": "Kg. F. quittiert",
+    }
+    answers["UNWIND range"] = [{"total": 1, "items": [{"pos": 0, "extra": None, "item": row}]}]
+    answers["r.uuid IN $uuids"] = [
+        {"uuid": "u", "label": "ChanceryNotation", "text": "KVr: A.m.d.r. d. Johanne Vngnad ref.[1]"},
+    ]
+    args = {"any_text": ["Steuer", " zins ", "steuer", ""], "fields": ["summary", "chancery_notation"]}
+    async with Client(server) as client:
+        data = payload(await client.call_tool("search_regesta", args))
+    search_params = next(p for q, p in calls if "UNWIND range" in q)
+    assert search_params["any_text"] == ["steuer", "zins"]
+    assert search_params["fields"] == ["Summary", "ChanceryNotation"]
+    assert data["query"]["any_text"] == ["steuer", "zins"]
+    assert data["query"]["fields"] == ["summary", "chancery_notation"]
+    assert data["items"][0]["matches"] == [
+        {"field": "chancery_notation", "text": "KVr: A.m.d.r. d. Johanne Vngnad ref.", "truncated": False},
+    ]
+    assert data["place_suggestions"] is None
+
+
+async def test_search_summary_only_has_no_matches(server, fake_db):
+    answers, calls = fake_db
+    row = {"uuid": "u", "identifier": "[RI XIII] H. 4 n. 1", "summary": "x"}
+    answers["UNWIND range"] = [{"total": 1, "items": [{"pos": 0, "extra": None, "item": row}]}]
+    async with Client(server) as client:
+        data = payload(await client.call_tool("search_regesta", {"text": "x"}))
+    assert data["items"][0]["matches"] is None
+    assert not any("r.uuid IN $uuids" in q for q, _ in calls)
+    assert calls[-1][1]["has_fields"] is None
+
+
+async def test_search_fields_without_text_requires_field(server, fake_db):
+    answers, calls = fake_db
+    row = {"uuid": "u", "identifier": "[RI XIII] H. 7 n. 12", "summary": "x"}
+    answers["UNWIND range"] = [{"total": 1, "items": [{"pos": 0, "extra": None, "item": row}]}]
+    answers["r.uuid IN $uuids"] = [
+        {"uuid": "u", "label": "Witnesses", "text": "Eb. Jakob von Trier"},
+        {"uuid": "u", "label": "Witnesses", "text": "  "},
+    ]
+    async with Client(server) as client:
+        data = payload(await client.call_tool("search_regesta", {"heft": "7", "fields": ["witnesses"]}))
+    search_params = next(p for q, p in calls if "UNWIND range" in q)
+    assert search_params["has_fields"] == ["Witnesses"]
+    assert data["items"][0]["matches"] == [{"field": "witnesses", "text": "Eb. Jakob von Trier", "truncated": False}]
+
+
+async def test_search_place_without_hits_suggests_places(server, fake_db):
+    answers, calls = fake_db
+    answers["$stem"] = [{"place": "Wiener Neustadt", "regesta": 900}, {"place": "Neustadt", "regesta": 800}]
+    async with Client(server) as client:
+        data = payload(await client.call_tool("search_regesta", {"place": "Neustadt (Wiener), Stadt"}))
+    assert data["total"] == 0 and data["items"] == []
+    assert data["place_suggestions"] == ["Wiener Neustadt", "Neustadt"]
+    assert calls[-1][1]["stem"] == "Neustadt"
+
+
+async def test_regesta_by_entity_date_filter(server, fake_db):  # Zeitraum wie MCP-018, MCP-025
+    answers, calls = fake_db
+    answers["ri:isSubOf"] = [{"root": "u", "subs": []}]
+    async with Client(server) as client:
+        data = payload(
+            await client.call_tool("regesta_by_entity", {"entity_uuid": "u", "date_from": "1441", "date_to": "1441"})
+        )
+        bad = await client.call_tool("regesta_by_entity", {"entity_uuid": "u", "date_from": "1442", "date_to": "1441"})
+    assert data["query"]["date_from"] == "1441-01-01" and data["query"]["date_to"] == "1441-12-31"
+    assert any(p.get("date_from") == "1441-01-01" and p.get("date_to") == "1441-12-31" for _, p in calls)
+    assert bad.is_error and payload(bad)["error"]["parameter"] == "date_from"
+
+
+async def test_get_regest_returns_chancery_and_witnesses(server, fake_db):
+    answers, _ = fake_db
+    answers["COLLECT {"] = [{
+        "item": {"uuid": "u", "identifier": "[RI XIII] H. 4 n. 23", "summary": "Kg. F. quittiert"},
+        "texts": [
+            {"labels": ["Content", "Text", "ChanceryNotation"], "text": "KVr: A.m.d.r. ref.[1]"},
+            {"labels": ["Content", "Text", "Witnesses"], "text": "Eb. Jakob von Trier"},
+        ],
+        "entities": [],
+    }]
+    async with Client(server) as client:
+        data = payload(await client.call_tool("get_regest", {"identifier": "[RI XIII] H. 4 n. 23"}))
+    regest = data["regest"]
+    assert regest["chancery_notation"] == {"text": "KVr: A.m.d.r. ref.", "truncated": False}
+    assert regest["witnesses"] == {"text": "Eb. Jakob von Trier", "truncated": False}
+    assert regest["commentary"] is None and regest["recipient"] is None and regest["incipit"] is None
+
+
+async def test_co_recipients_all_roles_and_type(server, fake_db):
+    answers, calls = fake_db
+    answers["ri:isSubOf"] = [{"root": "u", "subs": []}]
+    answers["size(regesta) AS count"] = [
+        {"uuid": "p", "label": "Pfalzgraf Friedrich", "labels": ["Entity", "Person"], "count": 2,
+         "regesta": [{"identifier": "[RI XIII] H. 7 n. 1", "exchangeIdentifier": "ex", "urn": None}]},
+    ]
+    async with Client(server) as client:
+        default = payload(await client.call_tool("co_recipients", {"entity_uuid": "u"}))
+        data = payload(
+            await client.call_tool("co_recipients", {"entity_uuid": "u", "all_roles": True, "type": "Person"})
+        )
+    params = [p for q, p in calls if "size(regesta) AS count" in q]
+    assert (params[0]["all_roles"], params[0]["type"]) == (False, None)  # MCP-051: nur Mit-Empfänger
+    assert (params[1]["all_roles"], params[1]["type"]) == (True, "Person")
+    assert default["query"]["all_roles"] is False and data["query"]["type"] == "Person"
+    assert data["items"][0]["type"] == "Person" and data["items"][0]["count"] == 2
