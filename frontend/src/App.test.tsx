@@ -111,9 +111,14 @@ describe('chat', () => {
     const usage = { input_tokens: 25461, output_tokens: 1464, llm_calls: 3 }
     const formattedUsage = '25.461 Input-Tokens · 1.464 Output-Tokens · 3 LLM-Aufrufe'
 
-    beforeEach(() => localStorage.removeItem(preferenceKey))
+    beforeEach(() => {
+      const storage = new Map<string, string>()
+      vi.stubGlobal('localStorage', {
+        getItem: vi.fn((key: string) => storage.get(key) ?? null),
+        setItem: vi.fn((key: string, value: string) => storage.set(key, value)),
+      })
+    })
     afterEach(() => {
-      localStorage.removeItem(preferenceKey)
       vi.restoreAllMocks()
     })
 
@@ -224,6 +229,35 @@ describe('chat', () => {
       second.unmount()
       render(<App />)
       expect(openUsageSetting().checked).toBe(false)
+    })
+
+    it('keeps the setting usable when reading or writing storage fails', async () => {
+      vi.mocked(localStorage.getItem).mockImplementation(() => { throw new Error('Storage unavailable') })
+      vi.mocked(localStorage.setItem).mockImplementation(() => { throw new Error('Storage unavailable') })
+      const fetch = stubChat(stream('Antwort ohne Speicherzugriff', [], undefined, usage))
+      render(<App />)
+      const toggle = openUsageSetting()
+      expect(toggle.checked).toBe(false)
+      send('Frage ohne Speicherzugriff')
+      await waitForChatToFinish()
+
+      fireEvent.click(toggle)
+      expect(screen.getByText(formattedUsage)).toBeTruthy()
+      fireEvent.click(toggle)
+      expect(screen.queryByText(formattedUsage)).toBeNull()
+      expect(fetch).toHaveBeenCalledTimes(1)
+      expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ message: 'Frage ohne Speicherzugriff' })
+    })
+
+    it('preserves zero input tokens and independently unknown output tokens', async () => {
+      stubChat(stream('Antwort mit unbekannter Ausgabe', [], undefined, {
+        input_tokens: 0, output_tokens: null, llm_calls: 2,
+      }))
+      render(<App />)
+      fireEvent.click(openUsageSetting())
+      send('Frage mit teilweise unbekanntem Verbrauch')
+
+      expect(await screen.findByText('0 Input-Tokens · Unbekannt Output-Tokens · 2 LLM-Aufrufe')).toBeTruthy()
     })
 
     it('ignores malformed optional frames while continuing to render the answer', async () => {
