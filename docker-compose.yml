@@ -17,17 +17,19 @@ services:
     volumes:
       - plugins:/plugins
 
-  # Downloads the RAMEN import script for setup and pins RI_alles.csv to
-  # 8ae81a60 (db/import/fetch-import-script.sh). It always exits successfully:
-  # if the download or the pin fails it leaves fetch-error.txt instead of the
-  # script, and setup reports that only if an import is needed. neo4j does not
-  # depend on it.
+  # Downloads the RAMEN import script for setup, pins RI_alles.csv to 8ae81a60
+  # and downloads that file into the volume ri-data, with retries and a
+  # checksum; the import script reads it from there (db/import/fetch-import-script.sh).
+  # A valid copy in ri-data is reused. It always exits successfully: if a
+  # download or the pin fails it leaves fetch-error.txt instead of the script,
+  # and setup reports that only if an import is needed. neo4j does not depend on it.
   fetch-script:
     image: curlimages/curl:8.11.1
     user: root
-    command: sh /fetch-import-script.sh /scripts
+    command: sh /fetch-import-script.sh /scripts /ri-data
     volumes:
       - scripts:/scripts
+      - ri-data:/ri-data
       - ./db/import/fetch-import-script.sh:/fetch-import-script.sh:ro
 
   neo4j:
@@ -47,6 +49,9 @@ services:
       # Bind mount in the project folder (git-ignored), so the data survives
       # 'docker compose down' and the import does not run again.
       - ./db/neo4j-data:/data
+      # RI_alles.csv downloaded by fetch-script, read by the import script as
+      # file:///ri/RI_alles-8ae81a60.csv.
+      - ri-data:/import/ri:ro
       # Checked LLM extraction (db/import/llm/*.csv) for setup's second step,
       # read with LOAD CSV from the import folder.
       - ./db/import/llm:/import/llm:ro
@@ -121,3 +126,4 @@ services:
 volumes:
   plugins:
   scripts:
+  ri-data:
