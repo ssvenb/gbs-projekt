@@ -13,7 +13,7 @@ from openai.types.chat import (
 from backend.chat_usage import ChatUsage
 from backend.llm_client import LLMClient, LLMCompletionStream
 from backend.mcp_client import MCPClient
-from backend.models import ChatResponse, Source
+from backend.models import ChatResponse, ChatTokenUsage, Source
 from backend.sources import REJECTED_ANSWER, SourceCollection
 from backend.stream_events import (
     DoneData,
@@ -94,6 +94,7 @@ def _final_response(
     has_evidence: bool,
     sources: SourceCollection,
     visualization: Visualization,
+    usage: ChatTokenUsage,
 ) -> ChatResponse:
     fallback = UNVERIFIED_ANSWER if not has_evidence or not answer.strip() else None
     answer, records = sources.finalize(answer, fallback=fallback)
@@ -101,6 +102,7 @@ def _final_response(
         answer=answer,
         sources=records,
         visualization=Visualization() if answer == REJECTED_ANSWER else visualization,
+        usage=usage,
     )
 
 
@@ -189,7 +191,7 @@ class RegestaAgent:
 
         available_tools = await self._discover_tools()
         if not available_tools:
-            return ChatResponse(answer=UNVERIFIED_ANSWER, sources=[])
+            return ChatResponse(answer=UNVERIFIED_ANSWER, sources=[], usage=usage.public_usage())
 
         tools = list(available_tools.values())
         for _ in range(MAX_TOOL_ROUNDS):
@@ -201,7 +203,9 @@ class RegestaAgent:
 
             response = completion.message
             if not response.tool_calls:
-                final = _final_response(response.content or "", has_evidence, sources, visualization)
+                final = _final_response(
+                    response.content or "", has_evidence, sources, visualization, usage.public_usage(),
+                )
                 if final.answer == REJECTED_ANSWER:
                     usage.outcome = "rejected"
                 return final
@@ -209,7 +213,7 @@ class RegestaAgent:
             if any(not call.id for call in response.tool_calls):
                 usage.outcome = "failed"
                 logger.warning("LLM returned a tool call without an ID")
-                return ChatResponse(answer=INVALID_TOOL_CALL_MESSAGE, sources=[])
+                return ChatResponse(answer=INVALID_TOOL_CALL_MESSAGE, sources=[], usage=usage.public_usage())
 
             messages.append({
                 "role": "assistant",
@@ -241,9 +245,10 @@ class RegestaAgent:
                 })
 
         usage.outcome = "round_limit"
-        return ChatResponse(answer=ROUND_LIMIT_MESSAGE, sources=[])
+        return ChatResponse(answer=ROUND_LIMIT_MESSAGE, sources=[], usage=usage.public_usage())
 
     async def stream_chat(self, question: str, *, usage: ChatUsage | None = None) -> AsyncGenerator[str]:
+        """Stream chat events, with usage before done when an assistant answer is delivered."""
         if usage is None:
             usage = ChatUsage("streaming", getattr(self.llm, "model", None))
         with usage:
@@ -262,6 +267,7 @@ class RegestaAgent:
             yield format_sse("answer_delta", TextDelta(text=UNVERIFIED_ANSWER))
             yield format_sse("sources", SourcesData())
             yield format_sse("visualization", VisualizationData())
+            yield format_sse("usage", usage.public_usage())
             yield format_sse("done", DoneData())
             return
 
@@ -333,12 +339,15 @@ class RegestaAgent:
 
             # A turn can send text before tool calls, so only publish final-turn text.
             if not pending_calls:
-                response = _final_response("".join(content_parts), has_evidence, sources, visualization)
+                response = _final_response(
+                    "".join(content_parts), has_evidence, sources, visualization, usage.public_usage(),
+                )
                 if response.answer == REJECTED_ANSWER:
                     usage.outcome = "rejected"
                 yield format_sse("answer_delta", TextDelta(text=response.answer))
                 yield format_sse("sources", SourcesData(sources=response.sources))
                 yield format_sse("visualization", VisualizationData(visualization=response.visualization))
+                yield format_sse("usage", response.usage)
                 yield format_sse("done", DoneData())
                 return
 

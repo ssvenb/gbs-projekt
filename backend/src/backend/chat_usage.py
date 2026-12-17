@@ -4,6 +4,7 @@ from types import TracebackType
 from typing import Literal, Self
 from uuid import uuid4
 
+from backend.models import ChatTokenUsage
 from backend.token_usage import LLMTokenUsage, RequestTokenUsage
 
 
@@ -43,6 +44,13 @@ class ChatUsage:
             self.finish("cancelled")
         else:
             self.finish("failed")
+
+    def public_usage(self) -> ChatTokenUsage:
+        return ChatTokenUsage(
+            input_tokens=self._tokens.input_tokens,
+            output_tokens=self._tokens.output_tokens,
+            llm_calls=self._tokens.llm_calls,
+        )
 
     def record_call(self, usage: LLMTokenUsage | None = None, *, http_attempts: int | None = None) -> None:
         counts = usage if usage is not None else LLMTokenUsage()
