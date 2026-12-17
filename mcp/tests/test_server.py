@@ -99,6 +99,7 @@ async def test_enum_values(server):  # MCP-024, MCP-041, MCP-043, MCP-044, MCP-0
     assert len(enum_values(tools["regesta_by_entity"]["properties"]["role"])) == 17
     assert enum_values(tools["regesta_by_entity"]["properties"]["source"]) == ["register", "llm", "manual"]
     assert enum_values(tools["count_regesta"]["properties"]["group_by"]) == ["year", "decade", "place", "role"]
+    assert len(enum_values(tools["count_regesta"]["properties"]["role"])) == 17
 
 
 @pytest.mark.parametrize(
@@ -122,6 +123,8 @@ async def test_enum_values(server):  # MCP-024, MCP-041, MCP-043, MCP-044, MCP-0
         ("regesta_by_entity", {"entity_uuid": "x", "source": []}, "source"),
         ("count_regesta", {"group_by": "month"}, "group_by"),
         ("count_regesta", {"group_by": "role"}, "group_by"),
+        ("count_regesta", {"group_by": "place", "role": "empfaenger"}, "role"),
+        ("count_regesta", {"group_by": "place", "entity_uuid": "x", "role": "kaeufer"}, "role"),
         ("co_recipients", {"heft": "4"}, "entity_uuid"),
     ],
 )

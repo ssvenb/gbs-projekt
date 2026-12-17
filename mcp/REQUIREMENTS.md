@@ -180,7 +180,8 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
 
 - **MCP-047** Das Tool `count_regesta` muss die Zahl der Regesten je Gruppe nach `group_by`
   (`year`, `decade`, `place` oder `role`) liefern, für die Regesten, die die optionalen Filter
-  `heft`, `date_from`, `date_to`, `place` und `entity_uuid` erfüllen (Frage 8, Heft 4, `decade`:
+  `heft`, `date_from`, `date_to`, `place` und `entity_uuid` (mit `role` nur Regesten, in denen der
+  Registereintrag diese Rolle hat) erfüllen (Frage 8, Heft 4, `decade`:
   1440er 171, 1450er 124, 1460er 198, 1470er 328, 1480er 189, 1490er 44).
 - **MCP-048** Wenn `group_by` `year` oder `decade` ist und `start_date` und `end_date` eines
   Regests in verschiedene Gruppen fallen, muss `count_regesta` es in der Gruppe
@@ -188,7 +189,7 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
 - **MCP-049** Wenn `group_by` `place` ist, muss `count_regesta` die Regesten ohne Ausstellungsort
   nach MCP-027 in der Gruppe `ohne Ort` zählen.
 - **MCP-050** Falls `group_by` einen anderen Wert hat als `year`, `decade`, `place` oder `role` oder
-  `group_by: role` ohne `entity_uuid` aufgerufen wird, dann muss `count_regesta` mit dem
+  `group_by: role` oder `role` ohne `entity_uuid` aufgerufen wird, dann muss `count_regesta` mit dem
   Fehlercode `invalid_parameter` antworten.
 
 ### `co_recipients`

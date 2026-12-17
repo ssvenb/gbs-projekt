@@ -347,6 +347,18 @@ async def test_count_with_place_and_date_filters():  # MCP-047
     assert {g["group"]: g["regesta"] for g in one_year["items"]}["Frankfurt am Main"] == 19
 
 
+async def test_count_with_role_filter():  # MCP-047, gegengeprüft mit regesta_by_entity
+    uuid = await frankfurt_uuid()
+    args = {"entity_uuid": uuid, "heft": "4", "role": "empfaenger"}
+    expected = (await call("regesta_by_entity", **args, limit=1))["total"]
+    for group_by in ("decade", "place", "role"):
+        data = await call("count_regesta", group_by=group_by, **args, limit=100)
+        assert data["query"]["role"] == "empfaenger"
+        assert data["total_regesta"] == expected
+    all_roles = await call("count_regesta", group_by="decade", entity_uuid=uuid, heft="4")
+    assert expected < all_roles["total_regesta"]
+
+
 async def test_co_recipients_excludes_subtree():  # MCP-051
     uuid = await frankfurt_uuid()
     tree = set(await subtree(uuid, True))

@@ -32,11 +32,11 @@ WHERE """ + SCOPE_WHERE
 # Pfad von einem Regest zu Heft und Abteilung, für Abfragen, die bei einer Entity beginnen.
 IN_RI13: LiteralString = "(r:Regesta)-[:PART_OF]->(v:Volume)-[:PART_OF]->(:Department {label: 'RI13'})"
 
-# Regesten, in denen einer der Registereinträge $ents vorkommt (MCP-031, MCP-032).
+# Regesten, in denen einer der Registereinträge $ents vorkommt, mit $role in dieser Rolle (MCP-031, MCP-032).
 ENTITY_FILTER: LiteralString = """
   AND ($ents IS NULL OR EXISTS {
     MATCH (r)<-[:REFERS_TO]-(a:Annotation {type: 'ri:appearsIn'})<-[:HAS_ANNOTATION]-(e:Entity)
-    WHERE e.uuid IN $ents AND coalesce(a.status, '') <> 'rejected' })
+    WHERE e.uuid IN $ents AND coalesce(a.status, '') <> 'rejected' AND ($role IS NULL OR a.role = $role) })
 """
 
 # Zusätzliche Filter, angehängt an SCOPE (MCP-035, MCP-036).

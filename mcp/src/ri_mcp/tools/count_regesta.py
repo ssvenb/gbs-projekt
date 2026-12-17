@@ -13,13 +13,13 @@ from ri_mcp.scope import (
     ENTITY_FILTER, NOT_REJECTED, PLACE_FILTER, SCOPE, date_range, none_if_blank, scope_params, subtree,
 )
 from ri_mcp.tools.params import (
-    DateFrom, DateTo, GroupByName, Heft, HeftName, IncludeSubentries, Limit, Offset, Place,
+    DateFrom, DateTo, GroupByName, Heft, HeftName, IncludeSubentries, Limit, Offset, Place, RoleName,
 )
 
 NAME = "count_regesta"
 DESCRIPTION = (
     "Zählt Regesten je Jahr, Jahrzehnt, Ausstellungsort oder Rolle (mit Herkunft) eines Registereintrags, "
-    "optional gefiltert nach Heft, Zeitraum, Ort und Registereintrag (entity_uuid). Regesten mit "
+    "optional gefiltert nach Heft, Zeitraum, Ort und Registereintrag (entity_uuid, role). Regesten mit "
     "Datumsspanne über zwei Gruppen stehen in „unsicher …“, ortlose in „ohne Ort“. Nur Zahlen, "
     "keine Regesten (Belege mit search_regesta). Für Fragen wie „Wie entwickelte sich der Kontakt "
     "über die Jahrzehnte?“. Beispiel: count_regesta(group_by=\"decade\", heft=\"4\")"
@@ -70,6 +70,7 @@ class CountQuery(BaseModel):
     date_to: str | None
     place: str | None
     entity_uuid: str | None
+    role: RoleName | None
     include_subentries: bool
     limit: int
     offset: int
@@ -114,6 +115,13 @@ async def count_regesta(
         str | None,
         Field(description="Nur Regesten mit diesem Registereintrag (uuid aus find_entity)."),
     ] = None,
+    role: Annotated[
+        RoleName | None,
+        Field(
+            description="Nur Regesten, in denen der Registereintrag diese Rolle hat, z. B. empfaenger "
+            "(nur mit entity_uuid)."
+        ),
+    ] = None,
     include_subentries: IncludeSubentries = True,
     limit: Limit = 25,
     offset: Offset = 0,
@@ -122,9 +130,11 @@ async def count_regesta(
     place, entity_uuid = none_if_blank(place), none_if_blank(entity_uuid)
     if group_by == "role" and entity_uuid is None:
         raise invalid("group_by", "group_by 'role' braucht den Parameter entity_uuid.")  # MCP-050
+    if role is not None and entity_uuid is None:
+        raise invalid("role", "Der Parameter 'role' braucht den Parameter entity_uuid.")
     query = CountQuery(
         group_by=group_by, heft=heft, date_from=start, date_to=end, place=place,
-        entity_uuid=entity_uuid, include_subentries=include_subentries, limit=limit, offset=offset,
+        entity_uuid=entity_uuid, role=role, include_subentries=include_subentries, limit=limit, offset=offset,
     )
 
     ents = None
@@ -133,7 +143,7 @@ async def count_regesta(
         if ents is None:
             return CountResult(query=query, total_regesta=0, items=[], **page_fields(0, offset, limit, 0))
 
-    params = {**await scope_params(heft, start, end), "place": place, "ents": ents}
+    params = {**await scope_params(heft, start, end), "place": place, "ents": ents, "role": role}
     if group_by in ("year", "decade"):
         groups = date_groups(await db.aread(QUERIES["date"], **params), group_by)
     else:
