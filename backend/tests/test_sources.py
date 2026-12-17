@@ -115,3 +115,33 @@ class SignatureTests(unittest.TestCase):
         self.assertEqual([record.identifier for record in records], [signatures[0], signatures[2]])
         self.assertTrue(all(not record.cited and record.url is None for record in records))
 
+
+
+class RangeTests(unittest.TestCase):
+    def test_accepts_ranges_only_when_every_record_was_retrieved(self):
+        identifiers = [f"[RI XIII] H. 4 n. {number}" for number in (21, 22, 23, 30)]
+        sources = SourceCollection()
+        sources.add({"items": [{"identifier": identifier} for identifier in identifiers]})
+        for answer, cited in (
+            ("[RI XIII] H. 4 n. 21-23", [True, True, True, False]),
+            ("[RI XIII] H. 4 n. 21–23.", [True, True, True, False]),
+            ("[RI XIII] H. 4 n. 22/30", [False, True, False, True]),
+        ):
+            with self.subTest(answer=answer):
+                self.assertEqual(sources.unsupported(answer), [])
+                text, records = sources.finalize(answer)
+                self.assertEqual(text, answer)
+                self.assertEqual([record.cited for record in records], cited)
+        for answer in (
+            "[RI XIII] H. 4 n. 21-24", "[RI XIII] H. 4 n. 23-21", "[RI XIII] H. 4 n. 22/31",
+            "[RI XIII] H. 4 n. 1-99999999",
+        ):
+            with self.subTest(answer=answer):
+                self.assertTrue(sources.unsupported(answer))
+                self.assertEqual(sources.finalize(answer)[0], REJECTED_ANSWER)
+
+    def test_prefers_a_record_whose_own_number_is_a_range(self):
+        sources = SourceCollection()
+        sources.add({"items": [{"identifier": f"Chmel n. {number}"} for number in ("5-6", "5", "6")]})
+        _, records = sources.finalize("Chmel n. 5-6")
+        self.assertEqual([record.cited for record in records], [True, False, False])

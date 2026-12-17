@@ -90,6 +90,22 @@ def _signature_text(signature: Signature) -> str:
     return f"[RI {series.upper()}] {'Suppl.' if volume == 'supplement' else 'H.'} {part} n. {number}"
 
 
+_COMBINED_NUMBER = re.compile(r"([0-9]{1,6})([-/])([0-9]{1,6})")
+
+
+def _combined_signatures(signature: Signature, limit: int) -> list[Signature]:
+    """Einzelne Signaturen zu „21-23“ oder „22/30“, höchstens limit, sonst leer."""
+    match = _COMBINED_NUMBER.fullmatch(signature[3])
+    if match is None or signature[0] == "unqualified":
+        return []
+    first, last = int(match[1]), int(match[3])
+    if match[2] == "/":
+        numbers = [first, last]
+    else:
+        numbers = range(first, last + 1) if 0 < last - first < limit else []
+    return [(*signature[:3], str(number)) for number in numbers]
+
+
 def _after_list_qualifier(text: str, position: int) -> int:
     while qualifier := _LIST_QUALIFIER.match(text, position):
         # A parenthetical citation can refer to a different edition or volume.
@@ -237,10 +253,21 @@ class SourceCollection:
 
     def unsupported(self, answer: str) -> list[str]:
         """Zitierte Signaturen, zu denen kein Tool-Ergebnis vorliegt, in lesbarer Form."""
-        return sorted(map(_signature_text, cited_signatures(answer).difference(self._records)))
+        return sorted(map(_signature_text, self._citations(answer).difference(self._records)))
+
+    def _citations(self, answer: str) -> set[Signature]:
+        citations: set[Signature] = set()
+        for signature in cited_signatures(answer):
+            combined = [] if signature in self._records else _combined_signatures(signature, len(self._records))
+            # A range is supported only if every record in it was retrieved.
+            if combined and all(key in self._records for key in combined):
+                citations.update(combined)
+            else:
+                citations.add(signature)
+        return citations
 
     def finalize(self, answer: str, *, fallback: str | None = None) -> tuple[str, list[Source]]:
-        citations = cited_signatures(answer)
+        citations = self._citations(answer)
         if citations.difference(self._records):
             answer = REJECTED_ANSWER
             citations.clear()
