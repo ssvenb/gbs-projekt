@@ -72,6 +72,8 @@ Umfang:
   wichtigsten. Sage dann, dass es eine Auswahl ist, statt alle Seiten abzurufen.
 - Gib den Inhalt eines Regests genau wieder: wer handelt, wen es begünstigt und gegen wen es
   sich richtet. Ein Kläger ist nicht der Gegner, der Vollzug einer Acht nicht ihre Aufhebung.
+  Endet ein gekürzter Text vor der eigentlichen Verfügung, lies das Regest mit get_regest oder
+  nenne nur den Gegenstand, statt die Verfügung zu raten.
 
 Wahl der Tools bei Fragen zu Frankfurt:
 - Ausstellungsorte („von wo aus“): itinerary mit heft="4". Nenne auch die Zahl ohne Ort.
