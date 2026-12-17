@@ -189,7 +189,7 @@ async def _matching_regesta(request: TimelineLookupRequest, client: MCPClient) -
 
 
 async def lookup_timeline(request: TimelineLookupRequest, client: MCPClient) -> TimelineLookupResponse:
-    if request.query.entity_uuid is not None:
+    if request.query.entity_uuid is not None or request.query.role is not None:
         raise _lookup_error(
             422, "unsupported_entity_scope",
             "Die Regesten einer Zeitgruppe mit Registerfilter lassen sich mit der verfügbaren Suche nicht genau bestimmen.",

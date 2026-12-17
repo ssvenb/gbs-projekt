@@ -230,6 +230,7 @@ function TimelineResultContent({ result, active, onGroupSelect, lookupRegesta }:
         {query.entity_uuid && (
           <span>Registereintrag: {query.entity_uuid} ({query.include_subentries ? 'mit Unterlemmata' : 'ohne Unterlemmata'})</span>
         )}
+        {query.role && <span>Rolle: {query.role}</span>}
         <span>{pageLabel(result)}</span>
       </div>
 
