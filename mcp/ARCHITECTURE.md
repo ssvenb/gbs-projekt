@@ -83,7 +83,7 @@ sondern als gemeinsame Bausteine in `scope.py` (und `chmel.py`):
 - **Ort:** `ri:placeOfIssue`, Platzhalter-Ort „-“ wird `null` bzw. „ohne Ort“, immer
   `count(DISTINCT r)`.
 - **Teilbaum:** `ri:isSubOf` rückwärts in beliebiger Tiefe, wenn `include_subentries` gesetzt ist.
-- **Link:** `url` wird zentral im Regest-Modell aus `exchangeIdentifier` gebildet.
+- **Link:** `url` wird zentral im Regest-Modell aus `Regesta.url` gelesen.
 
 ## Fehler
 

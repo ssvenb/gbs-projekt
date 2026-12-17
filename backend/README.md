@@ -158,7 +158,7 @@ Antwortauszug mit dem ersten Treffer. Die vollständige Antwort enthält zusätz
       "end_date": "1442-12-31",
       "date_uncertain": true,
       "place": null,
-      "url": "https://www.regesta-imperii.de/id/ri_1442-00-00_000001_000001_013_004_000_009613_0000000043"
+      "url": "https://www.regesta-imperii.de/id/1442-00-00_1_0_13_4_0_9613_43"
     }
   ]
 }

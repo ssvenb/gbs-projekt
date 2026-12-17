@@ -50,7 +50,8 @@ RETURN """
 
 REFS_QUERY = """
 MATCH (r:Regesta) WHERE r.uuid IN $uuids
-RETURN r.identifier AS identifier, r.exchangeIdentifier AS exchangeIdentifier, r.urn AS urn
+RETURN r.identifier AS identifier, r.exchangeIdentifier AS exchangeIdentifier, r.urn AS urn,
+  r.url AS url
 ORDER BY r.startDate, r.identifier
 """
 

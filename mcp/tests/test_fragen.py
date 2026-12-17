@@ -61,7 +61,7 @@ async def test_frage_1_urkunden_1442_in_frankfurt():  # MCP-036
     assert {f"[RI XIII] H. 4 n. {n}" for n in (21, 31, 32, 35, 41)} <= ids
     for i in items:
         assert i["place"] == "Frankfurt am Main"
-        assert i["url"] == "https://www.regesta-imperii.de/id/" + i["exchangeIdentifier"]
+        assert i["url"] == "https://www.regesta-imperii.de/id/" + i["urn"]
     assert [i["start_date"] for i in items] == sorted(i["start_date"] for i in items)  # MCP-012
 
 
@@ -87,9 +87,21 @@ async def test_frage_5_landfrieden():  # MCP-037
     data = await call("get_regest", identifier="[RI XIII] H. 4 n. 41")
     regest = data["regest"]
     assert regest["summary"] and len(regest["summary"]) <= 4000
-    assert regest["url"].startswith("https://www.regesta-imperii.de/id/")
+    assert regest["url"] == "https://www.regesta-imperii.de/id/1442-08-14_1_0_13_4_0_9611_41"
+    assert regest["duplicates"] and all(d["url"] for d in regest["duplicates"])  # MCP-009
     assert regest["entities"] and all(e["source"] in ("register", "llm", "manual") for e in regest["entities"])
     assert "[1]" not in regest["summary"]  # MCP-030
+
+
+async def test_url_wird_aus_der_datenbank_gelesen():  # MCP-009
+    for identifier, record in {
+        "Chmel n. 676": "1442-07-12_2_0_13_0_0_676_676",
+        "[RI XIII] Suppl. 1 n. 188": "1484-08-19_1_0_13_0_2_189_188",
+        "[RI XIII] H. 19 n. 61": "1450-10-14_15_0_13_19_0_61_62",  # weicht von urn ab
+        "[RI XIII] H. 32 n. 1001": "b71affcd-2f60-4bec-8d81-bb12c42e5b7f",  # H. 31 bis 40: UUID
+    }.items():
+        regest = (await call("get_regest", identifier=identifier))["regest"]
+        assert regest["url"] == "https://www.regesta-imperii.de/id/" + record
 
 
 async def test_frage_8_jahrzehnte():  # MCP-047
@@ -129,6 +141,7 @@ async def test_frage_9_mit_empfaenger():  # MCP-040, MCP-051, geprüfte Werte au
     first = data["items"][0]
     assert len(first["regesta"]) == first["count"]
     assert all(set(r) == {"identifier", "exchangeIdentifier", "urn", "url"} for r in first["regesta"])
+    assert all(r["url"] for r in first["regesta"])  # MCP-009
 
 
 # Abfrage aus Aufgabe 1, Frage 9, unverändert
@@ -153,6 +166,7 @@ async def test_frage_9_wie_referenzabfrage():  # MCP-051: Tool = Abfrage aus Auf
     assert (data["items"][1]["label"], data["items"][1]["count"]) == ("Worms (Rheinland-Pfalz), Stadt", 7)
     assert len(top["regesta"]) == top["count"]
     assert all(set(r) == {"identifier", "exchangeIdentifier", "urn", "url"} for r in top["regesta"])
+    assert all(r["url"] for r in top["regesta"])  # MCP-009
 
 
 async def test_find_entity_orders_by_count():  # MCP-040
