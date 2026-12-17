@@ -207,15 +207,18 @@ von Linden 4.
 4. **Falsche Links (behoben):** Während des Tests mit Qwen und Gemma führten alle Regestenlinks auf „Fehler 404“. Seit
    #100 kommen sie aus der Datenbank. Nachtest auf `45c85c4` mit Frage 5 (Qwen): Die App zeigt für
    n. 41 den richtigen Link, er öffnet das passende Regest.
-5. **Datum als Bereich gelesen (offen):** Die Prüfung im Backend liest „n. 21 – 30. Mai 1442“ als
+5. **Datum als Bereich gelesen (Korrektur in PR #103):** Die Prüfung im Backend liest „n. 21 – 30. Mai 1442“ als
    Bereich n. 21–30 und verwirft die Antwort. Das passt zu den abgelehnten Nummern bei Frage 1 (Ultra):
    21-30, 22-31, 26-4. „n. 21 – 1442 Mai 30“ wird richtig erkannt.
+   Nachtest mit der Korrektur, Frage 1 zweimal mit Ultra: Beide Antworten kommen durch und nennen alle
+   19 Regesten. Sie wären „teilweise“: n. 21 nennt 1510 statt 1114 Pfund, und einmal ist bei n. 35
+   Nürnberg als geächtete Stadt erfunden.
 6. **Links im Antworttext (offen):** Das Backend prüft Signaturen, aber keine Links im Text. Lightning
    gab fünf erfundene Links aus. Die Links in der Quellenliste kommen aus der Datenbank.
 
 ## Für die Demo
 
-- **Modell:** Ultra liefert die meisten Belege und keine falsche Antwort, verliert aber Frage 1 durch
-  Befund 5. Solange der offen ist, ist Qwen die sichere Wahl.
+- **Modell:** Ultra, sobald PR #103 gemergt ist. Es liefert die meisten Belege und im Test keine
+  insgesamt falsche Antwort. Ohne die Korrektur ist Qwen die sichere Wahl.
 - **Nicht geeignet:** Lightning ist am schnellsten, hat aber drei falsche Antworten.
 - **Gute Fragen:** 5, 6 und 7 (Qwen und Ultra), 8 für die Zeitleiste, 9 und 10 mit Ultra.
