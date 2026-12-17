@@ -81,6 +81,15 @@ def signature_key(identifier: str) -> Signature | None:
     return _signature(match) if match else None
 
 
+def _signature_text(signature: Signature) -> str:
+    series, volume, part, number = signature
+    if series == "unqualified":
+        return number.strip()
+    if series == "chmel":
+        return f"Chmel{', Anh.' if volume == 'appendix' else ''} n. {number}"
+    return f"[RI {series.upper()}] {'Suppl.' if volume == 'supplement' else 'H.'} {part} n. {number}"
+
+
 def _after_list_qualifier(text: str, position: int) -> int:
     while qualifier := _LIST_QUALIFIER.match(text, position):
         # A parenthetical citation can refer to a different edition or volume.
@@ -225,6 +234,10 @@ class SourceCollection:
                     updates[name] = items
                 source = previous.model_copy(update=updates)
             self._records[key] = source
+
+    def unsupported(self, answer: str) -> list[str]:
+        """Zitierte Signaturen, zu denen kein Tool-Ergebnis vorliegt, in lesbarer Form."""
+        return sorted(map(_signature_text, cited_signatures(answer).difference(self._records)))
 
     def finalize(self, answer: str, *, fallback: str | None = None) -> tuple[str, list[Source]]:
         citations = cited_signatures(answer)
