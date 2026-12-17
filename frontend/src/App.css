@@ -124,6 +124,11 @@
 
 /* Header */
 .chat-header {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: space-between;
   padding: 14px 24px;
   border-bottom: 1px solid #e2e8f0;
   background: white;
@@ -138,6 +143,57 @@
   margin: 4px 0 0;
   font-size: 12px;
   color: #64748b;
+}
+
+.chat-settings {
+  position: relative;
+  margin-inline-start: auto;
+}
+
+.chat-settings summary {
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chat-settings summary:hover,
+.chat-settings[open] summary {
+  background: #f1f5f9;
+}
+
+.chat-settings :is(summary, input):focus-visible {
+  outline: 2px solid #24599b;
+  outline-offset: 2px;
+}
+
+.chat-settings-panel {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: 0;
+  top: calc(100% + 6px);
+  width: min(18rem, calc(100vw - 28px));
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: white;
+  box-shadow: 0 4px 12px #142d501a;
+}
+
+.chat-settings-panel label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chat-settings-panel input {
+  margin: 0;
+  accent-color: #24599b;
 }
 
 /* Chat messages */
@@ -166,6 +222,13 @@
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.message .message-token-usage {
+  margin-top: 8px;
+  color: #64748b;
+  font-size: 12px;
+  white-space: normal;
 }
 
 .message .message-answer > * + * {

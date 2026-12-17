@@ -1,16 +1,19 @@
 import json
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
 from typing import Literal
 
 from openai.types.chat import (
+    ChatCompletionChunk,
     ChatCompletionMessageParam,
     ChatCompletionToolParam,
 )
 
-from backend.llm_client import LLMClient
+from backend.chat_usage import ChatUsage
+from backend.llm_client import LLMClient, LLMCompletionStream
 from backend.mcp_client import MCPClient
-from backend.models import ChatResponse, Source
+from backend.models import ChatResponse, ChatTokenUsage, Source
 from backend.sources import REJECTED_ANSWER, SourceCollection
 from backend.stream_events import (
     DoneData,
@@ -91,6 +94,7 @@ def _final_response(
     has_evidence: bool,
     sources: SourceCollection,
     visualization: Visualization,
+    usage: ChatTokenUsage,
 ) -> ChatResponse:
     fallback = UNVERIFIED_ANSWER if not has_evidence or not answer.strip() else None
     answer, records = sources.finalize(answer, fallback=fallback)
@@ -98,6 +102,7 @@ def _final_response(
         answer=answer,
         sources=records,
         visualization=Visualization() if answer == REJECTED_ANSWER else visualization,
+        usage=usage,
     )
 
 
@@ -172,6 +177,10 @@ class RegestaAgent:
         return response.answer, response.sources
 
     async def chat_response(self, question: str) -> ChatResponse:
+        with ChatUsage("non_streaming", getattr(self.llm, "model", None)) as usage:
+            return await self._chat_response(question, usage)
+
+    async def _chat_response(self, question: str, usage: ChatUsage) -> ChatResponse:
         messages: list[ChatCompletionMessageParam] = [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": question},
@@ -182,17 +191,29 @@ class RegestaAgent:
 
         available_tools = await self._discover_tools()
         if not available_tools:
-            return ChatResponse(answer=UNVERIFIED_ANSWER, sources=[])
+            return ChatResponse(answer=UNVERIFIED_ANSWER, sources=[], usage=usage.public_usage())
 
         tools = list(available_tools.values())
         for _ in range(MAX_TOOL_ROUNDS):
-            response = await self.llm.complete(messages, tools=tools)
+            completion = None
+            try:
+                completion = await self.llm.complete(messages, tools=tools)
+            finally:
+                usage.record_call(completion.usage if completion is not None else None)
+
+            response = completion.message
             if not response.tool_calls:
-                return _final_response(response.content or "", has_evidence, sources, visualization)
+                final = _final_response(
+                    response.content or "", has_evidence, sources, visualization, usage.public_usage(),
+                )
+                if final.answer == REJECTED_ANSWER:
+                    usage.outcome = "rejected"
+                return final
 
             if any(not call.id for call in response.tool_calls):
+                usage.outcome = "failed"
                 logger.warning("LLM returned a tool call without an ID")
-                return ChatResponse(answer=INVALID_TOOL_CALL_MESSAGE, sources=[])
+                return ChatResponse(answer=INVALID_TOOL_CALL_MESSAGE, sources=[], usage=usage.public_usage())
 
             messages.append({
                 "role": "assistant",
@@ -223,9 +244,19 @@ class RegestaAgent:
                     "content": content,
                 })
 
-        return ChatResponse(answer=ROUND_LIMIT_MESSAGE, sources=[])
+        usage.outcome = "round_limit"
+        return ChatResponse(answer=ROUND_LIMIT_MESSAGE, sources=[], usage=usage.public_usage())
 
-    async def stream_chat(self, question: str) -> AsyncIterator[str]:
+    async def stream_chat(self, question: str, *, usage: ChatUsage | None = None) -> AsyncGenerator[str]:
+        """Stream chat events, with usage before done when an assistant answer is delivered."""
+        if usage is None:
+            usage = ChatUsage("streaming", getattr(self.llm, "model", None))
+        with usage:
+            async with aclosing(self._stream_chat(question, usage)) as events:
+                async for event in events:
+                    yield event
+
+    async def _stream_chat(self, question: str, usage: ChatUsage) -> AsyncGenerator[str]:
         messages: list[ChatCompletionMessageParam] = [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": question},
@@ -236,6 +267,7 @@ class RegestaAgent:
             yield format_sse("answer_delta", TextDelta(text=UNVERIFIED_ANSWER))
             yield format_sse("sources", SourcesData())
             yield format_sse("visualization", VisualizationData())
+            yield format_sse("usage", usage.public_usage())
             yield format_sse("done", DoneData())
             return
 
@@ -248,55 +280,54 @@ class RegestaAgent:
             pending_calls: dict[int, dict[str, str]] = {}
 
             try:
-                async for chunk in self.llm.stream(
-                    messages,
-                    tools=tools,
-                ):
-                    if not chunk.choices:
-                        continue
+                async with aclosing(self._stream_round(messages, tools, usage)) as chunks:
+                    async for chunk in chunks:
+                        if not chunk.choices:
+                            continue
 
-                    delta = chunk.choices[0].delta
+                        delta = chunk.choices[0].delta
 
-                    # Provider-specific reasoning, if available.
-                    extra = delta.model_extra or {}
-                    reasoning = (
-                        getattr(delta, "reasoning_content", None)
-                        or extra.get("reasoning_content")
-                    )
-
-                    if isinstance(reasoning, str) and reasoning:
-                        yield format_sse(
-                            "reasoning_delta",
-                            TextDelta(text=reasoning),
+                        # Provider-specific reasoning, if available.
+                        extra = delta.model_extra or {}
+                        reasoning = (
+                            getattr(delta, "reasoning_content", None)
+                            or extra.get("reasoning_content")
                         )
 
-                    if delta.content:
-                        content_parts.append(delta.content)
+                        if isinstance(reasoning, str) and reasoning:
+                            yield format_sse(
+                                "reasoning_delta",
+                                TextDelta(text=reasoning),
+                            )
 
-                    # Tool calls may arrive in multiple chunks.
-                    for part in delta.tool_calls or []:
-                        call = pending_calls.setdefault(
-                            part.index,
-                            {
-                                "id": "",
-                                "name": "",
-                                "arguments": "",
-                            },
-                        )
+                        if delta.content:
+                            content_parts.append(delta.content)
 
-                        if part.id:
-                            call["id"] = part.id
+                        # Tool calls may arrive in multiple chunks.
+                        for part in delta.tool_calls or []:
+                            call = pending_calls.setdefault(
+                                part.index,
+                                {
+                                    "id": "",
+                                    "name": "",
+                                    "arguments": "",
+                                },
+                            )
 
-                        if part.function:
-                            if part.function.name:
-                                call["name"] += part.function.name
+                            if part.id:
+                                call["id"] = part.id
 
-                            if part.function.arguments:
-                                call["arguments"] += (
-                                    part.function.arguments
-                                )
+                            if part.function:
+                                if part.function.name:
+                                    call["name"] += part.function.name
+
+                                if part.function.arguments:
+                                    call["arguments"] += (
+                                        part.function.arguments
+                                    )
 
             except Exception:
+                usage.outcome = "failed"
                 logger.exception("LLM streaming failed")
                 yield format_sse(
                     "error",
@@ -308,10 +339,15 @@ class RegestaAgent:
 
             # A turn can send text before tool calls, so only publish final-turn text.
             if not pending_calls:
-                response = _final_response("".join(content_parts), has_evidence, sources, visualization)
+                response = _final_response(
+                    "".join(content_parts), has_evidence, sources, visualization, usage.public_usage(),
+                )
+                if response.answer == REJECTED_ANSWER:
+                    usage.outcome = "rejected"
                 yield format_sse("answer_delta", TextDelta(text=response.answer))
                 yield format_sse("sources", SourcesData(sources=response.sources))
                 yield format_sse("visualization", VisualizationData(visualization=response.visualization))
+                yield format_sse("usage", response.usage)
                 yield format_sse("done", DoneData())
                 return
 
@@ -320,6 +356,7 @@ class RegestaAgent:
                 for index in sorted(pending_calls)
             ]
             if any(not call["id"] for call in assembled_calls):
+                usage.outcome = "failed"
                 logger.warning("LLM returned a tool call without an ID")
                 yield format_sse("error", ErrorData(message=INVALID_TOOL_CALL_MESSAGE))
                 yield format_sse("visualization", VisualizationData())
@@ -372,6 +409,25 @@ class RegestaAgent:
                     "content": content,
                 })
 
+        usage.outcome = "round_limit"
         yield format_sse("error", ErrorData(message=ROUND_LIMIT_MESSAGE))
         yield format_sse("visualization", VisualizationData())
         yield format_sse("done", DoneData())
+
+    async def _stream_round(
+        self,
+        messages: list[ChatCompletionMessageParam],
+        tools: list[ChatCompletionToolParam],
+        usage: ChatUsage,
+    ) -> AsyncGenerator[ChatCompletionChunk]:
+        stream: LLMCompletionStream | None = None
+        try:
+            stream = self.llm.stream(messages, tools=tools)
+            async with aclosing(stream):
+                async for chunk in stream:
+                    yield chunk
+        finally:
+            if stream is None:
+                usage.record_call()
+            else:
+                usage.record_call(stream.usage, http_attempts=stream.request_attempts)

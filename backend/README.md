@@ -73,6 +73,9 @@ data: {"sources":[]}
 event: visualization
 data: {"visualization":{"map":[],"timeline":[]}}
 
+event: usage
+data: {"input_tokens":null,"output_tokens":null,"llm_calls":1}
+
 event: done
 data: {}
 ```
@@ -87,9 +90,10 @@ Weitere unterstützte Events:
 | `tool_end` | Erfolgreicher oder fehlgeschlagener Tool-Aufruf |
 | `sources` | Strukturierte Regestendaten und Kennzeichnung zitierter Quellen |
 | `visualization` | Strukturierte Visualisierungsdaten |
+| `usage` | Token-Summen und logische LLM-Aufrufe der Anfrage |
 | `error` | Fehler während der Verarbeitung |
 
-`/api/chat` liefert `answer`, `sources` und `visualization`. Im Stream folgen `sources` und `visualization` im selben Datenformat auf den geprüften Antworttext. Beide Endpunkte sammeln Regesten aus erfolgreichen MCP-Abfragen der jeweiligen Anfrage. Eine Quelle enthält `identifier`, `url`, vorhandene Metadaten und `cited`. `cited` gibt an, ob die ausgegebene Antwort die Signatur nennt. Fehlende Angaben sind `null` oder leere Listen.
+`/api/chat` liefert `answer`, `sources`, `visualization` und das additive Objekt `usage`. Im Stream folgen `sources` und `visualization` im selben Datenformat auf den geprüften Antworttext; anschließend steht `usage` unmittelbar vor `done`. Beide Endpunkte sammeln Regesten aus erfolgreichen MCP-Abfragen der jeweiligen Anfrage. Eine Quelle enthält `identifier`, `url`, vorhandene Metadaten und `cited`. `cited` gibt an, ob die ausgegebene Antwort die Signatur nennt. Fehlende Angaben sind `null` oder leere Listen.
 
 ### Kartendaten und Zeitreihen
 
@@ -183,6 +187,102 @@ Die Prüfung vergleicht Signaturen aus der sichtbaren Markdown-Antwort mit den S
 - Unmarkierte Folgeeinträge brauchen eine erkennbare Listengrenze. Datums- und Mengenangaben mit erkennbarer Schreibweise werden ausgelassen. Satzgrenzen, freie Prosa und Klammerzusätze mit eigenen Regestverweisen unterbrechen die Vererbung. Angaben wie `Regest Nr. 41` oder ein erkennbares `Nr. 41` ohne eindeutigen Bezug werden als mehrdeutig verworfen.
 - Die Signatur `H. 35 n. 117a–c` kennzeichnet einen einzelnen Datensatz. Andere Bereiche werden nur akzeptiert, wenn sie als eigene vollständige Signatur im Ergebnis vorkommen. Lose Zahlen außerhalb einer erkannten Liste, frei formulierte Siglen und reine URLs oder URNs dienen nicht als Signaturbeleg. Die Prüfung kontrolliert Signaturen, keine einzelnen historischen Aussagen.
 
+## Token-Verbrauch im Chat
+
+Das Backend erfasst für `/api/chat` und `/api/chat/stream` die vom LLM-Dienst gemeldeten `prompt_tokens` und `completion_tokens`. Pro Chat-Anfrage summiert es die Werte aller LLM-Aufrufe, einschließlich der Tool-Runden und des Aufrufs für die abschließende Antwort. Eine Runde kann mehrere MCP-Tool-Aufrufe enthalten. Der Zähler erhöht sich beim nächsten Modellaufruf.
+
+Die Eingabe umfasst in jeder Runde den Systemprompt, die MCP-Tool-Definitionen und den bis dahin an das Modell gesendeten Verlauf mit Tool-Ergebnissen. Je nach Anbieter können zu den Ausgabe-Tokens auch Reasoning-Tokens gehören. Die gemeldeten Felder beschreiben den gesamten Aufruf. Eine Aufschlüsselung nach Bestandteilen würde eine separate Messung erfordern.
+
+- `llm_usage` enthält die Anfrage-ID, Rundennummer, den Modus, das Modell und die Eingabe-, Ausgabe- und Gesamttokens eines LLM-Aufrufs.
+- `chat_usage` verwendet dieselbe Anfrage-ID und enthält die Summen, bekannte Teilsummen, die Anzahl logischer LLM-Aufrufe (`llm_calls`) und den Ausgang der Anfrage. Eine Anfrage ohne LLM-Aufrufe hat null Tokens.
+- `unknown` steht für fehlende oder ungültige Werte, etwa Zeichenketten, boolesche Werte oder negative Zahlen. Eine gemeldete `0` zählt als bekannter Wert. Eingabe und Ausgabe werden getrennt bewertet. Fehlt für eine Seite ein gültiger Wert in einer Runde, bleibt die vollständige Summe dieser Seite unbekannt. Liegen einzelne gültige Werte vor, zeigt das Log deren Summe als bekannte Teilsumme. `total_tokens` ergibt sich aus Eingabe plus Ausgabe, sobald beide vollständig vorliegen.
+
+Beim Streaming bittet der Client mit `stream_options={"include_usage": true}` um Token-Angaben. Der Anbieter kann sie in einem abschließenden Chunk mit leerer `choices`-Liste liefern. Wiederholte Angaben im Stream werden pro Aufruf nur einmal erfasst. Lehnt ein Anbieter die Option beim Start des Streams mit HTTP 400 oder 422 ausdrücklich ab, versucht der Client denselben logischen Aufruf einmal ohne die Option. `http_attempts` zeigt die dabei beobachtbaren HTTP-Versuche. Bei Aufrufen ohne Streaming ist die Versuchszahl des SDK für die Protokollierung unbekannt (`unknown`).
+
+Die Token-Erfassung erfolgt serverseitig und bleibt unabhängig von der Frontend-Einstellung **Token-Verbrauch anzeigen** aktiv. Die INFO-Protokolle lassen sich bei laufendem Stack aus dem Projekt-Root verfolgen.
+
+```bash
+docker compose logs -f backend
+```
+
+### Token-Angaben in JSON und SSE
+
+`POST /api/chat` liefert zusätzlich zu den bisherigen Feldern das Objekt `usage`. Schema und Formatbeispiel:
+
+```json
+{
+  "input_tokens": 25461,
+  "output_tokens": 1464,
+  "llm_calls": 3
+}
+```
+
+`input_tokens` und `output_tokens` sind jeweils eine nichtnegative Ganzzahl oder `null`. `null` bedeutet eine unvollständige oder fehlende Anbieterangabe für diese Summe; es bedeutet weder null Tokens noch eine Schätzung. `llm_calls` zählt jeden logischen Modellaufruf, auch bei fehlenden Angaben. Eine Anfrage ohne Modellaufrufe hat die Werte `0`, `0` und `0`. Die öffentliche Darstellung enthält weder Gesamttokens noch Rundendetails, bekannte Teilsummen oder HTTP-Versuche.
+
+Bei einer ausgegebenen Antwort sendet `/api/chat/stream` dieselben Felder direkt als Daten des Events `usage`, nach `visualization` und unmittelbar vor `done`. Das ist die Zusammenfassung der gesamten Chat-Anfrage und nicht der letzte einzelne Anbieter-Chunk. Die Erfassung und Summierung bleiben an die jeweilige Anfrage gebunden, auch beim gemeinsam genutzten Agenten.
+
+Normale Fallback-Antworten können `usage` enthalten. Fehlerpfade ohne abgeschlossene Antwort und abgebrochene Streams garantieren kein `usage`-Event; die Backend-Protokollierung hält den jeweiligen Ausgang und verfügbare Werte trotzdem fest. Clients müssen fehlende Angaben tolerieren. Das Frontend behandelt das Objekt optional, um auch mit älteren Backend-Versionen zu funktionieren.
+
+Die [Frontend-Einstellung](../frontend/README.md#token-verbrauch-anzeigen) ist standardmäßig aus und wird lokal gespeichert. Sie steuert ausschließlich die Zeile unter abgeschlossenen Assistentenantworten. Die Backend-Anfragen, Zählung und INFO-Logs ändern sich beim Umschalten nicht. Die Oberfläche schreibt unbekannte Token-Summen als **Unbekannt** und formatiert bekannte Werte nach deutschem Zahlenformat.
+
+### Live-Prüfung mit Unsloth Studio
+
+Im Docker-Stack beantwortete `unsloth/Qwen3-8B-GGUF` die Frage „Wie viele Regesten enthält Heft 4?“ im Streaming mit **1.054 Regesten**. Die Werte stammen aus den INFO-Protokollen des Backends.
+
+| LLM-Runde | Eingabe-Tokens | Ausgabe-Tokens | Gesamttokens | HTTP-Versuche |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 8.236 | 6.143 | 14.379 | 1 |
+| 2 | 8.904 | 642 | 9.546 | 1 |
+| **Anfrage** | **17.140** | **6.785** | **23.925** | **2** |
+
+Die Rundensummen und die Anfragezusammenfassung stimmten überein. `llm_calls` war `2`, der Ausgang war `completed` und beide Runden wurden mit dem ersten HTTP-Versuch angenommen.
+
+### Live-Prüfung mit dem THM-LLM-Dienst
+
+Im laufenden Docker-Stack wurde das konfigurierte Modell `Qwen3.6-35B-A3B-GGUF-UD-Q8_K_XL` geprüft. Auf zwei direkte Minimalanfragen antwortete THM jeweils mit HTTP 200.
+
+| Direkter Aufruf | `prompt_tokens` | `completion_tokens` | `total_tokens` |
+| --- | ---: | ---: | ---: |
+| Ohne Streaming | 17 | 213 | 230 |
+| Mit Streaming und `include_usage` | 17 | 168 | 185 |
+
+THM akzeptierte `include_usage` und lieferte `usage` im letzten SSE-Datenchunk mit `choices: []`, direkt vor `[DONE]`. Die Beobachtung gilt für den getesteten Dienst und das konfigurierte Modell.
+
+Für die Frage „Wie viele Regesten enthält Heft 4?“ lieferten `/api/chat` und `/api/chat/stream` jeweils **1.054 Regesten**. Beim Streaming waren die MCP-Aufrufe `count_regesta` und `search_regesta` erfolgreich. Die Werte stammen aus den INFO-Protokollen beider Chat-Anfragen.
+
+| Chat-Endpunkt | LLM-Runde | Eingabe-Tokens | Ausgabe-Tokens | Gesamttokens | HTTP-Versuche |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `/api/chat` | 1 | 7.856 | 598 | 8.454 | `unknown` |
+| `/api/chat` | 2 | 41.867 | 177 | 42.044 | `unknown` |
+| **`/api/chat`** | **Anfrage** | **49.723** | **775** | **50.498** | **`unknown`** |
+| `/api/chat/stream` | 1 | 7.856 | 1.165 | 9.021 | 1 |
+| `/api/chat/stream` | 2 | 8.560 | 207 | 8.767 | 1 |
+| `/api/chat/stream` | 3 | 9.045 | 92 | 9.137 | 1 |
+| **`/api/chat/stream`** | **Anfrage** | **25.461** | **1.464** | **26.925** | **3** |
+
+Die Eingabe- und Ausgabesummen aus den Rundeneinträgen stimmen in beiden Modi mit der jeweiligen Anfragezusammenfassung überein. Beide Anfragen endeten mit `completed`. Für den Stream reichte in jeder Runde der erste HTTP-Versuch.
+
+### Prüfung der Token-Anzeige (Stufe 3, 17.12.2026)
+
+Backend und Frontend wurden mit `docker compose up -d --no-deps --build backend frontend` neu gebaut und erstellt, weil die laufenden Images noch nicht die neuen API-Felder und die Anzeige enthielten. Neo4j und MCP wurden dabei nicht neu gestartet; es wurde kein Datenimport ausgeführt und keine Anbieterdatei geändert.
+
+Dabei wurde ein Konfigurationsunterschied sichtbar: Der vorherige Backend-Container verwendete THM, die aktive `backend/.env` wählte jedoch inzwischen `unsloth/Qwen3-8B-GGUF`. Nach der Neuerstellung verwendete das Backend diese aktive Unsloth-Konfiguration. Der folgende Aufruf ist daher **keine THM-Messung**.
+
+Die Frage „Wie viele Regesten enthält Heft 4?“ wurde über den laufenden Frontend-Proxy an `POST /api/chat/stream` gesendet. Die erste Runde und `search_regesta` waren erfolgreich. Die zweite LLM-Runde scheiterte mit HTTP 400: **43.144 Eingabe-Tokens überschritten das konfigurierte Kontextfenster von 16.384 Tokens**. Modellparameter und Systemprompt blieben unverändert. Der HTTP-Stream hatte Status 200, lieferte jedoch ein `error`-Event und endete mit `visualization`, `done`; ein `usage`-Event fehlte wie für diesen Fehlerpfad vorgesehen. HTTP 200 allein bestätigt daher keinen erfolgreichen Chat.
+
+Für die Anfrage `5e5975ff345f43018a87c2fb9e3e58a6` protokollierte das Backend:
+
+| Eintrag | Eingabe-Tokens | Ausgabe-Tokens | LLM-Aufrufe / Runde |
+| --- | ---: | ---: | ---: |
+| `llm_usage`, Runde 1 | 8.236 | 711 | 1 |
+| `llm_usage`, Runde 2 | `unknown` | `unknown` | 2 |
+| `chat_usage`, vollständige Summen | `unknown` | `unknown` | 2 |
+| `chat_usage`, bekannte Teilsummen | 8.236 | 711 | 2 |
+
+`outcome=failed`; die bekannten Teilsummen stammen ausschließlich aus der ersten Runde. Es wurde kein erfolgreicher aktueller Unsloth-Smoke-Test erreicht. Die frühere erfolgreiche Unsloth-Messung oben bleibt ein historischer, gesonderter Nachweis.
+
+Stufe 3 ist damit **teilweise verifiziert**. Eine erneute THM-Prüfung steht wegen der abweichenden aktiven Konfiguration noch aus; die Anbieter-Konfiguration wurde nicht umgeschaltet. Die oben dokumentierte THM-Prüfung stammt aus der vorherigen Backend-Verifikation. Eine zusätzliche erfolgreiche Live-Anfrage mit Quellenlinks und Visualisierung wurde in dieser Stufe nicht durchgeführt. Die [Browserprüfung](../frontend/README.md#verifikation-der-token-anzeige-stufe-3-17122026) ist wegen fehlenden Browserzugriffs offen; aktuell sichtbare Frontend-Werte und Screenshots wurden nicht verifiziert.
+
 ## Tests
 
 Im Verzeichnis `backend/` ausführen:
@@ -192,6 +292,10 @@ uv run python -m unittest discover -s tests -v
 ```
 
 Die Tests prüfen beide Chat-Endpunkte mit simulierten LLM- und MCP-Antworten sowie die Zuordnung und Paginierung der Regesten im Zeitraum-Endpunkt. Für die MCP-Tests mit verfügbarer Importdatenbank im Verzeichnis `mcp/` `uv run pytest` ausführen. [MCP-Startanleitung](../mcp/README.md#start)
+
+Für die Token-Erfassung in #94 bestanden 68 Backend-Tests. Dazu gehören die Summierung über mehrere Runden, fehlende oder ungültige Angaben, parallele Anfragen, der Streaming-Fallback und die Protokollierung bei Abbrüchen.
+
+Nach Ergänzung der öffentlichen Token-Angaben bestanden bei der Anzeige-Verifikation **69 Backend-Tests**. Die Frontend-Verifikation bestand mit **44 Tests**, Lint und Produktionsbuild einschließlich TypeScript-Prüfung. Das Backend wurde mit unveränderter Testinfrastruktur geprüft; `git diff --check` bestand.
 
 ### Verifikation von Heft 4
 
@@ -213,6 +317,8 @@ backend/
 │   ├── models.py         # Request- und Response-Modelle
 │   ├── config.py         # LLM- und MCP-Konfiguration
 │   ├── llm_client.py     # LLM-Kommunikation und Streaming
+│   ├── token_usage.py    # Token-Angaben und Summierung pro Chat-Anfrage
+│   ├── chat_usage.py     # Token-Logs pro LLM-Aufruf und Chat-Anfrage
 │   ├── mcp_client.py     # Kommunikation mit dem MCP-Server
 │   ├── agent.py          # Agent-Orchestrierung und Tool Calling
 │   ├── sources.py        # Regestendaten und Signaturprüfung
@@ -241,12 +347,12 @@ Bereits implementiert:
 - Strukturierte Quellen und deterministische Signaturprüfung für beide Chat-Endpunkte
 - Kartendaten und Zeitreihen aus MCP-Ergebnissen in JSON und SSE
 - Paginierte Regestenliste für eine gewählte Zeitgruppe
+- Token-Verbrauch in den Backend-Protokollen pro LLM-Aufruf und Chat-Anfrage
 
 Beide Chat-Endpunkte wurden mit simulierten Modellantworten gegen den projektspezifischen MCP-Server und eine lokale RI-alles-Datenbank geprüft.
 
 **Noch ausstehend:**
 
-- End-to-End-Test der Tool-Schleife mit einem lokalen LLM
 - Anbindung der Wikidata-Tools
 - Aufbereitung von Steckbrief- und Netzwerkdaten
 - Erweiterte Tests und Absicherung der Agent-Orchestrierung

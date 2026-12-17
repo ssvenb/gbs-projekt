@@ -1,21 +1,39 @@
 
 import Markdown from 'react-markdown'
-import type { Message } from '../types/chat'
+import type { Message, TokenUsage } from '../types/chat'
 import { Sources } from './Sources'
 import { AgentActivity } from './AgentActivity'
 
 type ChatMessageProps = {
   message: Message
+  showTokenUsage: boolean
   onSelectSource: (identifier: string) => void
   onSelectMap: () => void
   onSelectTimeline: () => void
 }
 
-export function ChatMessage({ message, onSelectSource, onSelectMap, onSelectTimeline }: ChatMessageProps) {
+const germanNumber = new Intl.NumberFormat('de-DE')
+
+function formatTokenCount(value: number | null) {
+  return value === null ? 'Unbekannt' : germanNumber.format(value)
+}
+
+function formatTokenUsage(usage: TokenUsage) {
+  const callLabel = usage.llm_calls === 1 ? 'LLM-Aufruf' : 'LLM-Aufrufe'
+  return [
+    `${formatTokenCount(usage.input_tokens)} Input-Tokens`,
+    `${formatTokenCount(usage.output_tokens)} Output-Tokens`,
+    `${germanNumber.format(usage.llm_calls)} ${callLabel}`,
+  ].join(' · ')
+}
+
+export function ChatMessage({ message, showTokenUsage, onSelectSource, onSelectMap, onSelectTimeline }: ChatMessageProps) {
   const isAssistant = message.role === 'assistant'
   const visualization = isAssistant ? message.visualization : undefined
   const hasMap = Boolean(visualization?.map.length)
   const hasTimeline = Boolean(visualization?.timeline.length)
+  const canShowUsage = showTokenUsage && isAssistant && !message.isStreaming &&
+    message.completionStatus === 'completed' && message.content.trim() !== ''
 
   return (
     <div className={`message ${message.role}`}>
@@ -62,6 +80,9 @@ export function ChatMessage({ message, onSelectSource, onSelectMap, onSelectTime
           {hasMap && <button type="button" className="source-link" onClick={onSelectMap}>Karte anzeigen</button>}
           {hasTimeline && <button type="button" className="source-link" onClick={onSelectTimeline}>Zeitleiste anzeigen</button>}
         </div>
+      )}
+      {canShowUsage && message.usage && (
+        <p className="message-token-usage">{formatTokenUsage(message.usage)}</p>
       )}
     </div>
   )

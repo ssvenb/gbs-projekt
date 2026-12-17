@@ -46,7 +46,14 @@ class Source(BaseModel):
     cited: bool = False
 
 
+class ChatTokenUsage(BaseModel):
+    input_tokens: int | None
+    output_tokens: int | None
+    llm_calls: int
+
+
 class ChatResponse(BaseModel):
     answer: str
     sources: list[Source]
     visualization: Visualization = Field(default_factory=Visualization)
+    usage: ChatTokenUsage
