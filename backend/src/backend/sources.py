@@ -20,10 +20,14 @@ _MONTH = (
     r"jan(?:uar)?|jänner|feb(?:ruar)?|märz|mrz|apr(?:il)?|mai|jun(?:i)?|jul(?:i)?|"
     r"aug(?:ust)?|sep(?:t(?:ember)?)?|okt(?:ober)?|nov(?:ember)?|dez(?:ember)?"
 )
-# A dash can also separate the number from a date such as "1442 Mai 30".
+# A dash can also separate the number from a date such as "1442 Mai 30", "30. Mai 1442" or "30.05.1442".
+_DATE = (
+    rf"(?:[0-9]{{4}}\s+(?:{_MONTH})\b|[0-9]{{1,2}}\.?\s*(?:{_MONTH})\b"
+    r"|[0-9]{1,2}\.\s*[0-9]{1,2}\.\s*[0-9]{2,4}\b)"
+)
 _NUMBER = (
     r"(?:ca\s*-\s*)?[0-9]+[a-z]*(?:[./][0-9]+[a-z]*"
-    rf"|\s*-\s*(?![0-9]{{4}}\s+(?:{_MONTH})\b)(?:[0-9]+[a-z]*|[a-z](?!\w)))?"
+    rf"|\s*-\s*(?!{_DATE})(?:[0-9]+[a-z]*|[a-z](?!\w)))?"
 )
 _NUMBER_END = r"(?![\w/]|-[\w]|\.[0-9])"
 _SIGNATURE = re.compile(

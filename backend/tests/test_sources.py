@@ -147,6 +147,13 @@ class RangeTests(unittest.TestCase):
         self.assertEqual([record.cited for record in records], [True, False, False])
 
     def test_date_after_a_dash_is_not_a_range(self):
-        for answer in ("[RI XIII] H. 4 n. 21 – 1442 Mai 30: Quittung", "[RI XIII] H. 4 n. 21 - 1442 Juni 4"):
+        for answer in (
+            "[RI XIII] H. 4 n. 21 – 1442 Mai 30: Quittung",
+            "[RI XIII] H. 4 n. 21 - 1442 Juni 4",
+            "[RI XIII] H. 4 n. 21 – 30. Mai 1442: Quittung",
+            "[RI XIII] H. 4 n. 21 - 4 Juni 1442",
+            "[RI XIII] H. 4 n. 21 – 30.05.1442",
+            "[RI XIII] H. 4 n. 21 – 1442-05-30",
+        ):
             with self.subTest(answer=answer):
                 self.assertEqual(cited_signatures(answer), {signature_key("[RI XIII] H. 4 n. 21")})
