@@ -26,11 +26,17 @@ _UNSUPPORTED_PARAMETER_MESSAGE = re.compile(
 )
 
 
+def _reported_token_count(value: object) -> int | None:
+    if type(value) is int and value >= 0:
+        return value
+    return None
+
+
 def _read_usage(usage: CompletionUsage | None) -> LLMTokenUsage:
-    # Compatible providers may omit fields that the SDK schema marks as required.
+    # The SDK can pass through missing or malformed usage fields.
     return LLMTokenUsage(
-        prompt_tokens=getattr(usage, "prompt_tokens", None),
-        completion_tokens=getattr(usage, "completion_tokens", None),
+        prompt_tokens=_reported_token_count(getattr(usage, "prompt_tokens", None)),
+        completion_tokens=_reported_token_count(getattr(usage, "completion_tokens", None)),
     )
 
 

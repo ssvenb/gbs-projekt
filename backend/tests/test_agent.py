@@ -144,6 +144,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         def respond(request):
             body = json.loads(request.content)
             self.assertEqual(body.get("stream", False), streaming)
+            self.assertEqual(request.headers.get("authorization"), "Bearer test-key")
             if fallback_first_round and not requests and "stream_options" in body:
                 return httpx.Response(400, json={"error": {"message": "Unsupported parameter: stream_options"}})
             round_index = len(requests)
@@ -170,14 +171,16 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.mcp.list_tools.assert_awaited_once()
         if not streaming:
             return response.json(), requests
+        return self.parse_stream(response), requests
 
+    def parse_stream(self, response):
         self.assertIn("text/event-stream", response.headers["content-type"])
         events = []
         for block in response.text.strip().split("\n\n"):
             event, data = block.splitlines()
             events.append((event.removeprefix("event: "), json.loads(data.removeprefix("data: "))))
         self.assertEqual(events[-1], ("done", {}))
-        return events, requests
+        return events
 
     def assert_answer(self, streaming, response, answer, sources=None, visualization=None):
         expected_sources = [source.model_dump() for source in sources or []]
@@ -259,6 +262,12 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 self.assert_usage(logs.records, streaming, [
                     (100, 20, 120, attempts), (150, 30, 180, attempts), (200, 50, 250, attempts),
                 ], (450, 100, 550))
+                usage_output = "\n".join(logs.output)
+                for content in (
+                    "Du bist ein historischer Assistent", QUESTION, "test-key",
+                    place["items"][0]["uuid"], UNSUPPORTED_TEXT, expected_answer,
+                ):
+                    self.assertNotIn(content, usage_output)
                 self.assert_answer(streaming, response, expected_answer, [
                     Source(identifier="[RI XIII] H. 4 n. 41", urn=regest_id, url=url, cited=True),
                 ])
@@ -337,31 +346,60 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(requests, [])
                 self.mcp.call_tool.assert_not_awaited()
 
-    async def test_single_completion_logs_reported_zeroes(self):
-        with self.assertLogs(USAGE_LOGGER, level="INFO") as logs:
-            await self.request_chat(False, lambda _: {"content": "Unverified draft"}, usage_by_round=(
-                ({"prompt_tokens": 0, "completion_tokens": 0},),
-            ))
+    async def test_single_invocation_logs_reported_zeroes(self):
+        for streaming in (False, True):
+            with self.subTest(streaming=streaming):
+                with self.assertLogs(USAGE_LOGGER, level="INFO") as logs:
+                    await self.request_chat(streaming, lambda _: {"content": UNSUPPORTED_TEXT}, usage_by_round=(
+                        ({"prompt_tokens": 0, "completion_tokens": 0},),
+                    ))
 
-        self.assert_usage(logs.records, False, [(0, 0, 0, "unknown")], (0, 0, 0))
+                attempts = 1 if streaming else "unknown"
+                self.assert_usage(logs.records, streaming, [(0, 0, 0, attempts)], (0, 0, 0))
 
-    async def test_partial_usage_preserves_complete_input_and_known_output_subtotal(self):
+    async def test_malformed_provider_usage_preserves_chat_and_the_valid_count(self):
+        invalid_counts = ("invalid usage fixture", True, -4)
+        for streaming in (False, True):
+            for invalid_count in invalid_counts:
+                with self.subTest(streaming=streaming, invalid_count=invalid_count):
+                    with self.assertLogs(USAGE_LOGGER, level="INFO") as logs:
+                        response, _ = await self.request_chat(
+                            streaming, lambda _: {"content": UNSUPPORTED_TEXT},
+                            usage_by_round=(({"prompt_tokens": invalid_count, "completion_tokens": 4},),),
+                        )
+                    self.assert_answer(streaming, response, UNVERIFIED_ANSWER)
+                    attempts = 1 if streaming else "unknown"
+                    self.assert_usage(logs.records, streaming, [("unknown", 4, "unknown", attempts)],
+                                      ("unknown", 4, "unknown"))
+
+    async def test_incomplete_intermediate_usage_preserves_available_totals_and_subtotals(self):
         def reply(messages):
-            if len(messages) == 2:
-                return tool_turn(tool_call("call-record", "load_records", {}))
+            if len(messages) < 6:
+                return tool_turn(tool_call(f"call-record-{len(messages)}", "load_records", {}))
             return {"content": UNSUPPORTED_TEXT}
 
+        unknown = "unknown"
+        cases = (
+            ("missing usage", (), (unknown, unknown, unknown), (unknown, unknown, unknown), (300, 70)),
+            ("missing input", ({"completion_tokens": 30},), (unknown, 30, unknown), (unknown, 100, unknown), (300, 100)),
+            ("missing output", ({"prompt_tokens": 150},), (150, unknown, unknown), (450, unknown, unknown), (450, 70)),
+        )
         self.mcp.call_tool.return_value = CallToolResult(content=[])
         for streaming in (False, True):
-            with self.subTest(streaming=streaming), self.assertLogs(USAGE_LOGGER, level="INFO") as logs:
-                await self.request_chat(streaming, reply, usage_by_round=(
-                    ({"prompt_tokens": 100, "completion_tokens": 20},),
-                    ({"prompt_tokens": 150},),
-                ))
-                attempts = 1 if streaming else "unknown"
-                self.assert_usage(logs.records, streaming, [
-                    (100, 20, 120, attempts), (150, "unknown", "unknown", attempts),
-                ], (250, "unknown", "unknown"), subtotals=(250, 20))
+            for label, intermediate_usage, intermediate_counts, totals, subtotals in cases:
+                with self.subTest(streaming=streaming, missing=label):
+                    with self.assertLogs(USAGE_LOGGER, level="INFO") as logs:
+                        response, requests = await self.request_chat(streaming, reply, usage_by_round=(
+                            ({"prompt_tokens": 100, "completion_tokens": 20},),
+                            intermediate_usage,
+                            ({"prompt_tokens": 200, "completion_tokens": 50},),
+                        ))
+                    self.assert_answer(streaming, response, UNVERIFIED_ANSWER)
+                    self.assertEqual(len(requests), 3)
+                    attempts = 1 if streaming else unknown
+                    self.assert_usage(logs.records, streaming, [
+                        (100, 20, 120, attempts), (*intermediate_counts, attempts), (200, 50, 250, attempts),
+                    ], totals, subtotals=subtotals)
 
     async def test_stream_fallback_and_missing_usage_count_as_one_logical_round(self):
         def reply(messages):
@@ -382,18 +420,28 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             ("unknown", "unknown", "unknown", 2), (30, 5, 35, 1),
         ], ("unknown", "unknown", "unknown"), subtotals=(30, 5))
 
-    async def test_failed_completion_logs_attempt_and_preserves_known_subtotals(self):
+    async def test_failed_completion_keeps_known_subtotals_and_does_not_count_sdk_retry_as_round(self):
+        final_http_attempts = 0
+
         def reply(messages):
+            nonlocal final_http_attempts
             if len(messages) == 2:
                 return tool_turn(tool_call("call-record", "load_records", {}))
+            final_http_attempts += 1
+            if final_http_attempts == 1:
+                return httpx.Response(503, headers={"retry-after-ms": "1"})
             return httpx.Response(400, json={"error": {"message": "Provider error"}})
 
         self.mcp.call_tool.return_value = CallToolResult(content=[])
-        with self.assertLogs(USAGE_LOGGER, level="INFO") as logs, self.assertRaises(BadRequestError):
+        with (
+            self.assertLogs(USAGE_LOGGER, level="INFO") as logs,
+            self.assertRaisesRegex(BadRequestError, "Provider error"),
+        ):
             await self.request_chat(False, reply, usage_by_round=(
                 ({"prompt_tokens": 100, "completion_tokens": 20},),
             ))
 
+        self.assertEqual(final_http_attempts, 2)
         self.assert_usage(logs.records, False, [
             (100, 20, 120, "unknown"), ("unknown", "unknown", "unknown", "unknown"),
         ], ("unknown", "unknown", "unknown"), subtotals=(100, 20), outcome="failed")
@@ -414,6 +462,36 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([event for event, _ in events], ["error", "visualization", "done"])
         self.assert_usage(logs.records, True, [(13, "unknown", "unknown", 1)],
                           (13, "unknown", "unknown"), outcome="failed")
+
+    async def test_cancelled_completion_keeps_usage_from_finished_rounds(self):
+        blocked = asyncio.Event()
+
+        class PausedCompletion(httpx.AsyncByteStream):
+            async def __aiter__(self):
+                yield b'{"object":"chat.completion"'
+                blocked.set()
+                await asyncio.Future()
+
+        def reply(messages):
+            if len(messages) == 2:
+                return tool_turn(tool_call("call-record", "load_records", {}))
+            return httpx.Response(200, headers={"Content-Type": "application/json"}, stream=PausedCompletion())
+
+        self.mcp.call_tool.return_value = CallToolResult(content=[])
+        with self.assertLogs(USAGE_LOGGER, level="INFO") as logs:
+            task = asyncio.create_task(self.request_chat(False, reply, usage_by_round=(
+                ({"prompt_tokens": 25, "completion_tokens": 4},),
+            )))
+            try:
+                await asyncio.wait_for(blocked.wait(), timeout=2)
+            finally:
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+
+        self.assert_usage(logs.records, False, [
+            (25, 4, 29, "unknown"), ("unknown", "unknown", "unknown", "unknown"),
+        ], ("unknown", "unknown", "unknown"), subtotals=(25, 4), outcome="cancelled")
 
     async def test_cancelled_stream_logs_usage_and_propagates_task_cancellation(self):
         blocked = asyncio.Event()
@@ -482,41 +560,75 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                             self.assert_usage(logs.records, True, [(20, "unknown", "unknown", 1)],
                                               (20, "unknown", "unknown"), outcome="cancelled")
 
-    async def test_concurrent_requests_on_shared_agent_keep_separate_usage(self):
-        both_started = asyncio.Event()
-        reported = {"first": (11, 3), "second": (47, 8)}
-        seen = set()
+    async def test_concurrent_chat_endpoints_on_shared_agent_keep_separate_usage(self):
+        fixtures = {
+            "first question": (False, "[RI XIII] H. 4 n. 41", ((11, 3), (16, 5))),
+            "second question": (True, "[RI XIII] H. 4 n. 42", ((47, 8), (54, 9))),
+        }
+        overlap_by_round = (asyncio.Barrier(2), asyncio.Barrier(2))
 
         async def respond(request):
             body = json.loads(request.content)
-            question = body["messages"][-1]["content"]
-            seen.add(question)
-            if len(seen) == 2:
-                both_started.set()
-            await asyncio.wait_for(both_started.wait(), timeout=2)
-            input_tokens, output_tokens = reported[question]
-            return completion_response({"content": UNSUPPORTED_TEXT}, False, (
+            messages = body["messages"]
+            question = messages[1]["content"]
+            round_index = (len(messages) - 2) // 2
+            streaming, signature, reports = fixtures[question]
+            self.assertEqual(body.get("stream", False), streaming)
+            await asyncio.wait_for(overlap_by_round[round_index].wait(), timeout=2)
+
+            if round_index == 0:
+                message = tool_turn(tool_call("call-record", "load_records", {"identifier": signature}))
+            else:
+                message = {"content": f"Siehe {signature}."}
+            input_tokens, output_tokens = reports[round_index]
+            return completion_response(message, streaming, (
                 {"prompt_tokens": input_tokens, "completion_tokens": output_tokens},
             ))
 
+        def load_record(name, arguments):
+            self.assertEqual(name, "load_records")
+            return CallToolResult(content=[], structured_content={"items": [{"identifier": arguments["identifier"]}]})
+
+        self.mcp.call_tool.side_effect = load_record
         llm_http = httpx.AsyncClient(transport=httpx.MockTransport(respond))
         async with AsyncOpenAI(base_url="http://llm.test/v1", api_key="test-key", http_client=llm_http) as llm:
             with patch.object(agent.llm, "client", llm), patch.object(agent, "mcp", self.mcp):
-                with self.assertLogs(USAGE_LOGGER, level="INFO") as logs:
-                    await asyncio.gather(agent.chat_response("first"), agent.chat_response("second"))
+                async with httpx.AsyncClient(
+                    transport=httpx.ASGITransport(app=app), base_url="http://backend.test",
+                ) as client:
+                    with self.assertLogs(USAGE_LOGGER, level="INFO") as logs:
+                        responses = await asyncio.gather(
+                            client.post("/api/chat", json={"message": "first question"}),
+                            client.post("/api/chat/stream", json={"message": "second question"}),
+                        )
 
         by_request = {}
         for record in logs.records:
             _, fields = usage_log(record)
             by_request.setdefault(fields["request_id"], []).append(record)
         self.assertEqual(len(by_request), 2)
-        self.assertEqual(len(logs.records), 4)
-        by_prompt_tokens = {int(usage_log(records[0])[1]["input_tokens"]): records for records in by_request.values()}
-        self.assertEqual(set(by_prompt_tokens), {11, 47})
-        for input_tokens, output_tokens in reported.values():
-            total = input_tokens + output_tokens
-            self.assert_usage(by_prompt_tokens[input_tokens], False, [(input_tokens, output_tokens, total, "unknown")],
-                              (input_tokens, output_tokens, total))
+        by_mode = {usage_log(records[0])[1]["mode"]: records for records in by_request.values()}
+        self.assertEqual(set(by_mode), {"non_streaming", "streaming"})
+        self.assertEqual(self.mcp.list_tools.await_count, 2)
+        self.assertCountEqual(self.mcp.call_tool.await_args_list, [
+            call("load_records", {"identifier": signature}) for _, signature, _ in fixtures.values()
+        ])
+
+        for response, (streaming, signature, reports) in zip(responses, fixtures.values(), strict=True):
+            self.assertEqual(response.status_code, 200)
+            public_response = self.parse_stream(response) if streaming else response.json()
+            self.assert_answer(streaming, public_response, f"Siehe {signature}.", [
+                Source(identifier=signature, cited=True),
+            ])
+            attempts = 1 if streaming else "unknown"
+            rounds = [
+                (input_tokens, output_tokens, input_tokens + output_tokens, attempts)
+                for input_tokens, output_tokens in reports
+            ]
+            total_input = sum(input_tokens for input_tokens, _ in reports)
+            total_output = sum(output_tokens for _, output_tokens in reports)
+            mode = "streaming" if streaming else "non_streaming"
+            self.assert_usage(by_mode[mode], streaming, rounds, (total_input, total_output, total_input + total_output))
 
     async def test_validates_complete_scripted_answer_before_publishing(self):
         record = {"identifier": "[RI XIII] H. 4 n. 41", "date": "1442 Mai 30"}
@@ -654,8 +766,14 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     CallToolResult(content=[], is_error=True),
                     CallToolResult(content=[], structured_content=count),
                 ]
-                with self.assertLogs("backend.agent", level="ERROR"):
-                    response, requests = await self.request_chat(streaming, reply)
+                with self.assertLogs("backend.agent", level="ERROR"), self.assertLogs(USAGE_LOGGER, level="INFO") as logs:
+                    response, requests = await self.request_chat(streaming, reply, usage_by_round=(
+                        ({"prompt_tokens": 34, "completion_tokens": 6},),
+                        ({"prompt_tokens": 41, "completion_tokens": 5},),
+                    ))
+                self.assertEqual(len(requests), 2)
+                attempts = 1 if streaming else "unknown"
+                self.assert_usage(logs.records, streaming, [(34, 6, 40, attempts), (41, 5, 46, attempts)], (75, 11, 86))
                 self.assert_answer(streaming, response, answer)
                 tool_messages = requests[-1]["messages"][-2:]
                 self.assertEqual([message["tool_call_id"] for message in tool_messages], [
@@ -743,9 +861,15 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     CallToolResult(content=[TextContent(type="text", text=json.dumps(decade_counts))]),
                     CallToolResult(content=[], structured_content={"items": [source]}),
                 ]
-                response, _ = await self.request_chat(streaming, reply)
+                with self.assertLogs(USAGE_LOGGER, level="INFO") as logs:
+                    response, requests = await self.request_chat(streaming, reply)
                 self.assert_answer(streaming, response, answer, [Source(**source, cited=True)], expected)
                 self.assertEqual(self.mcp.call_tool.await_count, 5)
+                self.assertEqual(len(requests), 3)
+                unknown = "unknown"
+                attempts = 1 if streaming else unknown
+                self.assert_usage(logs.records, streaming, [(unknown, unknown, unknown, attempts)] * 3,
+                                  (unknown, unknown, unknown))
 
     async def test_excludes_empty_failed_non_temporal_and_unrelated_results(self):
         self.register_visualization_tools()
