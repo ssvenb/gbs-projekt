@@ -184,7 +184,10 @@ async def test_regesta_by_entity_role_filter():  # MCP-042
 async def test_count_by_role_and_place():  # MCP-047, MCP-049
     uuid = await frankfurt_uuid()
     main = await call("count_regesta", group_by="role", entity_uuid=uuid, heft="4", include_subentries=False)
-    assert [(g["group"], g["regesta"]) for g in main["items"]] == [("empfaenger", 389)]  # Aufgabe 2, C
+    # Register-Rollen wie in Aufgabe 2, C; dazu kommen die Rollen der LLM-Ergänzung (#39)
+    register = [(g["group"], g["regesta"]) for g in main["items"] if g["source"] == "register"]
+    assert register == [("empfaenger", 389)]
+    assert all(g["source"] in ("register", "llm") for g in main["items"])
     roles = await call("count_regesta", group_by="role", entity_uuid=uuid, heft="4")
     assert {g["group"] for g in roles["items"]} >= {"empfaenger", "nennung", "austOrt"}
     places = await call("count_regesta", group_by="place", heft="4", limit=100)
@@ -276,8 +279,9 @@ async def test_date_overlap(date_from, date_to, included):  # MCP-025 (H. 4 n. 6
 
 
 async def test_date_filter_drops_wrong_dates():  # MCP-025, Fallstrick L
-    # H. 36 n. 5 und n. 97: endDate beim Import auf 2021-01-01 gesetzt, Original in endDateWrong
-    wrong = {"[RI XIII] H. 36 n. 5", "[RI XIII] H. 36 n. 97"}
+    # H. 36 n. 97: endDate beim Import auf 2021-01-01 gesetzt, Original in endDateWrong.
+    # (H. 36 n. 5 hatte denselben Fehler, ist in RI_alles.csv@8ae81a60 aber korrigiert: 1441–1446.)
+    wrong = {"[RI XIII] H. 36 n. 97"}
     without_filter = await call("search_regesta", heft="36", limit=100)
     assert wrong <= {i["identifier"] for i in without_filter["items"]}
     late = await call("search_regesta", heft="36", date_from="1500")
@@ -293,24 +297,29 @@ async def test_sorting_on_same_day():  # MCP-012, Fallstrick J/K: n. 999 vor n. 
     ]
 
 
-async def test_source_filter():  # MCP-044, MCP-033 (lokale DB: nur Register-Rollen, ohne `source`)
+async def test_source_filter():  # MCP-044, MCP-033 (Register-Rollen ohne `source`, LLM-Rollen aus #39)
     uuid = await frankfurt_uuid()
     default = await call("regesta_by_entity", entity_uuid=uuid, heft="4", include_subentries=False)
     register = await call(
         "regesta_by_entity", entity_uuid=uuid, heft="4", include_subentries=False, source=["register"]
     )
     llm = await call("regesta_by_entity", entity_uuid=uuid, heft="4", include_subentries=False, source=["llm"])
-    assert default["total"] == register["total"] == 389
-    assert llm["total"] == 0 and llm["items"] == []
-    assert all(r["source"] == "register" for i in default["items"] for r in i["roles"])
+    assert register["total"] == 389
+    assert llm["total"] > 0
+    # Standard: alle Herkünfte, jedes Regest einmal (MCP-029)
+    assert max(register["total"], llm["total"]) <= default["total"] <= register["total"] + llm["total"]
+    assert all(r["source"] == "register" for i in register["items"] for r in i["roles"])
+    assert all(r["source"] == "llm" for i in llm["items"] for r in i["roles"])
 
 
 async def test_register_is_default_source():  # MCP-033
     regest = (await call("get_regest", identifier="[RI XIII] H. 4 n. 21"))["regest"]
-    assert regest["entities"] and {e["source"] for e in regest["entities"]} == {"register"}
+    sources = {e["source"] for e in regest["entities"]}
+    assert "register" in sources and sources <= {"register", "llm"}
     uuid = await frankfurt_uuid()
     roles = await call("count_regesta", group_by="role", entity_uuid=uuid, heft="4", include_subentries=False)
-    assert [(g["group"], g["source"], g["regesta"]) for g in roles["items"]] == [("empfaenger", "register", 389)]
+    register = [(g["group"], g["source"], g["regesta"]) for g in roles["items"] if g["source"] != "llm"]
+    assert register == [("empfaenger", "register", 389)]
 
 
 async def test_itinerary_inferred_and_dates():  # MCP-045, gegengeprüft mit search_regesta
