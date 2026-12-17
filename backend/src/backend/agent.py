@@ -186,7 +186,8 @@ class RegestaAgent:
 
         tools = list(available_tools.values())
         for _ in range(MAX_TOOL_ROUNDS):
-            response = await self.llm.complete(messages, tools=tools)
+            completion = await self.llm.complete(messages, tools=tools)
+            response = completion.message
             if not response.tool_calls:
                 return _final_response(response.content or "", has_evidence, sources, visualization)
 
