@@ -6,35 +6,54 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field
 
-from ri_mcp import chmel, db
+from ri_mcp import db
 from ri_mcp.errors import invalid
 from ri_mcp.models import Page, entity_type, page_fields
-from ri_mcp.scope import IN_RI13, NOT_REJECTED
-from ri_mcp.tools.params import EntityTypeName, Limit, Offset
+from ri_mcp.scope import IN_RI13, NOT_REJECTED, SCOPE, SCOPE_WHERE, scope_params
+from ri_mcp.tools.params import EntityTypeName, Heft, HeftName, Limit, Offset, RoleName
 
 NAME = "find_entity"
 DESCRIPTION = (
-    "Sucht Registereinträge (Personen, Orte, Sachen, Ereignisse), deren Name den Suchtext "
-    "enthält, und liefert uuid, vollständigen Registereintrag, Typ und Zahl der Regesten in RI XIII, "
-    "häufigste zuerst. Unterlemmata stehen mit „ // “ im Namen. Erster Schritt für Fragen zu einer "
-    "Person, Stadt oder Sache; die uuid dient dann für regesta_by_entity, co_recipients und "
-    "count_regesta. Beispiel: find_entity(name=\"Frankfurt\", type=\"Place\")"
+    "Sucht Registereinträge (Personen, Orte, Sachen) und liefert uuid, vollständigen Eintrag, Typ und "
+    "Zahl der Regesten, häufigste zuerst. name ist optional: ohne name die häufigsten Einträge "
+    "überhaupt; mit heft nur Einträge, die in diesem Heft vorkommen (gezählt im Heft). Unterlemmata "
+    "stehen mit „ // “ im Namen, Ämter im Eintrag (z. B. „Kanzler“). Erster Schritt für Fragen zu "
+    "Personen, Orten, Klöstern; die uuid dient für regesta_by_entity. "
+    "Beispiel: find_entity(name=\"Frankfurt\", type=\"Place\"), find_entity(type=\"Person\", heft=\"10\")"
 )
 
+# Zahl der Regesten je Registereintrag im Umfang nach MCP-022 bzw. im Heft, optional nur in einer Rolle.
 QUERY = (
     """
 MATCH (e:Entity)
-WHERE toLower(e.label) CONTAINS toLower($name) AND ($type IS NULL OR $type IN labels(e))
+WHERE ($name IS NULL OR toLower(e.label) CONTAINS toLower($name)) AND ($type IS NULL OR $type IN labels(e))
 CALL (e) {
   OPTIONAL MATCH (e)-[:HAS_ANNOTATION]->(a:Annotation {type: 'ri:appearsIn'})-[:REFERS_TO]->"""
     + IN_RI13
     + """
   WHERE """
     + NOT_REJECTED
-    + """ AND NOT r.uuid IN $chmel_dups
+    + """ AND ($role IS NULL OR a.role = $role) AND """
+    + SCOPE_WHERE
+    + """
   RETURN count(DISTINCT r) AS regesta
 }
+WITH e, regesta WHERE regesta > 0 OR ($heft IS NULL AND $role IS NULL)
 WITH e, regesta ORDER BY regesta DESC, e.label, e.uuid
+WITH collect({uuid: e.uuid, label: e.label, labels: labels(e), regesta: regesta}) AS hits
+RETURN size(hits) AS total, hits[$offset..($offset + $limit)] AS items
+"""
+)
+
+# Ohne name: von den Regesten im Umfang aus zählen statt über alle Registereinträge.
+QUERY_ALL = (
+    SCOPE
+    + """
+MATCH (r)<-[:REFERS_TO]-(a:Annotation {type: 'ri:appearsIn'})<-[:HAS_ANNOTATION]-(e:Entity)
+WHERE """
+    + NOT_REJECTED
+    + """ AND ($role IS NULL OR a.role = $role) AND ($type IS NULL OR $type IN labels(e))
+WITH e, count(DISTINCT r) AS regesta ORDER BY regesta DESC, e.label, e.uuid
 WITH collect({uuid: e.uuid, label: e.label, labels: labels(e), regesta: regesta}) AS hits
 RETURN size(hits) AS total, hits[$offset..($offset + $limit)] AS items
 """
@@ -49,8 +68,10 @@ class EntityHit(BaseModel):
 
 
 class FindEntityQuery(BaseModel):
-    name: str
+    name: str | None
     type: EntityTypeName | None
+    heft: HeftName | None
+    role: RoleName | None
     limit: int
     offset: int
 
@@ -62,24 +83,37 @@ class FindEntityResult(Page):
 
 async def find_entity(
     name: Annotated[
-        str,
-        Field(min_length=1, description="Teil des Registereintrags, ohne Rücksicht auf Groß-/Kleinschreibung."),
-    ],
+        str | None,
+        Field(
+            min_length=1,
+            description="Teil des Registereintrags (ein Wort, z. B. \"Kloster\", \"Kanzler\"), ohne Rücksicht "
+            "auf Groß-/Kleinschreibung. Ohne Angabe: alle Einträge.",
+        ),
+    ] = None,
     type: Annotated[
         EntityTypeName | None,
         Field(description="Art des Registereintrags: Person, Place, Thing oder Event."),
     ] = None,
+    heft: Heft = None,
+    role: Annotated[
+        RoleName | None,
+        Field(description="Nur Regesten, in denen der Eintrag diese Rolle hat, z. B. empfaenger."),
+    ] = None,
     limit: Limit = 25,
     offset: Offset = 0,
 ) -> FindEntityResult:
-    name = name.strip()
-    if not name:
-        raise invalid("name", "Der Parameter 'name' ist leer.")
-    dups = (await chmel.duplicates()).chmel_uuids
-    rows = await db.aread(QUERY, name=name, type=type, chmel_dups=dups, limit=limit, offset=offset)
+    if name is not None:
+        name = name.strip()
+        if not name:
+            raise invalid("name", "Der Parameter 'name' ist leer.")
+    params = {
+        **await scope_params(heft, None, None),
+        "name": name, "type": type, "role": role, "limit": limit, "offset": offset,
+    }
+    rows = await db.aread(QUERY if name is not None else QUERY_ALL, **params)
     total, hits = (rows[0]["total"], rows[0]["items"]) if rows else (0, [])
     return FindEntityResult(
-        query=FindEntityQuery(name=name, type=type, limit=limit, offset=offset),
+        query=FindEntityQuery(name=name, type=type, heft=heft, role=role, limit=limit, offset=offset),
         items=[
             EntityHit(uuid=h["uuid"], label=h["label"], type=entity_type(h["labels"]), regesta=h["regesta"])
             for h in hits

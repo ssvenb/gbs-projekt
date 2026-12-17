@@ -13,7 +13,7 @@ DB_UNAVAILABLE = "db_unavailable"
 TIMEOUT = "timeout"
 INTERNAL_ERROR = "internal_error"
 
-HEFTE = ["Chmel", *[str(n) for n in range(1, 39)], "Suppl. 1"]
+HEFTE = ["Chmel", *[str(n) for n in range(1, 41)], "Suppl. 1"]
 ROLES = [
     "nennung", "empfaenger", "austOrt", "zeuge", "datOrt", "p_tot", "p_komment", "notar",
     "adressat", "aussteller", "beneficiary", "commissioned", "affected", "petitioner", "payer",
@@ -25,7 +25,7 @@ GROUP_BY = ["year", "decade", "place", "role"]
 
 # Erlaubte Werte bzw. Format je Parameter, für die Fehlermeldung (MCP-021).
 ALLOWED: dict[str, str] = {
-    "heft": "Chmel, 1 bis 38 oder Suppl. 1 (als Zeichenkette, z. B. \"4\")",
+    "heft": "Chmel, 1 bis 40 oder Suppl. 1 (als Zeichenkette, z. B. \"4\")",
     "date_from": "Datum im Format JJJJ oder JJJJ-MM-TT, nicht nach date_to",
     "date_to": "Datum im Format JJJJ oder JJJJ-MM-TT, nicht vor date_from",
     "limit": "ganze Zahl von 1 bis 100",

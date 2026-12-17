@@ -18,7 +18,7 @@ NAME = "get_regest"
 DESCRIPTION = (
     "Liefert ein einzelnes Regest zu seiner Signatur vollständig: Regestentext, Datum, "
     "Ausstellungsort (normiert und im Original), Originaldatierung, Rückvermerk, "
-    "Überlieferung, Fußnoten, alle Registereinträge mit Rolle und Herkunft sowie Chmel-Dubletten. "
+    "Überlieferung, Fußnoten, Kanzleivermerk, Zeugen, Kommentar, alle Registereinträge mit Rolle und Herkunft sowie Chmel-Dubletten. "
     "Für Fragen nach dem Inhalt eines bestimmten Regests, z. B. „Was regelte der Frankfurter "
     "Landfrieden von 1442?“, nachdem die Signatur bekannt ist. "
     "Beispiel: get_regest(identifier=\"[RI XIII] H. 4 n. 41\")"
@@ -33,7 +33,8 @@ RETURN """
     + """ AS item,
   COLLECT {
     MATCH (r)<-[:PART_OF]-(c:Content)
-    WHERE c:OriginalDate OR c:VersoNote OR c:ArchivalHistory OR c:Footnotes
+    WHERE c:OriginalDate OR c:VersoNote OR c:ArchivalHistory OR c:Footnotes OR c:ChanceryNotation
+       OR c:Witnesses OR c:Commentary OR c:Recipient OR c:Incipit
     RETURN {labels: labels(c), text: c.text} AS t
   } AS texts,
   COLLECT {
@@ -58,6 +59,11 @@ TEXT_FIELDS = {
     "VersoNote": "verso_note",
     "ArchivalHistory": "archival_history",
     "Footnotes": "footnotes",
+    "ChanceryNotation": "chancery_notation",
+    "Witnesses": "witnesses",
+    "Commentary": "commentary",
+    "Recipient": "recipient",
+    "Incipit": "incipit",
 }
 _TAG = re.compile(r"<[^>]+>")
 
@@ -83,6 +89,12 @@ class RegestDetail(RegestItem):
     verso_note: TextField | None
     archival_history: TextField | None
     footnotes: TextField | None
+    chancery_notation: TextField | None
+    """Kanzleivermerk, z. B. „A.m.d.r. d. Johanne Vngnad ref.“ (auf Befehl des Herrn König, Referent)."""
+    witnesses: TextField | None
+    commentary: TextField | None
+    recipient: TextField | None
+    incipit: TextField | None
     entities: list[EntityRole]
     duplicates: list[RegestRef]
 

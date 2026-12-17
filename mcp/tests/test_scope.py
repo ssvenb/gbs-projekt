@@ -3,7 +3,7 @@
 import pytest
 
 from ri_mcp.errors import INVALID_PARAMETER, ToolFailure
-from ri_mcp.scope import date_range, none_if_blank, parse_date
+from ri_mcp.scope import date_range, none_if_blank, parse_date, place_stem
 
 
 def test_year_means_first_or_last_day():
@@ -30,3 +30,17 @@ def test_date_from_after_date_to():
 
 def test_none_if_blank():
     assert none_if_blank("  ") is None and none_if_blank("x") == "x" and none_if_blank(None) is None
+
+
+@pytest.mark.parametrize(
+    ("place", "stem"),
+    [
+        ("Erfurt (Thüringen), Stadt", "Erfurt"),
+        ("Frankfurt am Main", "Frankfurt am Main"),
+        ("Köln, Stadt", "Köln"),
+        (" Wien ", "Wien"),
+        ("(Wien)", "(Wien)"),
+    ],
+)
+def test_place_stem(place, stem):
+    assert place_stem(place) == stem

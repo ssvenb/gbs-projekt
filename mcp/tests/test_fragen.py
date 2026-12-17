@@ -347,3 +347,63 @@ async def test_co_recipients_excludes_subtree():  # MCP-051
     assert sub_labels  # ohne Teilbaum erscheinen Frankfurter Unterlemmata als Mit-Empfänger
     assert not {c["uuid"] for c in with_subs} & tree
     assert not any(c["label"].startswith(FRANKFURT) for c in with_subs)
+
+
+async def test_heft_39_and_40():  # Heftliste extraction/data/hefte_ri13.csv
+    assert (await call("search_regesta", heft="39", limit=1))["total"] == 459
+    assert (await call("search_regesta", heft="40", limit=1))["total"] == 302
+
+
+async def test_find_entity_in_heft_without_name():
+    data = await call("find_entity", type="Person", heft="4", limit=10)
+    counts = [h["regesta"] for h in data["items"]]
+    assert data["total"] > 0 and counts == sorted(counts, reverse=True) and min(counts) > 0
+    assert all(h["type"] == "Person" for h in data["items"])
+
+
+async def test_find_entity_chancery_officials_in_heft_4():
+    data = await call("find_entity", name="Kanzl", type="Person", heft="4", limit=100)
+    assert any(h["label"].startswith("Weltzli // Ulrich") for h in data["items"])
+    unrestricted = await call("find_entity", name="Kanzl", type="Person", limit=1)
+    assert unrestricted["total"] > data["total"]
+
+
+async def test_search_chancery_notation():
+    data = await call("search_regesta", text="Vngnad", fields=["chancery_notation"], heft="4", limit=100)
+    item = next(i for i in data["items"] if i["identifier"] == "[RI XIII] H. 4 n. 23")
+    assert item["matches"][0]["field"] == "chancery_notation" and "Vngnad" in item["matches"][0]["text"]
+    summary_only = await call("search_regesta", text="Vngnad", heft="4", limit=1)
+    assert summary_only["total"] < data["total"]
+
+
+async def test_search_any_text():
+    steuer = await call("search_regesta", text="steuer", heft="4", limit=1)
+    zins = await call("search_regesta", text="zins", heft="4", limit=1)
+    both = await call("search_regesta", any_text=["steuer", "zins"], heft="4", limit=1)
+    assert max(steuer["total"], zins["total"]) <= both["total"] <= steuer["total"] + zins["total"]
+
+
+async def test_place_suggestions():
+    data = await call("search_regesta", place="Linz (Oberösterreich), Stadt")
+    assert data["total"] == 0 and "Linz an der Donau" in data["place_suggestions"]
+
+
+async def test_search_fields_without_text():
+    data = await call("search_regesta", heft="7", fields=["witnesses"])
+    assert data["total"] == 1 and data["items"][0]["identifier"] == "[RI XIII] H. 7 n. 12"
+    assert data["items"][0]["matches"][0]["field"] == "witnesses"
+
+
+async def test_co_recipients_all_roles():
+    uuid = await frankfurt_uuid()
+    only = await call("co_recipients", entity_uuid=uuid, heft="4", include_subentries=False, limit=1)
+    every = await call(
+        "co_recipients", entity_uuid=uuid, heft="4", include_subentries=False, all_roles=True, type="Person", limit=100
+    )
+    assert every["total"] > 0 and all(i["type"] == "Person" for i in every["items"])
+    assert every["items"][0]["count"] >= only["items"][0]["count"]
+
+
+async def test_place_suggestions_skip_the_place_itself():
+    data = await call("search_regesta", place="Frankfurt am Main", date_from="1441", date_to="1441")
+    assert data["total"] == 0 and "Frankfurt am Main" not in data["place_suggestions"]
