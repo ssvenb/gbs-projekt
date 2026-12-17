@@ -18,7 +18,7 @@ with patch.dict(os.environ, {
 
 YEAR_QUERY = {
     "heft": "4", "date_from": None, "date_to": None, "place": None,
-    "entity_uuid": None, "include_subentries": True, "group_by": "year",
+    "entity_uuid": None, "role": None, "include_subentries": True, "group_by": "year",
     "limit": 25, "offset": 0,
 }
 YEAR_BUCKET = {"group": "1442", "start_year": 1442, "end_year": 1442, "uncertain": False, "regesta": 1, "source": None}

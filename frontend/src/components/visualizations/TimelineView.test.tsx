@@ -97,7 +97,7 @@ describe('timeline chart', () => {
     const second = page([decade], {
       query: {
         ...first.query, group_by: 'decade', heft: '6', date_from: '1440-01-01', date_to: '1449-12-31',
-        place: 'Frankfurt am Main', entity_uuid: 'test-entity', include_subentries: false,
+        place: 'Frankfurt am Main', entity_uuid: 'test-entity', role: 'empfaenger', include_subentries: false,
       },
     })
     render(<TimelineView data={[first, second]} />)
@@ -111,6 +111,7 @@ describe('timeline chart', () => {
     expect(screen.getByText('Abfragezeitraum: 1440-01-01 bis 1449-12-31')).toBeTruthy()
     expect(screen.getByText('Ausstellungsort: Frankfurt am Main')).toBeTruthy()
     expect(screen.getByText('Registereintrag: test-entity (ohne Unterlemmata)')).toBeTruthy()
+    expect(screen.getByText('Rolle: empfaenger')).toBeTruthy()
     expect(screen.queryByRole('img', { name: '1442, 19 Regesten' })).toBeNull()
     expect(screen.getByRole('img', { name: '1440er, 21 Regesten' })).toBeTruthy()
   })

@@ -42,6 +42,7 @@ class TimelineQuery(DateQuery):
     group_by: Literal["year", "decade"]
     place: str | None
     entity_uuid: str | None
+    role: str | None = None
     include_subentries: bool
 
 

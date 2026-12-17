@@ -44,6 +44,7 @@ export interface TimelineResult extends Page {
     group_by: 'year' | 'decade';
     place: string | null;
     entity_uuid: string | null;
+    role?: string | null;
     include_subentries: boolean;
   };
   total_regesta: number;

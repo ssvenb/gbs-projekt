@@ -112,7 +112,7 @@ Die Gesamtsumme kann von der Summe der gesendeten Gruppen abweichen, etwa durch 
 
 | Feld der Anfrage | Inhalt |
 | --- | --- |
-| `query` | Originalabfrage von `count_regesta` mit `group_by` (`year` oder `decade`), `heft`, `place`, `date_from`, `date_to`, `entity_uuid`, `include_subentries` und der Aggregatpaginierung `offset` und `limit`. Datumsfilter stehen im Format `JJJJ-MM-TT` oder sind `null`. |
+| `query` | Originalabfrage von `count_regesta` mit `group_by` (`year` oder `decade`), `heft`, `place`, `date_from`, `date_to`, `entity_uuid`, `role`, `include_subentries` und der Aggregatpaginierung `offset` und `limit`. Datumsfilter stehen im Format `JJJJ-MM-TT` oder sind `null`. |
 | `bucket` | Zeitgruppe mit `group`, erwartetem Trefferwert `regesta`, inklusiven Grenzen `start_year` und `end_year`, booleschem `uncertain` und `source: null`. |
 | `offset`, `limit` | Paginierung der Regestenliste. `offset` beginnt bei 0. `limit` erlaubt 1 bis 100 Treffer und ist standardmäßig 25. Die Oberfläche fordert zehn Treffer je Seite an. |
 

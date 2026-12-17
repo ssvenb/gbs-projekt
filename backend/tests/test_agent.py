@@ -40,7 +40,7 @@ ITINERARY = {
 YEAR_COUNTS = {
     **PAGE, "total": 2,
     "query": {**DATE_QUERY, "group_by": "year", "place": "Frankfurt am Main",
-              "entity_uuid": None, "include_subentries": True},
+              "entity_uuid": None, "role": None, "include_subentries": True},
     "total_regesta": 22,
     "items": [
         {"group": "1442", "regesta": 19, "source": None},
@@ -722,11 +722,82 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     self.assert_answer(
                         streaming, response, draft if accepted else REJECTED_ANSWER, sources,
                     )
-                    self.assertEqual(len(requests), 2)
+                    # A rejected draft gets one correction attempt.
+                    self.assertEqual(len(requests), 2 if accepted else 3)
                     if streaming:
                         self.assertEqual([event for event, _ in response[-5:]], [
                             "answer_delta", "sources", "visualization", "usage", "done",
                         ])
+
+    async def test_unsupported_citation_is_corrected_before_publishing(self):
+        record = {"identifier": "[RI XIII] H. 4 n. 41"}
+        draft = "Belegt: [RI XIII] H. 4 n. 41, erfunden: [RI XIII] H. 4 n. 99999."
+        corrected = "Belegt: [RI XIII] H. 4 n. 41."
+
+        def reply(messages):
+            if len(messages) == 2:
+                return tool_turn(tool_call("call-record", "load_records", {}))
+            return {"content": draft if len(messages) == 4 else corrected}
+
+        self.mcp.call_tool.return_value = CallToolResult(content=[], structured_content={"items": [record]})
+        for streaming in (False, True):
+            with self.subTest(streaming=streaming):
+                response, requests = await self.request_chat(streaming, reply)
+                self.assert_answer(streaming, response, corrected, [Source(**record, cited=True)])
+                self.assertEqual(len(requests), 3)
+                assistant, instruction = requests[-1]["messages"][-2:]
+                self.assertEqual(assistant, {"role": "assistant", "content": draft})
+                self.assertEqual(instruction["role"], "user")
+                self.assertIn("[RI XIII] H. 4 n. 99999", instruction["content"])
+                self.assertNotIn("n. 41", instruction["content"])
+
+    async def test_correction_may_load_the_missing_record(self):
+        identifiers = {"first": "[RI XIII] H. 4 n. 41", "second": "Chmel n. 676"}
+        answer = "[RI XIII] H. 4 n. 41 und Chmel n. 676."
+
+        def reply(messages):
+            if len(messages) == 2:
+                return tool_turn(tool_call("first", "load_records", {"key": "first"}))
+            if len(messages) == 6:
+                return tool_turn(tool_call("second", "load_records", {"key": "second"}))
+            return {"content": answer}
+
+        async def load(name, arguments):
+            record = {"identifier": identifiers[arguments["key"]]}
+            return CallToolResult(content=[], structured_content={"items": [record]})
+
+        self.mcp.call_tool.side_effect = load
+        for streaming in (False, True):
+            with self.subTest(streaming=streaming):
+                response, _ = await self.request_chat(streaming, reply)
+                self.assert_answer(streaming, response, answer, [
+                    Source(identifier=identifier, cited=True) for identifier in identifiers.values()
+                ])
+
+    async def test_answers_without_tools_after_the_last_tool_round(self):
+        record = {"identifier": "[RI XIII] H. 4 n. 41"}
+        supported = "[RI XIII] H. 4 n. 41."
+        unsupported = "[RI XIII] H. 4 n. 99999."
+
+        self.mcp.call_tool.return_value = CallToolResult(content=[], structured_content={"items": [record]})
+        for final_answer, expected, cited, request_count in (
+            (supported, supported, True, MAX_TOOL_ROUNDS + 1),
+            (unsupported, REJECTED_ANSWER, False, MAX_TOOL_ROUNDS + 2),
+        ):
+            def reply(messages):
+                round_number = sum(message["role"] == "tool" for message in messages)
+                if round_number < MAX_TOOL_ROUNDS:
+                    return tool_turn(tool_call(f"call-{round_number}", "load_records", {}))
+                return {"content": final_answer}
+
+            for streaming in (False, True):
+                with self.subTest(streaming=streaming, final_answer=final_answer):
+                    response, requests = await self.request_chat(streaming, reply)
+                    self.assert_answer(streaming, response, expected, [Source(**record, cited=cited)])
+                    self.assertEqual(len(requests), request_count)
+                    self.assertIn("tools", requests[MAX_TOOL_ROUNDS - 1])
+                    for request in requests[MAX_TOOL_ROUNDS:]:
+                        self.assertNotIn("tools", request)
 
     async def test_collects_and_merges_records_across_rounds(self):
         signature = "[RI XIII] H. 4 n. 21"
@@ -853,14 +924,16 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 self.mcp.call_tool.return_value = CallToolResult(
                     content=[], structured_content={"items": [{"summary": "Some evidence"}]},
                 )
+                # The tool rounds are followed by one request for an answer without tools.
+                calls = MAX_TOOL_ROUNDS + 1
                 with self.assertLogs(USAGE_LOGGER, level="INFO") as logs:
                     response, requests = await self.request_chat(streaming, reply, usage_by_round=(
                         ({"prompt_tokens": 5, "completion_tokens": 1},),
-                    ) * MAX_TOOL_ROUNDS)
+                    ) * calls)
                 attempts = 1 if streaming else "unknown"
-                self.assert_usage(logs.records, streaming, [(5, 1, 6, attempts)] * MAX_TOOL_ROUNDS,
-                                  (5 * MAX_TOOL_ROUNDS, MAX_TOOL_ROUNDS, 6 * MAX_TOOL_ROUNDS), outcome="round_limit")
-                self.assertEqual(len(requests), MAX_TOOL_ROUNDS)
+                self.assert_usage(logs.records, streaming, [(5, 1, 6, attempts)] * calls,
+                                  (5 * calls, calls, 6 * calls), outcome="round_limit")
+                self.assertEqual(len(requests), calls)
                 self.assertEqual(self.mcp.call_tool.await_count, MAX_TOOL_ROUNDS)
                 if streaming:
                     self.assertNotIn("answer_delta", [event for event, _ in response])
@@ -873,7 +946,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     answer = response["answer"]
                     self.assertEqual(response["sources"], [])
                     self.assertEqual(response["visualization"], {"map": [], "timeline": []})
-                    self.assert_public_usage(False, response, 5 * MAX_TOOL_ROUNDS, MAX_TOOL_ROUNDS, MAX_TOOL_ROUNDS)
+                    self.assert_public_usage(False, response, 5 * calls, calls, calls)
                 self.assertIn("erlaubten Tool-Runden", answer)
                 self.assertIn(UNVERIFIED_ANSWER, answer)
 
@@ -996,12 +1069,14 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     response, _ = await self.request_chat(streaming, reply, usage_by_round=(
                         ({"prompt_tokens": 20, "completion_tokens": 5},),
                         ({"prompt_tokens": 10, "completion_tokens": 1},),
+                        ({"prompt_tokens": 12, "completion_tokens": 2},),
                     ))
                 attempts = 1 if streaming else "unknown"
-                self.assert_usage(logs.records, streaming, [(20, 5, 25, attempts), (10, 1, 11, attempts)],
-                                  (30, 6, 36), outcome="rejected")
+                self.assert_usage(logs.records, streaming, [
+                    (20, 5, 25, attempts), (10, 1, 11, attempts), (12, 2, 14, attempts),
+                ], (42, 8, 50), outcome="rejected")
                 self.assert_answer(streaming, response, REJECTED_ANSWER, [Source(**source)])
-                self.assert_public_usage(streaming, response, 30, 6, 2)
+                self.assert_public_usage(streaming, response, 42, 8, 3)
 
     async def test_preserves_positive_timeline_total_without_dated_groups(self):
         self.register_visualization_tools()
