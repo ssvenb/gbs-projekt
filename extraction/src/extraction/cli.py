@@ -1,4 +1,4 @@
-"""Kommandozeile: hefte, extract, extract-all, status, validate, analyze, to-cypher."""
+"""Kommandozeile: hefte, extract, extract-all, status, validate, analyze, to-cypher, entity-ids, export-csv."""
 
 from __future__ import annotations
 
@@ -220,6 +220,42 @@ def cmd_to_cypher(args, cfg) -> int:
     return 0
 
 
+def cmd_entity_ids(args, cfg) -> int:
+    from extraction.export_csv import fetch_xml_ids, write_xml_ids
+
+    with _driver(cfg) as driver, driver.session() as session:
+        ids = fetch_xml_ids(session)
+    write_xml_ids(Path(args.output), ids)
+    print(f"{args.output}: {len(ids)} Entities mit xmlId")
+    return 0
+
+
+def cmd_export_csv(args, cfg) -> int:
+    from extraction.export_csv import ACT_COLUMNS, ROLE_COLUMNS, build_rows, load_xml_ids, write_csv
+
+    vocab = load_vocab(args.vocab)
+    files = sorted(OUT.glob("*.jsonl"), key=lambda f: _heft_sort_key(f.stem))
+    records = [r for f in files for r in load_records(f).values()]
+    acts, roles, stats = build_rows(records, vocab, load_xml_ids(Path(args.ids)))
+    if stats["rollen_ohne_xml_id"]:
+        print(f"{stats['rollen_ohne_xml_id']} Rollen ohne xmlId: nichts geschrieben ('entity-ids' neu erzeugen?)")
+        return 1
+    target = Path(args.output)
+    write_csv(target / f"legal_acts_{vocab.version}.csv", acts, ACT_COLUMNS)
+    write_csv(target / f"roles_{vocab.version}.csv", roles, ROLE_COLUMNS)
+    print(f"{target}: {stats['regesten']} Regesten, {stats['legal_acts']} Rechtsakte, {stats['roles']} Rollen, "
+          f"{stats['verworfen']} verworfen, {stats['rollen_ausgelassen']} Rollen aus Suppl. 1 ausgelassen, "
+          f"{stats['rollen_ohne_xml_id']} Rollen ohne xmlId")
+    return 0
+
+
+def _heft_sort_key(stem: str) -> tuple[int, float, str]:
+    """Dateiname (C, H4, S1) in Heftreihenfolge, damit die CSV-Dateien stabil sortiert sind."""
+    if stem.startswith("H") and stem[1:].isdigit():
+        return (1, int(stem[1:]), stem)
+    return (0 if stem == "C" else 2, 0, stem)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="extraction", description="LLM-Extraktion für RI XIII")
     parser.add_argument("--vocab", default="vocab_v2.json", help="Vokabular-Datei im Paket (bestimmt prompt_version)")
@@ -248,6 +284,11 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("to-cypher", help="Importskript für ein Heft erzeugen")
     p.add_argument("--heft", required=True)
     p.add_argument("--output")
+    p = sub.add_parser("entity-ids", help="Zuordnung Entity-uuid -> xmlId aus Neo4j (für export-csv)")
+    p.add_argument("--output", default=str(OUT / "entity_ids.csv"))
+    p = sub.add_parser("export-csv", help="geprüfte Ergebnisse aller Hefte als CSV für den Import")
+    p.add_argument("--output", default="../db/import/llm", help="Zielordner")
+    p.add_argument("--ids", default=str(OUT / "entity_ids.csv"), help="Zuordnung Entity-uuid -> xmlId (CSV)")
 
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
@@ -256,7 +297,7 @@ def main(argv: list[str] | None = None) -> int:
         logging.getLogger(noisy).setLevel(logging.WARNING)
     cfg = settings()
     handler = {"hefte": cmd_hefte, "extract": cmd_extract, "extract-all": cmd_extract_all, "status": cmd_status, "validate": cmd_validate, "analyze": cmd_analyze,
-               "to-cypher": cmd_to_cypher}
+               "to-cypher": cmd_to_cypher, "entity-ids": cmd_entity_ids, "export-csv": cmd_export_csv}
     return handler[args.cmd](args, cfg)
 
 

@@ -72,7 +72,7 @@ uv run python -m extraction.cli to-cypher --heft 21          # out/H21.cypher
    - Die Entity gehört zum Regest.
    - `relator`, `registrator` und `chancery` stehen nur auf `Person`.
    - `confidence` liegt zwischen 0 und 1.
-3. **to-cypher** schreibt nur die gültigen Angaben in ein idempotentes Importskript (`MERGE` über `importKey`):
+3. **to-cypher** (Einzelheft, zum Ausprobieren; für den Import aller Hefte siehe `export-csv` unten) schreibt nur die gültigen Angaben in ein idempotentes Importskript (`MERGE` über `importKey`):
    - Format des `importKey`: `llm-<version>:H<heft>:<nr>:A<i>` (Rechtsakt) bzw. `:R<i>` (Rolle). „Suppl. 1“ wird zu `S1`, „Chmel“ zu `C`.
    - Jede Annotation trägt `source: 'llm'`, `model`, `prompt_version`, `status: 'unreviewed'`, `evidence`, `evidence_field` und `confidence`.
    - Die Rückgängig-Abfrage steht im Kopf des Skripts.
@@ -103,7 +103,20 @@ uv run python -m extraction.cli status                   # Fortschritt, ohne Dat
 - **Mehrere Keys:** Mit `LLM_API_KEYS=key1,key2,key3` holt sich pro Key ein Worker die nächsten Regesten aus einer gemeinsamen Warteschlange und schreibt in dieselbe Datei. Die Drosselung gilt pro Key, mit drei Keys also etwa dreimal so schnell. Das gilt nur für Keys verschiedener NVIDIA-Konten; Keys desselben Kontos teilen sich vermutlich das Limit. Die Zeilen in `out/H<heft>.jsonl` stehen dann nicht mehr in Regest-Reihenfolge, für Auswertung und Import spielt das keine Rolle.
 - **Dauerhafte Fehler** (ungültiger Key, Modell entfernt): Der Lauf stoppt mit Exit-Code 1. Bei mehreren Keys stoppen alle Worker, das Log nennt die Nummer des Keys.
 - **Offene Regesten:** Bleiben nach beiden Durchgängen Regesten offen (`offen` > 0), holt sie ein späterer Aufruf nach.
-- **Import:** Er ist nicht Teil des Laufs. Pro Heft erzeugt `to-cypher` das Skript (siehe oben).
+- **Import:** Er ist nicht Teil des Laufs. Die Ergebnisse aller Hefte gehen über `export-csv` in den Import beim ersten Start (siehe unten).
+
+## Export für den Import (#39)
+
+```bash
+uv run python -m extraction.cli entity-ids   # out/entity_ids.csv: Entity-uuid -> xmlId aus der lokalen Neo4j
+uv run python -m extraction.cli export-csv   # ../db/import/llm/legal_acts_v2.csv, roles_v2.csv
+```
+
+- `entity-ids` braucht die Instanz, aus der extrahiert wurde: Die Entity-uuids in `out/*.jsonl` entstehen bei jedem Import neu, die Register-ID (`xmlId`) bleibt.
+- `export-csv` nimmt pro Regest das letzte Ergebnis der aktuellen Vokabular-Version, prüft es mit `validate_output` und schreibt nur gültige Angaben. Rollen aus Suppl. 1 lässt es aus (im RAMEN-Import hängen dort die Register-Entities von Heft 1). Fehlt einer Rolle die `xmlId`, schreibt es nichts und endet mit Exit-Code 1.
+- Format des `importKey`: `llm-<version>:<heft>:<regest-uuid>:A<i>` bzw. `:R<i>`. Die Regestnummer taugt nicht als Schlüssel: Bei vielen Regesten fehlt sie, einige kommen in einem Heft doppelt vor.
+- Stand 16.12.2026 (v2): 24.624 Regesten, 33.306 Rechtsakte, 52.390 Rollen, 8.247 verworfene Angaben, 33 Rollen aus Suppl. 1 ausgelassen.
+- Den Import übernimmt `setup` in `docker-compose.yml` (siehe [CONTRIBUTING.md](../CONTRIBUTING.md), Abschnitt 1).
 
 ## Hefte und Chmel-Dubletten
 
