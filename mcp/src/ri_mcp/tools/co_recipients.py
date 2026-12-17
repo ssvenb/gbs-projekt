@@ -41,7 +41,8 @@ WHERE """
 WITH DISTINCT o, r ORDER BY """
     + ORDER_R
     + """
-WITH o, collect({identifier: r.identifier, exchangeIdentifier: r.exchangeIdentifier, urn: r.urn}) AS regesta
+WITH o, collect({identifier: r.identifier, exchangeIdentifier: r.exchangeIdentifier, urn: r.urn,
+    url: r.url}) AS regesta
 RETURN o.uuid AS uuid, o.label AS label, labels(o) AS labels, size(regesta) AS count, regesta
 ORDER BY count DESC, label, uuid
 """

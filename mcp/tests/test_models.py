@@ -3,14 +3,16 @@
 import json
 
 from ri_mcp.models import (
-    clean_text, date_uncertain, entity_type, item, page_fields, page_rows, place_inferred, shorten, url_for,
+    clean_text, date_uncertain, entity_type, item, page_fields, page_rows, place_inferred, ref, shorten,
+    url_for,
 )
 
 ROW = {
     "uuid": "u1",
     "identifier": "[RI XIII] H. 4 n. 21",
-    "exchangeIdentifier": "1442-05-30_1_0_13_4_0_21_21",
-    "urn": "urn:nbn:de:0001",
+    "exchangeIdentifier": "ri_1442-05-30_000001_000001_013_004_000_009591_0000000021",
+    "urn": "1442-05-30_1_0_13_4_0_9591_21",
+    "url": "http://www.regesta-imperii.de/id/1442-05-30_1_0_13_4_0_9591_21",
     "date": "1442 Mai 30",
     "start_date": "1442-05-30",
     "end_date": "1442-05-30",
@@ -21,9 +23,22 @@ ROW = {
 }
 
 
-def test_url_from_exchange_identifier():  # MCP-009
-    assert url_for("abc") == "https://www.regesta-imperii.de/id/abc"
-    assert url_for(None) is None
+def test_url_from_database():  # MCP-009
+    expected = "https://www.regesta-imperii.de/id/b71affcd-2f60-4bec-8d81-bb12c42e5b7f"
+    assert url_for(expected.replace("https", "http")) == expected
+    assert url_for(expected) == expected
+
+
+def test_invalid_url_is_dropped():  # MCP-009
+    for url in (
+        None, "", "1442-05-30_1_0_13_4_0_9591_21", "http://www.regesta-imperii.de/id/",
+        "http://www.regesta-imperii.de/id/a b", "http://example.org/id/1442-05-30_1_0_13_4_0_9591_21",
+    ):
+        assert url_for(url) is None
+
+
+def test_ref_without_url_has_no_link():  # MCP-009
+    assert ref({**ROW, "url": None}).url is None
 
 
 def test_footnote_marks_removed():  # MCP-030
@@ -58,7 +73,7 @@ def test_item_has_all_fields_and_is_json():  # MCP-006, MCP-008, MCP-010
         "identifier", "exchangeIdentifier", "urn", "url", "date", "start_date", "end_date",
         "date_uncertain", "place", "place_inferred", "summary", "summary_truncated",
     }
-    assert data["url"] == "https://www.regesta-imperii.de/id/1442-05-30_1_0_13_4_0_21_21"
+    assert data["url"] == "https://www.regesta-imperii.de/id/1442-05-30_1_0_13_4_0_9591_21"
     assert data["summary"] == "Kg. F. quittiert der Stadt Frankfurt."
     assert json.loads(json.dumps(data)) == data
 

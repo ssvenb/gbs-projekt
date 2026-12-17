@@ -49,8 +49,9 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
   `heft: null`, `include_subentries: true`, `limit: 25`).
 - **MCP-008** Jeder Eintrag, der für ein Regest steht, muss die Felder `identifier`,
   `exchangeIdentifier`, `urn` und `url` enthalten.
-- **MCP-009** Der MCP-Server muss `url` als `https://www.regesta-imperii.de/id/<exchangeIdentifier>`
-  bilden.
+- **MCP-009** Der MCP-Server muss `url` aus `Regesta.url` lesen und als `https` ausgeben. Er darf den
+  Link nicht aus `exchangeIdentifier` oder `urn` bilden. Fehlt ein gültiger Link
+  (`www.regesta-imperii.de/id/…`), muss `url` `null` sein.
 - **MCP-010** Jeder Regest-Eintrag in einer Trefferliste muss außerdem die Felder `date`
   (Datierung im Original), `start_date`, `end_date`, `date_uncertain`, `place`, `place_inferred`
   und `summary` enthalten.
@@ -242,7 +243,7 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
 ## 8. Offene Fragen
 
 - **Linkform:** Vor dem Merge an 2–3 Regesten im Browser prüfen, ob
-  `https://www.regesta-imperii.de/id/<exchangeIdentifier>` auf das Regest führt (MCP-009).
+  der Link aus `Regesta.url` auf das richtige Regest führt (MCP-009, #100).
 - ~~**Teilbaum-Zahlen:**~~ **Beantwortet.** Die Zahlen zu Frage 9 und „Frankfurt (Hessen), Stadt“
   (460 Regesten) waren nur ohne bzw. bis zur zweiten Ebene geprüft. *Änderung 10.12.2026:* In
   beliebiger Tiefe ermittelt (Juni-Fassung `182ce5fc`): Heft 4, „Frankfurt (Hessen), Stadt“ 460

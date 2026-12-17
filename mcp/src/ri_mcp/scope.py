@@ -81,6 +81,7 @@ SUMMARY_EXPR: LiteralString = "head(COLLECT { MATCH (r)<-[:PART_OF]-(s:Summary) 
 ITEM_MAP: LiteralString = (
     """{
     uuid: r.uuid, identifier: r.identifier, exchangeIdentifier: r.exchangeIdentifier, urn: r.urn,
+    url: r.url,
     date: r.date, start_date: r.startDate, end_date: r.endDate, sorting: r.sorting,
     place_original: r.origPlaceOfIssue,
     place: """

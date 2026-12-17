@@ -197,6 +197,7 @@ async def test_search_result_items(server, fake_db):  # MCP-008 bis MCP-011
     answers, _ = fake_db
     row = {
         "uuid": "u", "identifier": "[RI XIII] H. 4 n. 41", "exchangeIdentifier": "ex41", "urn": "urn:x",
+        "url": "http://www.regesta-imperii.de/id/1442-08-14_1_0_13_4_0_9611_41",
         "date": "[1442 August 14]", "start_date": "1442-08-14", "end_date": "1442-08-14",
         "sorting": "s", "place_original": "[Frankfurt]", "place": "Frankfurt am Main",
         "summary": "Landfrieden " * 50,
@@ -206,7 +207,7 @@ async def test_search_result_items(server, fake_db):  # MCP-008 bis MCP-011
         data = payload(await client.call_tool("search_regesta", {"limit": 1, "offset": 3}))
     assert (data["total"], data["offset"], data["limit"], data["truncated"]) == (30, 3, 1, True)
     entry = data["items"][0]
-    assert entry["url"] == "https://www.regesta-imperii.de/id/ex41"
+    assert entry["url"] == "https://www.regesta-imperii.de/id/1442-08-14_1_0_13_4_0_9611_41"
     assert entry["date_uncertain"] and entry["place_inferred"]
     assert entry["summary_truncated"] and len(entry["summary"]) == 300
 

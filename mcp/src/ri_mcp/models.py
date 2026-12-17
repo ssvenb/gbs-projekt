@@ -10,10 +10,10 @@ from typing import Any
 
 from pydantic import BaseModel
 
-REGEST_URL = "https://www.regesta-imperii.de/id/"
 SUMMARY_MAX = 300  # MCP-014
 TEXT_MAX = 4000  # MCP-015
 
+_REGEST_URL = re.compile(r"https?://(www\.regesta-imperii\.de/id/[A-Za-z0-9_-]+)")
 _FOOTNOTE = re.compile(r"\s?\[\d{1,3}\]")
 
 
@@ -48,8 +48,10 @@ class Page(BaseModel):
     truncated: bool
 
 
-def url_for(exchange_identifier: str | None) -> str | None:
-    return REGEST_URL + exchange_identifier if exchange_identifier else None
+def url_for(url: str | None) -> str | None:
+    """Link aus `Regesta.url` als https; `None`, wenn er nicht auf ein Regest zeigt (MCP-009)."""
+    match = _REGEST_URL.fullmatch(url or "")
+    return f"https://{match[1]}" if match else None
 
 
 def clean_text(text: str | None) -> str | None:
@@ -81,7 +83,7 @@ def ref(row: dict[str, Any]) -> RegestRef:
         identifier=row["identifier"],
         exchangeIdentifier=row.get("exchangeIdentifier"),
         urn=row.get("urn"),
-        url=url_for(row.get("exchangeIdentifier")),
+        url=url_for(row.get("url")),
     )
 
 
