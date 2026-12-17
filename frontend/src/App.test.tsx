@@ -92,6 +92,11 @@ function stubChat(...responses: Response[]) {
 
 describe('chat', () => {
   beforeEach(() => {
+    const storage = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: vi.fn((key: string) => storage.get(key) ?? null),
+      setItem: vi.fn((key: string, value: string) => storage.set(key, value)),
+    })
     Object.defineProperties(Element.prototype, {
       scrollTo: { configurable: true, value: vi.fn() },
       scrollIntoView: { configurable: true, value: vi.fn() },
@@ -111,13 +116,6 @@ describe('chat', () => {
     const usage = { input_tokens: 25461, output_tokens: 1464, llm_calls: 3 }
     const formattedUsage = '25.461 Input-Tokens · 1.464 Output-Tokens · 3 LLM-Aufrufe'
 
-    beforeEach(() => {
-      const storage = new Map<string, string>()
-      vi.stubGlobal('localStorage', {
-        getItem: vi.fn((key: string) => storage.get(key) ?? null),
-        setItem: vi.fn((key: string, value: string) => storage.set(key, value)),
-      })
-    })
     afterEach(() => {
       vi.restoreAllMocks()
     })
