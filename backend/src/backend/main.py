@@ -1,9 +1,14 @@
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
+
 from backend.models import ChatRequest, ChatResponse
 from backend.agent import RegestaAgent
+from backend.chat_usage import ChatUsage
 from backend.mcp_client import MCPClient
 from backend.timeline_lookup import TimelineLookupRequest, TimelineLookupResponse, lookup_timeline
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
+from starlette.types import Receive, Scope, Send
 
 
 app = FastAPI(
@@ -13,6 +18,30 @@ app = FastAPI(
 
 agent = RegestaAgent()
 timeline_mcp = MCPClient()
+
+
+class ChatStreamingResponse(StreamingResponse):
+    def __init__(self, events: AsyncGenerator[str], usage: ChatUsage) -> None:
+        super().__init__(
+            events,
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
+        self._events = events
+        self._usage = usage
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            # A disconnect can leave the generator suspended while ASGI sends an event.
+            async with aclosing(self._events):
+                await super().__call__(scope, receive, send)
+        finally:
+            # Also cover a disconnect before the generator starts.
+            self._usage.finish("cancelled")
+
 
 @app.get("/api/health")
 async def health():
@@ -24,14 +53,8 @@ async def chat(request: ChatRequest):
 
 @app.post("/api/chat/stream")
 async def chat_stream(request: ChatRequest):
-    return StreamingResponse(
-        agent.stream_chat(request.message),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "X-Accel-Buffering": "no",
-        },
-    )
+    usage = ChatUsage("streaming", getattr(agent.llm, "model", None))
+    return ChatStreamingResponse(agent.stream_chat(request.message, usage=usage), usage)
 
 @app.post("/api/timeline/regesta", response_model=TimelineLookupResponse)
 async def timeline_regesta(request: TimelineLookupRequest):

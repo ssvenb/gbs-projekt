@@ -1,6 +1,7 @@
 
 import type { Visualization } from './visualization';
 import type { Source } from './source';
+import type { TokenUsage } from './chat';
 
 export type StreamEvent =
   | {
@@ -32,6 +33,10 @@ export type StreamEvent =
   | {
       event: 'visualization';
       data: { visualization: Visualization };
+    }
+  | {
+      event: 'usage';
+      data: TokenUsage;
     }
   | {
       event: 'error';

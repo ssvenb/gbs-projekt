@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { ChatMessage } from './components/ChatMessage'
 import { ChatInput } from './components/ChatInput'
+import { ChatSettings } from './components/ChatSettings'
 import { VisualizationPanel } from './components/visualizations/VisualizationPanel'
 import type { Message } from './types/chat'
 import type { SourceSelection } from './types/source'
@@ -19,9 +20,20 @@ const initialMessages: Message[] = [
   },
 ]
 
+const TOKEN_USAGE_PREFERENCE_KEY = 'regesta-chatbot.show-token-usage'
+
+function readTokenUsagePreference() {
+  try {
+    return window.localStorage.getItem(TOKEN_USAGE_PREFERENCE_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
 function App() {
   const [messages, setMessages] = useState<Message[]>(initialMessages)
   const [isLoading, setIsLoading] = useState(false)
+  const [showTokenUsage, setShowTokenUsage] = useState(readTokenUsagePreference)
   const [activeView, setActiveView] = useState<VisualizationView>('map')
   const [sourceSelection, setSourceSelection] = useState<SourceSelection | null>(null)
   const [mapMessageId, setMapMessageId] = useState<string | null>(null)
@@ -47,6 +59,15 @@ function App() {
   function selectSource(messageId: string, identifier: string) {
     setSourceSelection({ messageId, identifier })
     setActiveView('sources')
+  }
+
+  function changeTokenUsageVisibility(visible: boolean) {
+    setShowTokenUsage(visible)
+    try {
+      window.localStorage.setItem(TOKEN_USAGE_PREFERENCE_KEY, String(visible))
+    } catch {
+      // Keep the preference in memory when storage is unavailable.
+    }
   }
 
   const chatMessagesRef = useRef<HTMLElement | null>(null)
@@ -149,9 +170,13 @@ function App() {
                 visualization: event.data.visualization,
               }
 
+            case 'usage':
+              return { ...message, usage: event.data }
+
             case 'error':
               return {
                 ...message,
+                completionStatus: 'failed',
                 content: message.content
                   ? `${message.content}\n\n${event.data.message}`
                   : event.data.message,
@@ -184,6 +209,7 @@ function App() {
                   ? `${message.content}\n\nDie Verbindung wurde unterbrochen.`
                   : 'Die Anfrage konnte nicht verarbeitet werden. Bitte versuche es erneut.',
                 isStreaming: false,
+                completionStatus: 'failed',
               }
             : message
         )
@@ -192,7 +218,7 @@ function App() {
       setMessages((prev) =>
         prev.map((message) =>
           message.id === assistantId
-            ? { ...message, isStreaming: false }
+            ? { ...message, isStreaming: false, completionStatus: message.completionStatus ?? 'completed' }
             : message
         )
       )
@@ -217,8 +243,11 @@ function App() {
       <main className="workspace">
         <section className="chat-container" aria-labelledby="chat-title">
           <header className="chat-header">
-            <h1 id="chat-title">Regesta Imperii</h1>
-            <p>Historische Fragen anhand der Regesten erkunden</p>
+            <div>
+              <h1 id="chat-title">Regesta Imperii</h1>
+              <p>Historische Fragen anhand der Regesten erkunden</p>
+            </div>
+            <ChatSettings showTokenUsage={showTokenUsage} onShowTokenUsageChange={changeTokenUsageVisibility} />
           </header>
 
           <section className="chat-messages" ref={chatMessagesRef}>
@@ -226,6 +255,7 @@ function App() {
               <ChatMessage
                 key={message.id}
                 message={message}
+                showTokenUsage={showTokenUsage}
                 onSelectSource={(identifier) => selectSource(message.id, identifier)}
                 onSelectMap={() => {
                   setMapMessageId(message.id)

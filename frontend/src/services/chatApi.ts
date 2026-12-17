@@ -1,11 +1,38 @@
 import type { StreamEvent } from '../types/stream'
 import type { Source } from '../types/source'
 import type { Visualization } from '../types/visualization'
+import type { TokenUsage } from '../types/chat'
 
 export type ChatResponse = {
     answer: string
     sources: Source[]
     visualization: Visualization
+    usage?: TokenUsage
+}
+
+function isTokenCount(value: unknown): value is number {
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+function parseTokenUsage(payload: string): TokenUsage | undefined {
+    let value: unknown
+    try {
+        value = JSON.parse(payload)
+    } catch {
+        return undefined
+    }
+
+    if (value === null || typeof value !== 'object' ||
+        !('input_tokens' in value) || !('output_tokens' in value) || !('llm_calls' in value)) {
+        return undefined
+    }
+
+    const { input_tokens, output_tokens, llm_calls } = value
+    if ((input_tokens === null || isTokenCount(input_tokens)) &&
+        (output_tokens === null || isTokenCount(output_tokens)) && isTokenCount(llm_calls)) {
+        return { input_tokens, output_tokens, llm_calls }
+    }
+    return undefined
 }
 
 export async function sendChatMessage(
@@ -70,7 +97,14 @@ export async function streamChatMessage(
 
         if (!eventName || dataLines.length === 0) return
 
-        const data = JSON.parse(dataLines.join('\n'))
+        const payload = dataLines.join('\n')
+        if (eventName === 'usage') {
+            const usage = parseTokenUsage(payload)
+            if (usage) onEvent({ event: 'usage', data: usage })
+            return
+        }
+
+        const data = JSON.parse(payload)
 
         const event = {
             event: eventName,

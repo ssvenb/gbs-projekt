@@ -44,6 +44,7 @@ StreamEventName = Literal[
     "tool_end",
     "sources",
     "visualization",
+    "usage",
     "error",
     "done",
 ]
