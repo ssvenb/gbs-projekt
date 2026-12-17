@@ -7,16 +7,21 @@ Weiterführend:
 - [ARBEITSPLAN.md](ARBEITSPLAN.md) – Meilensteine, Bereiche, Zuständigkeiten
 - [Aufgabe 3 – Systemarchitektur](aufgaben/Aufgabe3_Systemarchitektur/README.md)
 - [Aufgabe 1 – Fragen und Tools](aufgaben/Aufgabe1_Frankfurt_RI_XIII_H4.md), [Aufgabe 2 – Fallstricke](aufgaben/aufgabe2_fallstricke.md)
-- [backend/README.md](backend/README.md), [frontend/README.md](frontend/README.md)
+- [mcp/README.md](mcp/README.md), [backend/README.md](backend/README.md), [frontend/README.md](frontend/README.md)
 
 ## 1. Lokale Umgebung
 
-Reihenfolge beim Start:
+**Ganzer Stack mit Docker:** `backend/.env` aus `backend/.env.example` anlegen (`LLM_API_KEY` eintragen), dann im Repo-Root `docker compose up -d --build`. Compose startet Neo4j, importiert beim ersten Start die RI-Daten und die LLM-Ergänzung (`setup`) und startet danach MCP-Server (http://localhost:8001/mcp/), Backend (http://localhost:8000) und Frontend (http://localhost:5173). Neo4j-Browser: http://localhost:7474 (`neo4j` / `password`).
 
-1. **Neo4j:** `docker compose up -d` im Repo-Root. Der erste Import lädt die Daten live von gitlab.rlp.net und dauert gut 30 Minuten. Browser: http://localhost:7474 (`neo4j` / `password`).
-2. **MCP-Server:** siehe [mcp/README.md](mcp/README.md) (`uv sync`, `.env` aus `.env.example`, `uv run ri-mcp`)
-3. **Backend:** siehe [backend/README.md](backend/README.md) (`uv sync`, `.env` aus `.env.example`, `uv run uvicorn backend.main:app --reload`)
-4. **Frontend:** siehe [frontend/README.md](frontend/README.md) (`npm install`, `npm run dev`)
+Der erste Import dauert gut 35 Minuten (unter Windows siehe Hinweis unten). `RI_alles.csv` lädt `fetch-script` vorab und geprüft, die übrigen Quellen (Register, Orte) lädt das Importskript live von gitlab.rlp.net.
+
+**Einzelne Dienste für die Entwicklung** (Neo4j weiter über Compose, z. B. `docker compose up -d neo4j setup`):
+
+1. **MCP-Server:** siehe [mcp/README.md](mcp/README.md) (`uv sync`, `.env` aus `.env.example`, `uv run ri-mcp`)
+2. **Backend:** siehe [backend/README.md](backend/README.md) (`uv sync`, `.env` aus `.env.example`, `uv run uvicorn backend.main:app --reload`)
+3. **Frontend:** siehe [frontend/README.md](frontend/README.md) (`npm install`, `npm run dev`)
+
+Läuft der entsprechende Container schon, vorher stoppen (z. B. `docker compose stop backend`), sonst ist der Port belegt.
 
 ### Datenbank und einmaliger Import
 
@@ -30,6 +35,12 @@ Reihenfolge beim Start:
   - Regesten werden über die deterministische `uuid` gefunden, Entities über die feste Register-ID (`Annotation {type: 'xmlId'}`), nicht über die bei jedem Import neue Entity-uuid.
   - Am Ende zählt er die Zeilen ohne passendes Regest oder ohne Entity, gibt sie aus und speichert sie am Marker (`legalActsWithoutRegesta`, `rolesWithoutRegesta`, `rolesWithoutEntity`), dazu Rollen, deren `xmlId` an mehreren Entities hängt (`rolesWithSeveralEntities`).
   - **Neue Extraktionsversion:** CSV-Dateien mit `extraction.cli export-csv` erzeugen (siehe [extraction/README.md](extraction/README.md)) und `LLM_VERSION` in `import-llm-once.sh` hochsetzen. Beim nächsten Start entfernt `setup` die Annotationen der alten Version und importiert die neue.
+  - **Rückgängig machen** (RI-Daten bleiben, nächster Start importiert neu):
+
+    ```cypher
+    MATCH (a:Annotation {source: 'llm'}) DETACH DELETE a;
+    MATCH (m:ImportStatus {name: 'llm-import'}) DELETE m;
+    ```
 - **Sauber neu importieren:**
 
   ```sh
@@ -40,7 +51,7 @@ Reihenfolge beim Start:
   ```
 
   Unter Windows/macOS den Ordner `db/neo4j-data` im Explorer bzw. Finder löschen.
-- **Umstieg von einer älteren Version** (Daten im Docker-Volume `gbs-projekt_data`): Die neue Konfiguration nutzt das Volume nicht mehr. Beim ersten `docker compose up -d` nach dem Update ist `db/neo4j-data` leer, und der Import läuft **einmal neu** (gut 20 Minuten, Daten werden live geladen). Danach wird er übersprungen. Das alte Volume bleibt verwaist liegen. Es enthält oft Dubletten und hat keinen Marker, deshalb nicht übernehmen, sondern löschen, sobald der neue Import fertig ist:
+- **Umstieg von einer älteren Version** (Daten im Docker-Volume `gbs-projekt_data`): Die neue Konfiguration nutzt das Volume nicht mehr. Beim ersten `docker compose up -d` nach dem Update ist `db/neo4j-data` leer, und der Import läuft **einmal neu** (Dauer siehe oben). Danach wird er übersprungen. Das alte Volume bleibt verwaist liegen. Es enthält oft Dubletten und hat keinen Marker, deshalb nicht übernehmen, sondern löschen, sobald der neue Import fertig ist:
 
   ```sh
   docker volume ls | grep _data       # Name prüfen, meist gbs-projekt_data
@@ -48,7 +59,7 @@ Reihenfolge beim Start:
   ```
 
   Alternativ in Docker Desktop unter „Volumes“ löschen.
-- **Windows:** Unter Docker Desktop für Windows kann der Bind-Mount den Import und die Datenbank deutlich verlangsamen, wenn das Repo auf einem Windows-Laufwerk (`C:\…`) liegt. Schneller ist es, das Repo im WSL-2-Dateisystem zu klonen (z. B. `~/gbs-projekt` in Ubuntu) und `docker compose` dort zu starten. Gemessen ist das nicht.
+- **Windows:** Unter Docker Desktop für Windows kann der Bind-Mount den Import und die Datenbank deutlich verlangsamen, wenn das Repo auf einem Windows-Laufwerk (`C:\…`) liegt. Schneller ist es, das Repo im WSL-2-Dateisystem zu klonen (z. B. `~/gbs-projekt` in Ubuntu) und `docker compose` dort zu starten. Beobachtet (Dezember 2026, Repo auf `C:\`): Allein die HTML-Konvertierung der 1,37 Mio. Texte lief mit etwa 8.700 Texten pro Minute (rund 2,5 Stunden), der ganze Import dauerte mehrere Stunden statt gut 35 Minuten. Einen Vergleichslauf im WSL-2-Dateisystem gibt es noch nicht.
 - **Feste Datenfassung:** Der Import lädt `RI_alles.csv` fest in der Fassung vom 2026-12-11 (gitlab-Commit `8ae81a60`, mit RI XIII H. 39/40). Der Dienst `fetch-script` ([db/import/fetch-import-script.sh](db/import/fetch-import-script.sh)) lädt diese Datei (333 MB) selbst mit Wiederholungen ins Volume `ri-data`, prüft ihre SHA-256-Summe und schreibt die URL im RAMEN-Skript auf die lokale Kopie um (`file:///ri/RI_alles-8ae81a60.csv`). Grund: Lud Neo4j die Datei per `LOAD CSV` direkt von gitlab, hielt es einen abgebrochenen Download für das Dateiende und brach den Import ab („null property value for 'uid' … which is the last row in the file“). Eine gültige Kopie in `ri-data` wird wiederverwendet; für einen frischen Download `docker volume rm gbs-projekt_ri-data`. Beim Ändern des Pins URL, Prüfsumme und Dateiname im Skript gemeinsam anpassen. Scheitert ein Download, stimmt die Prüfsumme nicht oder greift der Pin nicht mehr (URL upstream geändert), legt er kein Importskript ab. `setup` meldet den Grund dann nur, wenn ein Import nötig ist. Eine fertige Datenbank startet weiter. Grund für den Pin: Eine neue Fassung kann den Import brechen. So enthielt die Fassung vom 2026-12-10 (`ee185d4d`) Oxygen-Bearbeitungsmarken (`<?oxy_insert_start …?>`, z. B. in RCI Nördlingen n. 2037), an denen `atag.text.import.html` mit `Unknown node type: <!--?oxy_insert_end-->` scheiterte; `8ae81a60` entfernt sie und importiert vollständig (214.290 Regesten). Vorher war `182ce5fc` (Juni 2026, ohne H. 39/40) gepinnt; ältere geprüfte Werte in Aufgabe 1 und den MCP-Tests beziehen sich auf diese Fassung. Für RI XIII H. 33 und 35–40 enthält das Register `RI_013.xml` keine Einträge, diese Regesten haben keine Register-Entities. Die übrigen Quellen (Orte, Register) werden weiter live geladen. Den Pin erst ändern, wenn die neue Fassung nachweislich vollständig importiert.
 - **Tests** (brauchen Docker, laufen gegen Wegwerf-Container):
   - `db/import/test_import_once.sh`: Importsteuerung gegen ein Wegwerf-Neo4j, etwa 3 Minuten
@@ -102,7 +113,7 @@ docs: Schnittstelle MCP-Backend (#22)
 | Bereich | Prüfen |
 |---|---|
 | Frontend | `npm run lint` und `npm run build` ohne Fehler |
-| Backend | App startet mit `uv run uvicorn backend.main:app`; Linter und Tests folgen, sobald festgelegt |
+| Backend | App startet mit `uv run uvicorn backend.main:app`; Tests in `backend/` mit `uv run python -m unittest discover -s tests -v` (siehe [backend/README.md](backend/README.md)); MCP-Tests in `mcp/` mit `uv run pytest` (brauchen die Importdatenbank) |
 | DB / MCP | Betroffene Abfragen gegen die lokale Datenbank laufen lassen; die 10 Fragen aus Aufgabe 1 dürfen sich nicht verschlechtern |
 | Alle | Keine Secrets, keine Debug-Ausgaben, README aktualisiert, wenn sich Start oder Konfiguration ändert |
 
@@ -112,7 +123,7 @@ Eine CI gibt es noch nicht; die Prüfungen laufen lokal.
 
 ### Datenbank
 
-- Import-Skripte sind **idempotent** (`MERGE` über einen eindeutigen Schlüssel, kein `CREATE` für Bestandsdaten) und enthalten eine **Rückgängig-Abfrage**.
+- Import-Skripte sind **idempotent** (`MERGE` über einen eindeutigen Schlüssel, kein `CREATE` für Bestandsdaten) und enthalten eine **Rückgängig-Abfrage** (für die LLM-Ergänzung siehe Abschnitt 1).
 - Eigene Ergänzungen werden nur in die **eigene Instanz** importiert, nicht in fremde Datenbanken.
 - Annotationen aus der LLM-Extraktion tragen immer:
   - `source: 'llm'`, `model`, `prompt_version`, `status: 'unreviewed'`
@@ -124,7 +135,7 @@ Eine CI gibt es noch nicht; die Prüfungen laufen lokal.
 ### MCP-Server
 
 - Cypher-Abfragen beachten die Fallstricke aus [Aufgabe 2](aufgaben/aufgabe2_fallstricke.md), u. a. Chmel-Dubletten und mehrfache Registerverknüpfungen.
-- Der MCP-Server greift mit einem **Read-only-Benutzer** auf Neo4j zu.
+- Der MCP-Server soll mit einem **Read-only-Benutzer** auf Neo4j zugreifen (#12, noch offen). Bis dahin nutzt er `neo4j` (`NEO4J_USER` in `docker-compose.yml` und `mcp/.env.example`).
 - Tool-Namen, Parameter und Rückgabeformate sind Schnittstelle zum Backend: Änderungen nur in Absprache und mit Anpassung der Doku.
 
 ### Backend und Frontend
