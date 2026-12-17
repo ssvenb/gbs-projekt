@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { ChatMessage } from './components/ChatMessage'
+import type { TokenUsage } from './types/chat'
 import type { Source } from './types/source'
 import type { StreamEvent } from './types/stream'
 import type { TimelineBucket, TimelineLookupResponse, TimelineRegest, TimelineResult, Visualization } from './types/visualization'
@@ -47,17 +48,20 @@ function source(identifier: string, fields: Partial<Source> = {}): Source {
   }
 }
 
-function stream(answer: string, sources: Source[], visualization?: Visualization): Response {
+function sseFrame(event: string, data: unknown) {
+  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
+}
+
+function stream(answer: string, sources: Source[], visualization?: Visualization, usage?: TokenUsage): Response {
   const events: StreamEvent[] = [
     { event: 'answer_delta', data: { text: answer } },
     { event: 'sources', data: { sources } },
   ]
   if (visualization) events.push({ event: 'visualization', data: { visualization } })
+  if (usage) events.push({ event: 'usage', data: usage })
   events.push({ event: 'done', data: {} })
 
-  const frames = events.map((event) => (
-    `event: ${event.event}\ndata: ${JSON.stringify(event.data)}\n\n`
-  )).join('')
+  const frames = events.map((event) => sseFrame(event.event, event.data)).join('')
   const split = frames.indexOf('event: visualization') + 'event: visual'.length
   const encoder = new TextEncoder()
   const body = new ReadableStream({
@@ -86,7 +90,7 @@ function stubChat(...responses: Response[]) {
   return fetch
 }
 
-describe('chat sources', () => {
+describe('chat', () => {
   beforeEach(() => {
     Object.defineProperties(Element.prototype, {
       scrollTo: { configurable: true, value: vi.fn() },
@@ -100,6 +104,179 @@ describe('chat sources', () => {
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
     vi.unstubAllGlobals()
     vi.mocked(ChatMessage).mockClear()
+  })
+
+  describe('token usage', () => {
+    const preferenceKey = 'regesta-chatbot.show-token-usage'
+    const usage = { input_tokens: 25461, output_tokens: 1464, llm_calls: 3 }
+    const formattedUsage = '25.461 Input-Tokens · 1.464 Output-Tokens · 3 LLM-Aufrufe'
+
+    beforeEach(() => localStorage.removeItem(preferenceKey))
+    afterEach(() => {
+      localStorage.removeItem(preferenceKey)
+      vi.restoreAllMocks()
+    })
+
+    function openUsageSetting() {
+      fireEvent.click(screen.getByText('Einstellungen'))
+      return screen.getByRole<HTMLInputElement>('checkbox', { name: 'Token-Verbrauch anzeigen' })
+    }
+
+    function pendingStream() {
+      let controller!: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>
+      const body = new ReadableStream<Uint8Array<ArrayBuffer>>({
+        start(streamController) { controller = streamController },
+      })
+      const encoder = new TextEncoder()
+
+      return {
+        response: new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }),
+        write: (frames: string) => controller.enqueue(encoder.encode(frames)),
+        close: () => controller.close(),
+        abort: () => controller.error(new DOMException('Aborted', 'AbortError')),
+      }
+    }
+
+    async function waitForChatToFinish() {
+      await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false))
+    }
+
+    it('shows each reply’s own usage on demand after its sources, including safe fallback replies', async () => {
+      const fetch = stubChat(
+        stream('Erste Antwort', [source(FIRST, { cited: true })], undefined, usage),
+        stream(REJECTED, [], undefined, { input_tokens: null, output_tokens: 0, llm_calls: 1 }),
+        stream('Antwort vom älteren Server', []),
+      )
+      render(<App />)
+      const toggle = openUsageSetting()
+      expect(toggle.checked).toBe(false)
+
+      for (const [question, answer] of [
+        ['Erste Frage', 'Erste Antwort'],
+        ['Zweite Frage', REJECTED],
+        ['Dritte Frage', 'Antwort vom älteren Server'],
+      ]) {
+        send(question)
+        await screen.findByText(answer)
+        await waitForChatToFinish()
+      }
+      expect(screen.queryByText(/Input-Tokens/)).toBeNull()
+
+      fireEvent.click(toggle)
+      const firstMessage = screen.getByText('Erste Antwort').closest<HTMLElement>('.message')!
+      const metadata = within(firstMessage).getByText(formattedUsage)
+      const sources = within(firstMessage).getByRole('group', { name: 'Quellen' })
+      expect(sources.compareDocumentPosition(metadata) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(firstMessage.lastElementChild).toBe(metadata)
+      const fallbackMessage = screen.getByText(REJECTED).closest<HTMLElement>('.message')!
+      expect(within(fallbackMessage).queryByRole('group', { name: 'Quellen' })).toBeNull()
+      expect(fallbackMessage.lastElementChild?.textContent).toBe('Unbekannt Input-Tokens · 0 Output-Tokens · 1 LLM-Aufruf')
+      expect(screen.getAllByText(/Input-Tokens/)).toHaveLength(2)
+
+      fireEvent.click(toggle)
+      expect(screen.queryByText(/Input-Tokens/)).toBeNull()
+      fireEvent.click(toggle)
+      expect(within(firstMessage).getByText(formattedUsage)).toBeTruthy()
+      expect(screen.getAllByText(/Input-Tokens/)).toHaveLength(2)
+      expect(fetch.mock.calls.map(([url]) => url)).toEqual(Array(3).fill('/api/chat/stream'))
+    })
+
+    it('stores a split usage event without completing the stream before done', async () => {
+      const pending = pendingStream()
+      stubChat(pending.response)
+      render(<App />)
+      fireEvent.click(openUsageSetting())
+      send('Frage mit laufender Antwort')
+
+      const frame = sseFrame('usage', usage)
+      await act(async () => {
+        pending.write(sseFrame('answer_delta', { text: 'Laufende Antwort' }) + frame.slice(0, 20))
+        pending.write(frame.slice(20))
+      })
+      const current = vi.mocked(ChatMessage).mock.calls.findLast(([props]) => props.message.content === 'Laufende Antwort')
+      expect(current?.[0].message.usage).toEqual(usage)
+      expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(true)
+      expect(screen.queryByText(formattedUsage)).toBeNull()
+
+      await act(async () => {
+        pending.write(sseFrame('done', {}))
+        pending.close()
+      })
+      expect(await screen.findByText(formattedUsage)).toBeTruthy()
+      expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false)
+    })
+
+    it('restores the saved preference on reload and defaults to off for an invalid value', () => {
+      localStorage.setItem(preferenceKey, 'invalid')
+      const first = render(<App />)
+      const toggle = openUsageSetting()
+      expect(toggle.checked).toBe(false)
+      expect(document.getElementById(toggle.getAttribute('aria-describedby')!)?.textContent).toBe(
+        'Zeigt den Token-Verbrauch und die Anzahl der LLM-Aufrufe unter jeder Antwort an.',
+      )
+
+      fireEvent.click(toggle)
+      first.unmount()
+      const second = render(<App />)
+      const restored = openUsageSetting()
+      expect(restored.checked).toBe(true)
+      fireEvent.click(restored)
+      second.unmount()
+      render(<App />)
+      expect(openUsageSetting().checked).toBe(false)
+    })
+
+    it('ignores malformed optional frames while continuing to render the answer', async () => {
+      const malformed = 'event: usage\ndata: {\n\n' +
+        sseFrame('usage', { ...usage, output_tokens: '1464' }) +
+        sseFrame('usage', { ...usage, llm_calls: -1 }) +
+        sseFrame('usage', { output_tokens: 0, llm_calls: 1 })
+      stubChat(new Response(
+        sseFrame('answer_delta', { text: 'Erster ' }) + malformed +
+        sseFrame('answer_delta', { text: 'und zweiter Teil' }) + sseFrame('done', {}),
+        { headers: { 'Content-Type': 'text/event-stream' } },
+      ))
+      render(<App />)
+      fireEvent.click(openUsageSetting())
+      send('Frage mit fehlerhaften Metadaten')
+
+      expect(await screen.findByText('Erster und zweiter Teil')).toBeTruthy()
+      await waitForChatToFinish()
+      expect(screen.queryByText(/Input-Tokens/)).toBeNull()
+    })
+
+    it('hides usage for an error-only reply even if the stream delivers done', async () => {
+      stubChat(new Response(
+        sseFrame('usage', usage) + sseFrame('error', { message: 'Die Anfrage ist fehlgeschlagen.' }) + sseFrame('done', {}),
+        { headers: { 'Content-Type': 'text/event-stream' } },
+      ))
+      render(<App />)
+      fireEvent.click(openUsageSetting())
+      send('Frage mit Fehler')
+
+      expect(await screen.findByText('Die Anfrage ist fehlgeschlagen.')).toBeTruthy()
+      await waitForChatToFinish()
+      expect(screen.queryByText(formattedUsage)).toBeNull()
+    })
+
+    it('hides received usage when an incomplete reply is cancelled', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const pending = pendingStream()
+      stubChat(pending.response)
+      render(<App />)
+      fireEvent.click(openUsageSetting())
+      send('Frage mit Abbruch')
+
+      await act(async () => {
+        pending.write(sseFrame('answer_delta', { text: 'Teilantwort' }) + sseFrame('usage', usage))
+      })
+      expect(await screen.findByText('Teilantwort')).toBeTruthy()
+      await act(async () => pending.abort())
+
+      expect(await screen.findByText('Die Verbindung wurde unterbrochen.')).toBeTruthy()
+      await waitForChatToFinish()
+      expect(screen.queryByText(formattedUsage)).toBeNull()
+    })
   })
 
   it('associates streamed visualization pages with their own assistant message', async () => {

@@ -3,6 +3,12 @@ import type { Source } from './source'
 import type { AgentActivity } from './agent'
 import type { Visualization } from './visualization'
 
+export interface TokenUsage {
+  input_tokens: number | null
+  output_tokens: number | null
+  llm_calls: number
+}
+
 export type Message = {
   id: string
   role: 'user' | 'assistant'
@@ -12,4 +18,6 @@ export type Message = {
   activities?: AgentActivity[]
   visualization?: Visualization
   isStreaming?: boolean
+  completionStatus?: 'completed' | 'failed'
+  usage?: TokenUsage
 }
