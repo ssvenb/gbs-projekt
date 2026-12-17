@@ -55,7 +55,11 @@ DateTo = Annotated[
 ]
 Place = Annotated[
     str | None,
-    Field(description="Normierter Ausstellungsort, genauer Name, z. B. \"Frankfurt am Main\"."),
+    Field(
+        description="Normierter Ausstellungsort (wo die Urkunde ausgestellt wurde), genauer Name, z. B. "
+        "\"Frankfurt am Main\". Für Orte, die im Regest nur erwähnt werden (Empfänger, Versammlungen), "
+        "text verwenden."
+    ),
 ]
 Limit = Annotated[int, Field(ge=1, le=100, description="Höchstzahl der Einträge (1–100).")]
 Offset = Annotated[int, Field(ge=0, description="Anzahl der übersprungenen Einträge, zum Blättern.")]

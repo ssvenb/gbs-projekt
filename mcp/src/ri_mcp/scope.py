@@ -60,12 +60,12 @@ PLACE_FILTER: LiteralString = """
     WHERE toLower(p.label) = toLower($place) })
 """
 
-# Normierte Ausstellungsorte in RI XIII, deren Name $stem enthält, häufigste zuerst (Vorschläge,
-# wenn `place` nichts trifft).
+# Andere normierte Ausstellungsorte in RI XIII, deren Name $stem enthält, häufigste zuerst
+# (Vorschläge, wenn `place` nichts trifft).
 PLACE_SUGGESTIONS: LiteralString = """
 MATCH (:Department {label: 'RI13'})<-[:PART_OF]-(:Volume)<-[:PART_OF]-(r:Regesta)
       -[:HAS_ANNOTATION]->(:Annotation {type: 'ri:placeOfIssue'})-[:REFERS_TO]->(p:Place)
-WHERE p.label <> '-' AND toLower(p.label) CONTAINS toLower($stem)
+WHERE p.label <> '-' AND toLower(p.label) CONTAINS toLower($stem) AND toLower(p.label) <> toLower($place)
 RETURN p.label AS place, count(DISTINCT r) AS regesta
 ORDER BY regesta DESC, place LIMIT 10
 """
@@ -161,7 +161,7 @@ async def place_suggestions(place: str | None) -> list[str]:
     """Ähnliche normierte Ausstellungsorte, wenn `place` keinen Treffer hat."""
     if place is None:
         return []
-    rows = await db.aread(PLACE_SUGGESTIONS, stem=place_stem(place))
+    rows = await db.aread(PLACE_SUGGESTIONS, stem=place_stem(place), place=place.strip())
     return [r["place"] for r in rows]
 
 

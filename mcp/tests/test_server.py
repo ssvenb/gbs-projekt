@@ -331,7 +331,7 @@ async def test_search_place_without_hits_suggests_places(server, fake_db):
         data = payload(await client.call_tool("search_regesta", {"place": "Neustadt (Wiener), Stadt"}))
     assert data["total"] == 0 and data["items"] == []
     assert data["place_suggestions"] == ["Wiener Neustadt", "Neustadt"]
-    assert calls[-1][1]["stem"] == "Neustadt"
+    assert calls[-1][1]["stem"] == "Neustadt" and calls[-1][1]["place"] == "Neustadt (Wiener), Stadt"
 
 
 async def test_regesta_by_entity_date_filter(server, fake_db):  # Zeitraum wie MCP-018, MCP-025

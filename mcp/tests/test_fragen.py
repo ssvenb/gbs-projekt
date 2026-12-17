@@ -402,3 +402,8 @@ async def test_co_recipients_all_roles():
     )
     assert every["total"] > 0 and all(i["type"] == "Person" for i in every["items"])
     assert every["items"][0]["count"] >= only["items"][0]["count"]
+
+
+async def test_place_suggestions_skip_the_place_itself():
+    data = await call("search_regesta", place="Frankfurt am Main", date_from="1441", date_to="1441")
+    assert data["total"] == 0 and "Frankfurt am Main" not in data["place_suggestions"]
