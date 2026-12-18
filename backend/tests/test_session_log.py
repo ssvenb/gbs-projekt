@@ -46,6 +46,8 @@ class SessionEntryTest(unittest.TestCase):
         e = entry()
         visualization = Visualization.model_validate({"map": [MAP], "timeline": []})
         for event in (
+            format_sse("reasoning_delta", TextDelta(text="Erst suchen, ")),
+            format_sse("reasoning_delta", TextDelta(text="dann antworten.")),
             format_sse("answer_delta", TextDelta(text="Siehe ")),
             format_sse("answer_delta", TextDelta(text="[RI XIII] H. 4 n. 41.")),
             format_sse("sources", SourcesData(sources=[SOURCE])),
@@ -56,6 +58,7 @@ class SessionEntryTest(unittest.TestCase):
         data = e.to_dict("completed", USAGE)
 
         self.assertEqual(data["answer"], "Siehe [RI XIII] H. 4 n. 41.")
+        self.assertEqual(data["reasoning"], "Erst suchen, dann antworten.")
         self.assertIsNone(data["error"])
         self.assertEqual(data["sources"], [
             {"identifier": SOURCE.identifier, "url": SOURCE.url, "cited": True},

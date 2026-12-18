@@ -48,12 +48,16 @@ class SessionEntry:
         self._started = time.monotonic()
         self.tool_calls: list[dict[str, Any]] = []
         self._answer_parts: list[str] = []
+        self._reasoning_parts: list[str] = []
         self.error: str | None = None
         self.sources: list[dict[str, Any]] = []
         self.visualization = {"map": 0, "timeline": 0}
 
     def record_tool(self, name: str, raw_arguments: str, status: str) -> None:
         self.tool_calls.append({"name": name, "arguments": _arguments(raw_arguments), "status": status})
+
+    def record_reasoning(self, text: str) -> None:
+        self._reasoning_parts.append(text)
 
     def record_response(self, response: ChatResponse) -> None:
         self._answer_parts = [response.answer]
@@ -67,7 +71,7 @@ class SessionEntry:
         """Read the answer from the backend's own SSE events (event: …, data: …)."""
         name, _, data = event.strip().partition("\n")
         name = name.removeprefix("event: ")
-        if name not in ("answer_delta", "sources", "visualization", "error"):
+        if name not in ("answer_delta", "reasoning_delta", "sources", "visualization", "error"):
             return
         try:
             self._observe(name, json.loads(data.removeprefix("data: ")))
@@ -78,6 +82,8 @@ class SessionEntry:
     def _observe(self, name: str, payload: dict[str, Any]) -> None:
         if name == "answer_delta":
             self._answer_parts.append(payload["text"])
+        elif name == "reasoning_delta":
+            self.record_reasoning(payload["text"])
         elif name == "sources":
             self.sources = [_source(Source.model_validate(s)) for s in payload["sources"]]
         elif name == "visualization":
@@ -94,6 +100,7 @@ class SessionEntry:
             "model": self.model,
             "question": self.question,
             "answer": "".join(self._answer_parts) if self._answer_parts else None,
+            "reasoning": "".join(self._reasoning_parts) or None,
             "error": self.error,
             "outcome": outcome,
             "tool_calls": self.tool_calls,

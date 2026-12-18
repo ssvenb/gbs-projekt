@@ -271,6 +271,10 @@ class RegestaAgent:
                 usage.record_call(completion.usage if completion is not None else None)
 
             response = completion.message
+            extra = response.model_extra or {}
+            reasoning = extra.get("reasoning_content") or extra.get("reasoning")
+            if usage.session is not None and isinstance(reasoning, str) and reasoning:
+                usage.session.record_reasoning(reasoning)
             if not response.tool_calls:
                 draft = response.content or ""
                 if not corrected:
@@ -376,9 +380,11 @@ class RegestaAgent:
 
                         # Provider-specific reasoning, if available.
                         extra = delta.model_extra or {}
+                        # vLLM names it reasoning_content, newer versions (GWDG) reasoning.
                         reasoning = (
                             getattr(delta, "reasoning_content", None)
                             or extra.get("reasoning_content")
+                            or extra.get("reasoning")
                         )
 
                         if isinstance(reasoning, str) and reasoning:

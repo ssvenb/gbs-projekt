@@ -90,8 +90,9 @@ def completion_response(message, streaming, usage_reports=()):
     content = message["content"]
     midpoint = len(content) // 2
     deltas = [{"role": "assistant", "content": content[:midpoint]}, {"content": content[midpoint:]}]
-    if "reasoning_content" in message:
-        deltas[0]["reasoning_content"] = message["reasoning_content"]
+    for key in ("reasoning_content", "reasoning"):
+        if key in message:
+            deltas[0][key] = message[key]
     for index, tool in enumerate(calls):
         name = tool["function"]["name"]
         arguments = tool["function"]["arguments"]
@@ -1119,7 +1120,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         def reply(messages):
             if len(messages) == 2:
                 return tool_turn(tool_call("records", "load_records", {"heft": "4"}))
-            return {"content": answer}
+            # GWDG sends the reasoning as `reasoning`, not `reasoning_content`.
+            return {"content": answer, "reasoning": "Quelle zitieren."}
 
         with tempfile.TemporaryDirectory() as tmp, patch.object(settings, "session_log", True), \
                 patch.object(settings, "session_log_dir", tmp):
@@ -1135,6 +1137,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         for question in data["questions"]:
             self.assertEqual(question["question"], QUESTION)
             self.assertEqual(question["answer"], answer)
+            self.assertEqual(question["reasoning"], "Quelle zitieren.")
             self.assertEqual(question["model"], "test-model")
             self.assertEqual(question["outcome"], "completed")
             self.assertEqual(question["tool_calls"], [
