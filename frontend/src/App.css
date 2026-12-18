@@ -698,6 +698,12 @@ button.source-link {
   font-weight: 600;
 }
 
+/* Leaflet sizes the popup to its content; without a minimum width the label column collapses. */
+.map-popup {
+  min-width: 240px;
+  overflow-wrap: normal;
+}
+
 .map-missing summary {
   cursor: pointer;
 }
