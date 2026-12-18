@@ -22,6 +22,13 @@ ROLES = [
 ENTITY_TYPES = ["Person", "Place", "Thing", "Event"]
 SOURCES = ["register", "llm", "manual"]
 GROUP_BY = ["year", "decade", "place", "role"]
+# Rechtsakte der LLM-Ergänzung, Vokabular v2 (extraction/src/extraction/vocab_v2.json, #42).
+LEGAL_ACTS = [
+    "communication", "mandate", "summons", "receipt", "privilege_confirmation", "privilege_grant",
+    "credential", "request", "commission", "prohibition", "appointment", "ban_enforcement",
+    "public_peace", "enfeoffment", "consent", "ban_release", "treaty", "judgment", "sale",
+    "pledge_debt", "protection", "ennoblement", "other",
+]
 
 # Erlaubte Werte bzw. Format je Parameter, für die Fehlermeldung (MCP-021).
 ALLOWED: dict[str, str] = {
@@ -40,6 +47,7 @@ ALLOWED: dict[str, str] = {
     "source": "Liste aus " + ", ".join(SOURCES),
     "group_by": ", ".join(GROUP_BY) + " (role nur zusammen mit entity_uuid)",
     "include_subentries": "true oder false",
+    "act": "Liste aus " + ", ".join(LEGAL_ACTS),
 }
 
 
