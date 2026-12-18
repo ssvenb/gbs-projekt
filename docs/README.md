@@ -7,5 +7,6 @@
 - [Demo-Drehbuch](demo_drehbuch.md)
 - [Testprotokoll: zehn Fragen mit vier Sprachmodellen](testprotokoll_34.md)
 - [Datenqualität](../db/datenqualitaet/)
+- [Abfragen auf die LLM-Ergänzung (Fragen 3, 7, 10)](../db/abfragen_ergaenzung.md)
 - [Mitarbeit und lokale Umgebung](../CONTRIBUTING.md)
 - [Backend](../backend/README.md), [Frontend](../frontend/README.md) und [Extraktion](../extraction/README.md)
