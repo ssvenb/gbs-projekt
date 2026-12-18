@@ -143,6 +143,7 @@ Eine CI gibt es noch nicht; die Prüfungen laufen lokal.
 - Jede Aussage im Chatbot nennt ihre **Quelle** (Regest-Signatur). Aussagen ohne Beleg werden nicht als Fakt ausgegeben.
 - Herkunft bleibt sichtbar: „laut Register“ vs. „vom Sprachmodell erschlossen (ungeprüft)“; Wikidata-Daten sind als **extern** gekennzeichnet.
 - Der LLM-Dienst ist über `.env` umschaltbar; keine Zugangsdaten im Code.
+- Sitzungsprotokolle (`SESSION_LOG=true`, #116) landen in `logs/sessions/` und gehören nicht ins Repo. Im Unterricht bleibt das Protokoll aus, solange die Speicherung der Schülerfragen nicht geklärt ist.
 
 ## 8. Was nicht ins Repo gehört
 

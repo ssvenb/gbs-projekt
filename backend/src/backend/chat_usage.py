@@ -5,6 +5,7 @@ from typing import Literal, Self
 from uuid import uuid4
 
 from backend.models import ChatTokenUsage
+from backend.session_log import SessionEntry, write_session_entry
 from backend.token_usage import LLMTokenUsage, RequestTokenUsage
 
 
@@ -21,13 +22,24 @@ def _known_or_unknown(value: int | None) -> int | str:
 class ChatUsage:
     """Record logical LLM calls and emit one summary for a chat request."""
 
-    def __init__(self, mode: Literal["streaming", "non_streaming"], model: str | None) -> None:
+    def __init__(
+        self,
+        mode: Literal["streaming", "non_streaming"],
+        model: str | None,
+        *,
+        session_id: str | None = None,
+        question: str = "",
+    ) -> None:
         self._request_id = uuid4().hex
         self._mode = mode
         self._model = model or "unknown"
         self._tokens = RequestTokenUsage()
         self.outcome: ChatOutcome = "completed"
         self._finished = False
+        # Filled while the request runs and written when it finishes (#116).
+        self.session: SessionEntry | None = (
+            SessionEntry(session_id, question, mode, self._model) if session_id else None
+        )
 
     def __enter__(self) -> Self:
         return self
@@ -86,3 +98,7 @@ class ChatUsage:
             _known_or_unknown(self._tokens.output_tokens_subtotal),
             outcome if outcome is not None else self.outcome,
         )
+        if self.session is not None:
+            write_session_entry(
+                self.session, outcome if outcome is not None else self.outcome, self.public_usage()
+            )

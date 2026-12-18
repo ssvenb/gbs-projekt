@@ -187,6 +187,14 @@ Die Prüfung vergleicht Signaturen aus der sichtbaren Markdown-Antwort mit den S
 - Unmarkierte Folgeeinträge brauchen eine erkennbare Listengrenze. Datums- und Mengenangaben mit erkennbarer Schreibweise werden ausgelassen. Satzgrenzen, freie Prosa und Klammerzusätze mit eigenen Regestverweisen unterbrechen die Vererbung. Angaben wie `Regest Nr. 41` oder ein erkennbares `Nr. 41` ohne eindeutigen Bezug werden als mehrdeutig verworfen.
 - Die Signatur `H. 35 n. 117a–c` kennzeichnet einen einzelnen Datensatz. Andere Bereiche werden nur akzeptiert, wenn sie als eigene vollständige Signatur im Ergebnis vorkommen. Lose Zahlen außerhalb einer erkannten Liste, frei formulierte Siglen und reine URLs oder URNs dienen nicht als Signaturbeleg. Die Prüfung kontrolliert Signaturen, keine einzelnen historischen Aussagen.
 
+## Sitzungsprotokoll
+
+Mit `SESSION_LOG=true` in `backend/.env` schreibt das Backend jede Chat-Sitzung in eine JSON-Datei (#116). Das Frontend erzeugt beim Laden der Seite eine Sitzungs-ID und schickt sie als `session_id` mit jeder Frage an `/api/chat` und `/api/chat/stream`. Anfragen ohne `session_id` werden nicht protokolliert, eine ungültige ID (erlaubt: Buchstaben, Ziffern, `-`, 8–64 Zeichen) beantwortet das Backend mit 422.
+
+Die Datei liegt unter `logs/sessions/<datum>/<sitzungs-id>.json` (Verzeichnis über `SESSION_LOG_DIR`, in Docker als Volume `./logs/sessions` im Projektordner). Sie enthält alle Fragen der Sitzung in Reihenfolge, jeweils mit Zeitpunkt, Dauer, Modus, Modell, Frage, Antwort bzw. Fehlermeldung, Ausgang (`completed`, `rejected`, `round_limit`, `failed`, `cancelled`), Tool-Aufrufen mit Argumenten und Status, Quellen (Signatur, Link, zitiert), Zahl der Karten und Zeitleisten und Tokenverbrauch. Zugangsdaten stehen nicht darin. Kann die Datei nicht geschrieben werden, steht eine Warnung im Log, die Antwort bleibt unberührt.
+
+Standard ist `SESSION_LOG=false`. In der Unterrichtsstunde bleibt das Protokoll aus, solange nicht mit Lehrkraft bzw. Schule geklärt ist, ob die Fragen der Schüler gespeichert werden dürfen.
+
 ## Token-Verbrauch im Chat
 
 Das Backend erfasst für `/api/chat` und `/api/chat/stream` die vom LLM-Dienst gemeldeten `prompt_tokens` und `completion_tokens`. Pro Chat-Anfrage summiert es die Werte aller LLM-Aufrufe, einschließlich der Tool-Runden und des Aufrufs für die abschließende Antwort. Eine Runde kann mehrere MCP-Tool-Aufrufe enthalten. Der Zähler erhöht sich beim nächsten Modellaufruf.

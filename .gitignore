@@ -9,5 +9,7 @@ __pycache__/
 !.env.example
 # Neo4j data (bind mount of the compose service neo4j)
 db/neo4j-data/
+# Chat session logs (backend SESSION_LOG, #116)
+logs/
 
 .vscode/

@@ -5,6 +5,8 @@ from backend.visualization import Visualization
 
 class ChatRequest(BaseModel):
     message: str
+    # Chosen by the frontend once per page load; only letters, digits and dashes (file name).
+    session_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9-]{8,64}$")
 
 
 class SourceText(BaseModel):
