@@ -235,9 +235,14 @@ class RegestaAgent:
         response = await self.chat_response(question)
         return response.answer, response.sources
 
-    async def chat_response(self, question: str) -> ChatResponse:
-        with ChatUsage("non_streaming", getattr(self.llm, "model", None)) as usage:
-            return await self._chat_response(question, usage)
+    async def chat_response(self, question: str, *, session_id: str | None = None) -> ChatResponse:
+        with ChatUsage(
+            "non_streaming", getattr(self.llm, "model", None), session_id=session_id, question=question,
+        ) as usage:
+            response = await self._chat_response(question, usage)
+            if usage.session is not None:
+                usage.session.record_response(response)
+            return response
 
     async def _chat_response(self, question: str, usage: ChatUsage) -> ChatResponse:
         messages: list[ChatCompletionMessageParam] = [
@@ -299,11 +304,13 @@ class RegestaAgent:
 
             for call in response.tool_calls:
                 if call.type == "function":
-                    content, data, _ = await self._execute_tool(
+                    content, data, status = await self._execute_tool(
                         call.function.name,
                         call.function.arguments,
                         available_tools,
                     )
+                    if usage.session is not None:
+                        usage.session.record_tool(call.function.name, call.function.arguments, status)
                     if data is not None:
                         has_evidence = True
                         sources.add(data)
@@ -327,6 +334,8 @@ class RegestaAgent:
         with usage:
             async with aclosing(self._stream_chat(question, usage)) as events:
                 async for event in events:
+                    if usage.session is not None:
+                        usage.session.observe_event(event)
                     yield event
 
     async def _stream_chat(self, question: str, usage: ChatUsage) -> AsyncGenerator[str]:
@@ -480,6 +489,8 @@ class RegestaAgent:
                     call["arguments"],
                     available_tools,
                 )
+                if usage.session is not None:
+                    usage.session.record_tool(name, call["arguments"], status)
                 if data is not None:
                     has_evidence = True
                     sources.add(data)

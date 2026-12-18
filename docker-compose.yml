@@ -118,6 +118,9 @@ services:
         required: false
     environment:
       MCP_NEO4J_URL: http://mcp:8001/mcp/
+    # Session logs (SESSION_LOG=true in backend/.env, #116), kept in the project folder.
+    volumes:
+      - ./logs/sessions:/app/logs/sessions
     extra_hosts:
       - "host.docker.internal:host-gateway"
 

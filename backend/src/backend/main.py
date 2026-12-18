@@ -49,11 +49,13 @@ async def health():
 
 @app.post("/api/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
-    return await agent.chat_response(request.message)
+    return await agent.chat_response(request.message, session_id=request.session_id)
 
 @app.post("/api/chat/stream")
 async def chat_stream(request: ChatRequest):
-    usage = ChatUsage("streaming", getattr(agent.llm, "model", None))
+    usage = ChatUsage(
+        "streaming", getattr(agent.llm, "model", None), session_id=request.session_id, question=request.message,
+    )
     return ChatStreamingResponse(agent.stream_chat(request.message, usage=usage), usage)
 
 @app.post("/api/timeline/regesta", response_model=TimelineLookupResponse)

@@ -2,7 +2,9 @@ import asyncio
 import json
 import os
 import shlex
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import AsyncMock, call, patch
 
 import httpx
@@ -17,6 +19,7 @@ with patch.dict(os.environ, {
     "MCP_NEO4J_URL": "http://mcp.test/mcp/",
 }):
     from backend.agent import INVALID_TOOL_CALL_MESSAGE, MAX_TOOL_ROUNDS, UNVERIFIED_ANSWER
+    from backend.config import settings
     from backend.main import agent, app, chat_stream
     from backend.mcp_client import MCPClient
     from backend.models import ChatRequest, Source
@@ -138,7 +141,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         model.start()
         self.addCleanup(model.stop)
 
-    async def request_chat(self, streaming, reply, *, usage_by_round=(), fallback_first_round=False):
+    async def request_chat(self, streaming, reply, *, usage_by_round=(), fallback_first_round=False, session_id=None):
         requests = []
 
         def respond(request):
@@ -165,7 +168,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     transport=httpx.ASGITransport(app=app), base_url="http://backend.test",
                 ) as client:
                     path = "/api/chat/stream" if streaming else "/api/chat"
-                    response = await client.post(path, json={"message": QUESTION})
+                    payload = {"message": QUESTION} | ({"session_id": session_id} if session_id else {})
+                    response = await client.post(path, json=payload)
 
         self.assertEqual(response.status_code, 200)
         self.mcp.list_tools.assert_awaited_once()
@@ -1106,3 +1110,48 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 self.mcp.call_tool.return_value = CallToolResult(content=[], structured_content=result)
                 response, _ = await self.request_chat(streaming, reply)
                 self.assert_answer(streaming, response, answer, visualization={"map": [], "timeline": [result]})
+
+    async def test_session_log_records_both_endpoints_in_one_file(self):
+        session = "3f2b8c1e-5d6a-4e7f-9a0b-1c2d3e4f5a6b"
+        source = {"identifier": "[RI XIII] H. 4 n. 41", "url": "https://www.regesta-imperii.de/id/41"}
+        answer = "Siehe [RI XIII] H. 4 n. 41."
+
+        def reply(messages):
+            if len(messages) == 2:
+                return tool_turn(tool_call("records", "load_records", {"heft": "4"}))
+            return {"content": answer}
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(settings, "session_log", True), \
+                patch.object(settings, "session_log_dir", tmp):
+            for streaming in (False, True):
+                self.mcp.call_tool.return_value = CallToolResult(content=[], structured_content={"items": [source]})
+                await self.request_chat(streaming, reply, session_id=session)
+            files = list(Path(tmp).rglob("*.json"))
+            self.assertEqual([f.name for f in files], [f"{session}.json"])
+            data = json.loads(files[0].read_text(encoding="utf-8"))
+
+        self.assertEqual(data["session_id"], session)
+        self.assertEqual([q["mode"] for q in data["questions"]], ["non_streaming", "streaming"])
+        for question in data["questions"]:
+            self.assertEqual(question["question"], QUESTION)
+            self.assertEqual(question["answer"], answer)
+            self.assertEqual(question["model"], "test-model")
+            self.assertEqual(question["outcome"], "completed")
+            self.assertEqual(question["tool_calls"], [
+                {"name": "load_records", "arguments": {"heft": "4"}, "status": "success"},
+            ])
+            self.assertEqual(question["sources"], [{**source, "cited": True}])
+            self.assertEqual(question["usage"]["llm_calls"], 2)
+            self.assertNotIn("test-key", json.dumps(question))
+
+    async def test_session_log_needs_a_session_id(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(settings, "session_log", True), \
+                patch.object(settings, "session_log_dir", tmp):
+            await self.request_chat(False, lambda messages: {"content": "Keine Quelle."})
+            self.assertEqual(list(Path(tmp).rglob("*.json")), [])
+
+    async def test_invalid_session_id_is_rejected(self):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://backend.test") as client:
+            for path in ("/api/chat", "/api/chat/stream"):
+                response = await client.post(path, json={"message": QUESTION, "session_id": "../../etc"})
+                self.assertEqual(response.status_code, 422, path)

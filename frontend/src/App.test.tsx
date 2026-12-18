@@ -244,7 +244,7 @@ describe('chat', () => {
       fireEvent.click(toggle)
       expect(screen.queryByText(formattedUsage)).toBeNull()
       expect(fetch).toHaveBeenCalledTimes(1)
-      expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ message: 'Frage ohne Speicherzugriff' })
+      expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ message: 'Frage ohne Speicherzugriff', session_id: expect.any(String) })
     })
 
     it('preserves zero input tokens and independently unknown output tokens', async () => {
