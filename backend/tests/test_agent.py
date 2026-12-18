@@ -966,6 +966,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         }
         source = {"identifier": "[RI XIII] H. 4 n. 41", "url": "https://www.regesta-imperii.de/id/1442-08-14_41"}
         answer = "Siehe [RI XIII] H. 4 n. 41."
+        listed = [{"identifier": f"[RI XIII] H. 4 n. {n}", "url": f"https://www.regesta-imperii.de/id/{n}"}
+                  for n in (50, 51)]
 
         def reply(messages):
             if len(messages) == 2:
@@ -997,11 +999,22 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     CallToolResult(content=[], structured_content=map_without_places),
                     CallToolResult(content=[TextContent(type="text", text=json.dumps(decade_counts))]),
                     CallToolResult(content=[], structured_content={"items": [source]}),
+                    # Regesta behind the map and timeline counts, loaded after the answer (#110).
+                    CallToolResult(content=[], structured_content={"items": [source]}),
+                    CallToolResult(content=[], structured_content={"items": [listed[0]]}),
+                    CallToolResult(content=[TextContent(type="text", text=json.dumps({"items": [listed[1]]}))]),
                 ]
                 with self.assertLogs(USAGE_LOGGER, level="INFO") as logs:
                     response, requests = await self.request_chat(streaming, reply)
-                self.assert_answer(streaming, response, answer, [Source(**source, cited=True)], expected)
-                self.assertEqual(self.mcp.call_tool.await_count, 5)
+                self.assert_answer(streaming, response, answer, [
+                    Source(**source, cited=True), *(Source(**record) for record in listed),
+                ], expected)
+                scope = {key: DATE_QUERY[key] for key in ("heft", "date_from", "date_to")}
+                self.assertEqual(self.mcp.call_tool.await_args_list[5:], [
+                    call("search_regesta", {**scope, "limit": 100, "offset": 0}),
+                    call("search_regesta", {**scope, "heft": "5", "limit": 99, "offset": 0}),
+                    call("search_regesta", {**scope, "place": "Frankfurt am Main", "limit": 98, "offset": 0}),
+                ])
                 self.assertEqual(len(requests), 3)
                 unknown = "unknown"
                 attempts = 1 if streaming else unknown
