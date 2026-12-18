@@ -26,6 +26,7 @@ from backend.stream_events import (
     format_sse,
 )
 from backend.visualization import Visualization, collect_visualization
+from backend.visualization_sources import load_visualization_sources, merge_sources
 
 logger = logging.getLogger(__name__)
 
@@ -224,6 +225,12 @@ class RegestaAgent:
             )
         return content, data, "success"
 
+    async def _with_visualization_sources(self, response: ChatResponse) -> ChatResponse:
+        if response.answer == REJECTED_ANSWER:
+            return response
+        extra = await load_visualization_sources(self.mcp, response.visualization)
+        return response.model_copy(update={"sources": merge_sources(response.sources, extra)})
+
     async def chat_with_sources(self, question: str) -> tuple[str, list[Source]]:
         response = await self.chat_response(question)
         return response.answer, response.sources
@@ -266,7 +273,9 @@ class RegestaAgent:
                         corrected = True
                         messages.extend(correction)
                         continue
-                final = _final_response(draft, has_evidence, sources, visualization, usage.public_usage())
+                final = await self._with_visualization_sources(
+                    _final_response(draft, has_evidence, sources, visualization, usage.public_usage())
+                )
                 if final.answer == REJECTED_ANSWER:
                     usage.outcome = "rejected"
                 return final
@@ -414,7 +423,9 @@ class RegestaAgent:
                         corrected = True
                         messages.extend(correction)
                         continue
-                response = _final_response(draft, has_evidence, sources, visualization, usage.public_usage())
+                response = await self._with_visualization_sources(
+                    _final_response(draft, has_evidence, sources, visualization, usage.public_usage())
+                )
                 if response.answer == REJECTED_ANSWER:
                     usage.outcome = "rejected"
                 yield format_sse("answer_delta", TextDelta(text=response.answer))
