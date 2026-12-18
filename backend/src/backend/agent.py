@@ -314,7 +314,7 @@ class RegestaAgent:
                         available_tools,
                     )
                     if usage.session is not None:
-                        usage.session.record_tool(call.function.name, call.function.arguments, status)
+                        usage.session.record_tool(call.function.name, call.function.arguments, status, content)
                     if data is not None:
                         has_evidence = True
                         sources.add(data)
@@ -496,7 +496,7 @@ class RegestaAgent:
                     available_tools,
                 )
                 if usage.session is not None:
-                    usage.session.record_tool(name, call["arguments"], status)
+                    usage.session.record_tool(name, call["arguments"], status, content)
                 if data is not None:
                     has_evidence = True
                     sources.add(data)

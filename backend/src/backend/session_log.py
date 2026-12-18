@@ -2,7 +2,7 @@
 
 One file per session, logs/sessions/<date>/<session id>.json, with every question of the session
 in order. Writing is switched on with SESSION_LOG; a failure is only logged and never reaches
-the user. Tool arguments and answers are stored, credentials are not.
+the user. Tool arguments, tool results and answers are stored, credentials are not.
 """
 
 import json
@@ -25,7 +25,7 @@ SESSION_ID_PATTERN = r"^[A-Za-z0-9-]{8,64}$"
 _lock = threading.Lock()
 
 
-def _arguments(raw: str) -> object:
+def _json_or_text(raw: str) -> object:
     try:
         return json.loads(raw)
     except ValueError:
@@ -53,8 +53,12 @@ class SessionEntry:
         self.sources: list[dict[str, Any]] = []
         self.visualization = {"map": 0, "timeline": 0}
 
-    def record_tool(self, name: str, raw_arguments: str, status: str) -> None:
-        self.tool_calls.append({"name": name, "arguments": _arguments(raw_arguments), "status": status})
+    def record_tool(self, name: str, raw_arguments: str, status: str, result: str) -> None:
+        """result is the tool answer as the LLM got it."""
+        self.tool_calls.append({
+            "name": name, "arguments": _json_or_text(raw_arguments), "status": status,
+            "result": _json_or_text(result),
+        })
 
     def record_reasoning(self, text: str) -> None:
         self._reasoning_parts.append(text)

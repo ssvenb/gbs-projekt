@@ -32,14 +32,16 @@ def entry(question="Was regelte der Landfrieden?"):
 class SessionEntryTest(unittest.TestCase):
     def test_collects_tool_calls_with_parsed_or_raw_arguments(self):
         e = entry()
-        e.record_tool("get_regest", '{"identifier": "[RI XIII] H. 4 n. 41"}', "success")
-        e.record_tool("search_regesta", "{kaputt", "error")
+        e.record_tool("get_regest", '{"identifier": "[RI XIII] H. 4 n. 41"}', "success", '{"items": []}')
+        e.record_tool("search_regesta", "{kaputt", "error", "Der Tool-Aufruf ist fehlgeschlagen.")
 
         data = e.to_dict("completed", USAGE)
 
         self.assertEqual(data["tool_calls"], [
-            {"name": "get_regest", "arguments": {"identifier": "[RI XIII] H. 4 n. 41"}, "status": "success"},
-            {"name": "search_regesta", "arguments": "{kaputt", "status": "error"},
+            {"name": "get_regest", "arguments": {"identifier": "[RI XIII] H. 4 n. 41"}, "status": "success",
+             "result": {"items": []}},
+            {"name": "search_regesta", "arguments": "{kaputt", "status": "error",
+             "result": "Der Tool-Aufruf ist fehlgeschlagen."},
         ])
 
     def test_reads_answer_sources_and_visualization_from_the_stream(self):

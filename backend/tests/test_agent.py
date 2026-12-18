@@ -1141,7 +1141,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(question["model"], "test-model")
             self.assertEqual(question["outcome"], "completed")
             self.assertEqual(question["tool_calls"], [
-                {"name": "load_records", "arguments": {"heft": "4"}, "status": "success"},
+                {"name": "load_records", "arguments": {"heft": "4"}, "status": "success",
+                 "result": {"items": [source]}},
             ])
             self.assertEqual(question["sources"], [{**source, "cited": True}])
             self.assertEqual(question["usage"]["llm_calls"], 2)
