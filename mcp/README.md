@@ -23,7 +23,7 @@ Die `.env` gehört nicht ins Repository.
 | Variable | Standard | Bedeutung |
 |---|---|---|
 | `NEO4J_URI` | `neo4j://localhost:7687` | Adresse der Neo4j-Instanz |
-| `NEO4J_USER` | – | Benutzer mit Leserechten (#12) |
+| `NEO4J_USER` | – | Eigener Benutzer `mcp` (#12); Schreibschutz über Lesetransaktionen, da die Community Edition keine Rollen hat |
 | `NEO4J_PASSWORD` | – | Passwort, nur in `.env` |
 | `MCP_HOST` | `127.0.0.1` | Adresse, auf der der Server lauscht |
 | `MCP_PORT` | `8001` | Port; der Pfad ist `/mcp/` |
