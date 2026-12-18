@@ -64,3 +64,11 @@ def test_errors_are_mapped(monkeypatch, error, code):  # MCP-004, MCP-020
     with pytest.raises(ToolFailure) as exc:
         db.read("RETURN 1 AS n")
     assert exc.value.code == code
+
+
+@pytest.mark.usefixtures("live_db")
+def test_live_database_rejects_writes():  # #12: Community Edition hat keine Rollen
+    with pytest.raises(Neo4jError) as exc:
+        db.read("CREATE (:SchreibtestMcp) RETURN 1 AS n")
+    assert exc.value.code == "Neo.ClientError.Statement.AccessMode"
+    assert db.read("MATCH (n:SchreibtestMcp) RETURN count(n) AS n") == [{"n": 0}]

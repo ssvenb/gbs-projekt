@@ -135,7 +135,7 @@ Eine CI gibt es noch nicht; die Prüfungen laufen lokal.
 ### MCP-Server
 
 - Cypher-Abfragen beachten die Fallstricke aus [Aufgabe 2](aufgaben/aufgabe2_fallstricke.md), u. a. Chmel-Dubletten und mehrfache Registerverknüpfungen.
-- Der MCP-Server soll mit einem **Read-only-Benutzer** auf Neo4j zugreifen (#12, noch offen). Bis dahin nutzt er `neo4j` (`NEO4J_USER` in `docker-compose.yml` und `mcp/.env.example`).
+- Der MCP-Server greift als eigener Benutzer `mcp` auf Neo4j zu (#12). `setup` legt ihn mit `db/import/create-mcp-user.sh` an bzw. setzt sein Passwort (`MCP_NEO4J_PASSWORD` in `docker-compose.yml`). Die Community Edition kennt keine Rollen, jeder Benutzer darf schreiben. Lesend bleibt der Zugriff, weil der MCP-Server nur Lesetransaktionen ausführt (`execute_read` mit `READ_ACCESS`); Neo4j weist Schreibabfragen darin ab. Geprüft in `mcp/tests/test_db.py` und `db/import/test_create_mcp_user.sh`.
 - Tool-Namen, Parameter und Rückgabeformate sind Schnittstelle zum Backend: Änderungen nur in Absprache und mit Anpassung der Doku.
 
 ### Backend und Frontend

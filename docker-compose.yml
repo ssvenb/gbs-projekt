@@ -81,8 +81,13 @@ services:
       - ./db/import/import-once.sh:/import-once.sh:ro
       - ./db/import/import-llm-once.sh:/import-llm-once.sh:ro
       - ./db/import/import-llm.cyp:/import-llm.cyp:ro
+      - ./db/import/create-mcp-user.sh:/create-mcp-user.sh:ro
+    environment:
+      MCP_NEO4J_USER: mcp
+      MCP_NEO4J_PASSWORD: mcp-password
     # Second step: the checked LLM extraction, once per version (import-llm-once.sh).
-    command: bash -c "bash /import-once.sh && bash /import-llm-once.sh"
+    # Third step: the Neo4j user of the MCP server (create-mcp-user.sh, on every start).
+    command: bash -c "bash /import-once.sh && bash /import-llm-once.sh && bash /create-mcp-user.sh"
 
   mcp:
     build: ./mcp
@@ -93,8 +98,10 @@ services:
       - "8001:8001"
     environment:
       NEO4J_URI: neo4j://neo4j:7687
-      NEO4J_USER: neo4j
-      NEO4J_PASSWORD: password
+      # Own user from setup (create-mcp-user.sh). Community Edition has no read-only
+      # role; the MCP server only runs read transactions, Neo4j rejects writes in them.
+      NEO4J_USER: mcp
+      NEO4J_PASSWORD: mcp-password
       MCP_HOST: 0.0.0.0
       MCP_PORT: "8001"
 
