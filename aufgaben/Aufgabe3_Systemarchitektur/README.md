@@ -1,5 +1,7 @@
 # Systemarchitektur – Regesta-Imperii-Chatbot
 
+> Entwurf zu Meilenstein 1 (Abgabe), danach nicht mehr fortgeschrieben. Abschnitt 7 „Noch zu klären“ zeigt den damaligen Stand. Die umgesetzte Architektur beschreiben die Bereichsdokus ([MCP-Server](../../mcp/ARCHITECTURE.md), [Backend](../../backend/README.md), [Frontend](../../frontend/README.md)); eine Gesamtübersicht folgt mit #126.
+
 ![Architekturdiagramm des Regesta-Imperii-Chatbots](Architecture_Design.drawio.png)
 
 ## 1. Überblick

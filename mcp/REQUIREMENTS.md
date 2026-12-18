@@ -242,8 +242,9 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
 
 ## 8. Offene Fragen
 
-- **Linkform:** Vor dem Merge an 2–3 Regesten im Browser prüfen, ob
-  der Link aus `Regesta.url` auf das richtige Regest führt (MCP-009, #100).
+- ~~**Linkform:**~~ **Beantwortet.** Vor dem Merge an 2–3 Regesten im Browser prüfen, ob
+  der Link aus `Regesta.url` auf das richtige Regest führt (MCP-009, #100). *Änderung 18.12.2026:*
+  Die Links kommen aus der Datenbank und wurden im Browser geprüft (#100, PR #101).
 - ~~**Teilbaum-Zahlen:**~~ **Beantwortet.** Die Zahlen zu Frage 9 und „Frankfurt (Hessen), Stadt“
   (460 Regesten) waren nur ohne bzw. bis zur zweiten Ebene geprüft. *Änderung 10.12.2026:* In
   beliebiger Tiefe ermittelt (Juni-Fassung `182ce5fc`): Heft 4, „Frankfurt (Hessen), Stadt“ 460
@@ -254,14 +255,17 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
   `regesta_by_entity` und denselben Filtern. Das Akzeptanzkriterium aus #27 („Ergebnisse mit
   `identifier` und Link“) gilt deshalb nur für `regesta_by_entity` und `co_recipients`. #27 ist
   entsprechend anzupassen.
-- **Fehler an das LLM (Backend):** Das Backend bricht heute bei `isError` die ganze Antwort ab.
-  Damit das LLM einen Fehlaufruf korrigieren kann, sollte es den Fehler als Tool-Ergebnis
-  weitergeben (Bereich Backend, nicht Teil dieser Anforderungen).
+- **Fehler an das LLM (Backend):** Teilweise gelöst. Die Antwort bricht nicht mehr ab, das LLM erhält bei
+  `isError` aber nur „Der Tool-Aufruf ist fehlgeschlagen und liefert keinen Beleg.“, ohne Fehlercode und
+  Hinweis aus `{"error": {...}}` (Stand 18.12.2026, `backend/src/backend/agent.py`). Damit das LLM einen
+  Fehlaufruf korrigieren kann, sollte das Backend die Fehlermeldung des Tools weitergeben (Bereich Backend,
+  nicht Teil dieser Anforderungen).
 - **Neustadt / Wiener Neustadt (Fallstrick H):** Chmel und Hefte hängen an verschiedenen
   Ortsknoten. `itinerary` und `place` gleichen das nicht aus.
 - **Frage 6 (Kanzleibeamte):** Kein Tool filtert Personen nach Amt im Registereintrag
   (`count_regesta` kennt kein `group_by: entity`). Offen bis zur Ergänzung (Rolle `relator`).
-- **Docker:** Ein Dienst für den MCP-Server in `docker-compose.yml` ist für W5 vorgesehen.
+- ~~**Docker:**~~ **Erledigt.** Der MCP-Server läuft als Dienst `mcp` in `docker-compose.yml`, mit eigenem
+  Datenbankbenutzer `mcp` (#12).
 
 ## 9. Reihenfolge
 

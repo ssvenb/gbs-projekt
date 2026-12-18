@@ -111,6 +111,8 @@ Der bisherige Endpunkt `POST /api/chat` bleibt im Backend verfügbar. Sein typis
 
 Während der lokalen Entwicklung leitet der Vite-Proxy Anfragen mit dem Präfix `/api` an `http://127.0.0.1:8000` weiter.
 
+Beide Chat-Endpunkte erhalten `{ "message": …, "session_id": … }`. Die Sitzungs-ID entsteht einmal pro Seitenaufruf mit `crypto.randomUUID()` (`src/services/chatApi.ts`) und bleibt für alle Fragen gleich, bis die Seite neu geladen wird. Das Backend nutzt sie nur für das Sitzungsprotokoll (`SESSION_LOG`, siehe [Backend](../backend/README.md#sitzungsprotokoll), #116); ohne eingeschaltetes Protokoll wird sie nicht gespeichert.
+
 Unterstützte SSE-Events:
 
 | Event | Beschreibung |
@@ -188,10 +190,12 @@ Bereits umgesetzt:
 - Expandierbare und einklappbare Anzeige von Reasoning und Agent-Aktivitäten
 - Unterstützung für unterschiedliche Reasoning-Ausgaben der Modelle, sofern diese als separate Streaming-Daten bereitgestellt werden
 - Ladeanzeige und grundlegende Fehlerbehandlung
-- Automatisches Scrollen während der Nachrichtengenerierung
+- Automatisches Scrollen während der Nachrichtengenerierung (zieht die Ansicht derzeit auch dann nach unten, wenn man nach oben gescrollt hat, #120)
 - Darstellung von Quellenlinks, sofern vorhanden
 - Optionaler Token-Verbrauch unter abgeschlossenen Antworten mit lokal gespeicherter Sichtbarkeitseinstellung
 - Karte der Ausstellungsorte und Zeitleiste mit Regestenliste je Assistentenantwort
+- Quellenansicht mit zitierten und zusätzlich abgerufenen Regesten; bei Karte und Zeitleiste lädt das Backend bis zu 100 Regesten als Quellen nach (#110)
+- Sitzungs-ID für das Sitzungsprotokoll des Backends (#116)
 - Responsives Layout mit Chat und fünf auswählbaren Visualisierungsansichten
 
 **Vorbereitet, aber noch nicht vollständig integriert:**
@@ -202,7 +206,8 @@ Bereits umgesetzt:
 
 - Visualisierung von Personennetzwerk und Steckbrief
 - Erweiterte Quellenvalidierung und Visualisierungslogik
-- Optimierung des automatischen Scrollverhaltens
+- Automatisches Scrollen nur, wenn die Ansicht unten ist (#120)
+- Anzeige von Rechtsakten und Rollen aus der LLM-Ergänzung (#43, #47)
 
 Die weitere Entwicklung konzentriert sich auf die Visualisierung historischer Daten und die Integration der vom MCP-Server bereitgestellten Funktionen.
 
