@@ -25,6 +25,7 @@ Das Frontend läuft unter http://localhost:5173, das Backend unter http://localh
 
 ## Einstieg
 
+- [Anleitung für den Unterricht](docs/anleitung_unterricht.md): Start, Bedienung, Beispielfragen und Datenschutz für Lehrkräfte
 - [Arbeitsplan](ARBEITSPLAN.md) mit Meilensteinen und Zuständigkeiten
 - [Mitarbeit und lokale Umgebung](CONTRIBUTING.md) mit Branch-, Review- und Startregeln
 - [MCP-Server installieren und starten](mcp/README.md)
