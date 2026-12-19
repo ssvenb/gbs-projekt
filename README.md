@@ -10,7 +10,7 @@ Projekt im Modul Graphbasierte Systeme. Im Repository liegen ein React-Frontend 
 | [`mcp/`](mcp/) | Projektspezifischer Neo4j-MCP-Server mit seinen Tools |
 | [`backend/`](backend/) | FastAPI, Agent, LLM-Client und MCP-Client |
 | [`frontend/`](frontend/) | React-Chat mit Quellen, Karte der Ausstellungsorte und Zeitleiste |
-| [`docs/`](docs/) | Einstieg in die Projektdokumentation |
+| [`docs/`](docs/) | Einstieg in die Projektdokumentation, [Architektur der Anwendung](docs/architektur.md), Ergebnisse der Meilensteine |
 
 Weitere Projektdateien liegen in [`extraction/`](extraction/) für die LLM-Extraktionspipeline, [`db/import/llm/`](db/import/llm/) für die geprüften Ergebnisse der Extraktion über ganz RI XIII (Import beim ersten Start), [`ri13_h4_llm_annotationen/`](ri13_h4_llm_annotationen/) für den verworfenen Pilot zu Heft 4 mit der Goldstandard-Prüfliste sowie [`docs/`](docs/) für die Ergebnisse der Meilensteine und die übrige Projektdokumentation. [`docker-compose.yml`](docker-compose.yml) beschreibt Neo4j, den Import der RI-alles-Daten und der LLM-Ergänzung, MCP-Server, Backend und Frontend.
 
