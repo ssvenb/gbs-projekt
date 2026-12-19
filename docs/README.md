@@ -12,6 +12,7 @@
 
 ## Anwendung
 
+- [Anleitung für den Unterricht](anleitung_unterricht.md): Start ohne Entwicklerwissen, Bedienung, Beispielfragen, Grenzen, Datenschutz
 - [Architektur der Anwendung](architektur.md): Dienste, Weg einer Frage, welche Tools welche Ansicht füllen, Grenzen
 - MCP-Server: [Installation und Tools](../mcp/README.md), [Architektur](../mcp/ARCHITECTURE.md), [Anforderungen](../mcp/REQUIREMENTS.md)
 - [Backend](../backend/README.md) mit Sitzungsprotokoll und Token-Verbrauch
