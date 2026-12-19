@@ -746,7 +746,7 @@ viele Treffer keine Koordinaten haben.
 
 ## Aufgabe 3: Systemarchitektur
 
-> Entwurf zu Meilenstein 1 (Abgabe), danach nicht mehr fortgeschrieben. Abschnitt 7 „Noch zu klären“ in diesem Kapitel zeigt den damaligen Stand. Die umgesetzte Architektur beschreiben die Bereichsdokus ([MCP-Server](../mcp/ARCHITECTURE.md), [Backend](../backend/README.md), [Frontend](../frontend/README.md)); eine Gesamtübersicht folgt mit #126.
+> Entwurf zu Meilenstein 1 (Abgabe), danach nicht mehr fortgeschrieben. Abschnitt 7 „Noch zu klären“ in diesem Kapitel zeigt den damaligen Stand. Die umgesetzte Architektur beschreiben die Bereichsdokus ([MCP-Server](../mcp/ARCHITECTURE.md), [Backend](../backend/README.md), [Frontend](../frontend/README.md)); die Gesamtübersicht steht in [architektur.md](architektur.md).
 
 ![Architekturdiagramm des Regesta-Imperii-Chatbots](bilder/Architecture_Design.drawio.png)
 

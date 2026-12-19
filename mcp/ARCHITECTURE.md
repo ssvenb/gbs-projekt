@@ -1,7 +1,7 @@
 # Architektur des Neo4j-MCP-Servers
 
 Wie der Server gebaut ist. Was er leisten muss, steht in [REQUIREMENTS.md](REQUIREMENTS.md).
-Einordnung in das Gesamtsystem: [Systemarchitektur](../docs/meilenstein1.md#aufgabe-3-systemarchitektur).
+Einordnung in das Gesamtsystem: [Architektur der Anwendung](../docs/architektur.md).
 
 ## Einordnung
 
