@@ -2,6 +2,8 @@
 **Region:** Frankfurt am Main · **Heft:** RI XIII H. 4 – *Regesten Kaiser Friedrichs III. (1440–1493), Heft 4: Die Urkunden und Briefe aus dem Stadtarchiv Frankfurt am Main*, bearb. von Paul-Joachim Heinig (1986)
 
 > **Stand:** Alle Angaben zum Schema und alle Zahlen stammen aus Abfragen gegen die vollständig importierte lokale Kopie von RI-alles (Neo4j im Docker-Container, 25.11.2026). Die Cypher-Abfragen der Fragen 1, 2, 5, 6, 8 und 9 sowie die Grundlagen der übrigen Fragen wurden dort ausgeführt; Abfragen auf die geplante Ergänzung (Fragen 3, 7, 10 und Teile von 4, 6) sind Entwürfe.
+>
+> **Nachtrag 19.12.2026:** Die Ergänzung liegt seit 16.12.2026 für ganz RI XIII vor (Vokabular v2, alle Angaben `unreviewed`). Umgesetzte Abfragen und Zahlen pro Heft stehen in [`db/abfragen_ergaenzung.md`](../db/abfragen_ergaenzung.md). Diese Datei ist die einzige gültige Fassung von Aufgabe 1; die Fassung mit den Zahlen aus dem verworfenen Pilot zu Heft 4 (`ri13_h4_llm_annotationen/neu_Aufgabe1_…`) wurde mit #123 entfernt, ihre weiter gültigen Befunde stehen hier.
 
 ---
 
@@ -179,6 +181,8 @@ Der Chatbot schreibt kein freies Cypher, sondern ruft feste Tools auf. Alle Tool
   ORDER BY r.startDate;
   ```
 - **Erwartung:** u. a. n. 31 (15. Juli 1442: Bestätigung der beiden Frankfurter Messen und aller Privilegien der Vorgänger)
+- **Ergebnis (Ergänzung v2, ungeprüft):** 49 Regesten in Heft 4, davon 19 mit Frankfurt als Empfänger (Details in [`db/abfragen_ergaenzung.md`](../db/abfragen_ergaenzung.md))
+- **Hinweis:** Steht die Stadt schon als `empfaenger` im Register, setzt das LLM die Rolle `beneficiary` nicht immer zusätzlich (im Pilot z. B. n. 31, 37). „Der Stadt verliehen“ lässt sich deshalb nur über beide Rollen abfragen; dabei kommen auch Regesten dazu, in denen Frankfurt nur Empfänger des Schreibens ist und ein anderer begünstigt wird.
 
 #### Frage 4: Welche Steuern zahlte Frankfurt an den König? *(Basis, genauer mit Ergänzung)*
 - **Basismodell:** Volltext auf das Verb am Anfang des Regests: **68 Regesten** mit „quittiert“ in Heft 4. Frankfurt ist dort meist `empfaenger`.
@@ -232,6 +236,8 @@ Der Chatbot schreibt kein freies Cypher, sondern ruft feste Tools auf. Alle Tool
   ORDER BY r.startDate;
   ```
 - **Erwartung:** n. 35 (Vollzug der von Kg. Sigmund verhängten Acht gegen Lüttich, Huy, St. Truiden, Maastricht, Tongern u. a.), n. 107 (Konrad von Steeg nicht von der Münze verdrängen lassen; 14. Dezember 1446, Graz)
+- **Ergebnis (Ergänzung v2, ungeprüft):** 623 Regesten in Heft 4, davon 221 mit Frankfurt als Empfänger; 475 der 623 nennen Betroffene (`affected`). Bei n. 35 fehlen die Betroffenen (Details in [`db/abfragen_ergaenzung.md`](../db/abfragen_ergaenzung.md)).
+- **Fallstrick:** Frankfurt kann selbst `affected` sein (im Pilot z. B. die Ladung der Stadt durch den Fiskal, n. 842). Die Antwort muss „Befehl an den Rat“ und „Maßnahme gegen den Rat“ trennen.
 
 #### Frage 8: Wie entwickelte sich der Kontakt über die Jahrzehnte?
 - **Modell:** Regesta (`startDate`/`endDate`), Volume
@@ -276,6 +282,8 @@ Der Chatbot schreibt kein freies Cypher, sondern ruft feste Tools auf. Alle Tool
   ORDER BY r.startDate;
   ```
 - **Erwartung:** Johannes Snyder (n. 110, Bitte um ein Gotteslehen) · Katharina von Ingelheim (n. 32, Schutz) · Konrad von Steeg (n. 107, Frankfurter Münze)
+- **Ergebnis (Ergänzung v2, ungeprüft):** 160 Personen als `beneficiary` in 190 Regesten von Heft 4; bei n. 32 und n. 107 fehlt die Rolle (Details in [`db/abfragen_ergaenzung.md`](../db/abfragen_ergaenzung.md)).
+- **Fallstrick:** Das Register führt auch Fürsten und Herrscher als `Person` (im Pilot z. B. Erzbischof Adolf von Mainz, Kg. Maximilian). Für „einzelne Personen“ im Sinne von Bürgern und Dienern müssen sie herausgefiltert oder in der Antwort getrennt werden.
 
 ---
 
@@ -316,6 +324,8 @@ Die Register-Rolle bleibt erhalten. Die neue Annotation kommt hinzu, sodass für
 | `ban_enforcement` | Acht/Aberacht | „Acht“ | — |
 | `public_peace` | Landfrieden | „Landfrieden“ | — |
 | `other` | sonstiges | — | `label` |
+
+Das umgesetzte Vokabular weicht davon ab: v2 hat 23 Rechtsakte (u. a. zusätzlich `enfeoffment`, `consent`, `ban_release`, `treaty`, `judgment`), `other` trägt `object` statt `label`. Maßgeblich ist [`extraction/VOKABULAR.md`](../extraction/VOKABULAR.md).
 
 ### 5.2 So sieht es im Modell aus
 
@@ -366,6 +376,8 @@ Für Annotationen aus den formelhaften Kanzleivermerken, die per regulärem Ausd
 
 ### 5.4 Extraktions-Pipeline (offline, einmalig für Heft 4)
 
+> Geplant für Heft 4, umgesetzt für ganz RI XIII; Ablauf, Prüfung und Import beschreibt [`extraction/README.md`](../extraction/README.md).
+
 1. **Daten holen:** alle 1054 Regesten mit `Summary`, `VersoNote` und **ihren Register-Entities samt Rollen** (HTML entfernt, nach `laufendenummer` sortiert).
 2. **Kontext:** Bei den 22 „desgleichen“-Regesten das vorhergehende Regest mitgeben.
 3. **Kanzleivermerke per Regel:** Formeln wie „A. rel.“, „Rta“, Ämter wie „prothon.“, „vicecanc.“ per regulärem Ausdruck; Namen gegen die bereits als `nennung` verknüpften Personen abgleichen.
@@ -407,3 +419,6 @@ Bei der Erkundung schon gefunden; ausgearbeitet wird es in Aufgabe 2:
 - **Datumsangaben:** 483 erschlossen, 41 echte Spannen. „[Vor 1440 November 7]“ ist als ein einzelner Tag gespeichert; unpräzise Angaben wie „[Vor 1442 Herbst]“ werden zum ganzen Jahr.
 - **Ausstellungsorte:** 441 Regesten zeigen per `ri:placeOfIssue` auf den **Platzhalter-Ort „-“**. Erschlossene Orte sind nur an `original` („[Frankfurt]“) erkennbar. Register-`austOrt` und `ri:placeOfIssue` sind zwei verschiedene Ortssysteme; bei n. 32 nennt das Register zwei `austOrt` (Köln und Frankfurt).
 - **„desgleichen“-Regesten:** nur zusammen mit dem Vorgänger verständlich.
+- **`sourceType`** (Werte `U`, `H`, `Dep`, `F`, `D`) kommt in RI-alles nur bei RI VI vor. Bei allen 5.467 `ri:appearsIn`-Annotationen von Heft 4 ist es leer. Aus einem fehlenden Wert darf der Chatbot nichts schließen.
+- **Doppelte Registerverknüpfungen:** Bei 44 Regesten (ab n. 428, gehäuft ab n. 997) ist dasselbe Entity zweimal mit derselben Rolle verknüpft. Abfragen verwenden deshalb `count(DISTINCT r)` bzw. `DISTINCT e` (#10).
+- **Kanzleivermerke ohne Namen:** ab etwa 1470 meist nur „A.m.p.d.i.“. Eine Frage nach dem Bearbeiter lässt sich dann nicht beantworten, und der Chatbot muss das sagen.

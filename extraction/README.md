@@ -1,6 +1,6 @@
 # Extraktion – Rechtsakte und Rollen für RI XIII
 
-Pipeline, die pro Heft von RI XIII die Regesten an ein Sprachmodell gibt und daraus **Rechtsakte** (`ri:legalAct`) und **zusätzliche Rollen** der Register-Entities (`ri:appearsIn`) erschließt. Das Modell und die Herkunftskennzeichnung sind in [neu_Aufgabe1_Frankfurt_RI_XIII_H4.md](../ri13_h4_llm_annotationen/neu_Aufgabe1_Frankfurt_RI_XIII_H4.md) (Abschnitt 5) beschrieben.
+Pipeline, die pro Heft von RI XIII die Regesten an ein Sprachmodell gibt und daraus **Rechtsakte** (`ri:legalAct`) und **zusätzliche Rollen** der Register-Entities (`ri:appearsIn`) erschließt. Das Modell und die Herkunftskennzeichnung sind in [Aufgabe 1](../aufgaben/Aufgabe1_Frankfurt_RI_XIII_H4.md) (Abschnitt 5) beschrieben, das Vokabular in [VOKABULAR.md](VOKABULAR.md).
 
 ## Voraussetzungen
 
