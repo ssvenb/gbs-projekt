@@ -5,8 +5,8 @@ Regesta-Imperii-Chatbot im Modul **Graphbasierte Systeme**: React-Frontend, Fast
 Weiterführend:
 
 - [ARBEITSPLAN.md](ARBEITSPLAN.md) – Meilensteine, Bereiche, Zuständigkeiten
-- [Aufgabe 3 – Systemarchitektur](aufgaben/Aufgabe3_Systemarchitektur/README.md)
-- [Aufgabe 1 – Fragen und Tools](aufgaben/Aufgabe1_Frankfurt_RI_XIII_H4.md), [Aufgabe 2 – Fallstricke](aufgaben/aufgabe2_fallstricke.md)
+- [Aufgabe 3 – Systemarchitektur](docs/meilenstein1.md#aufgabe-3-systemarchitektur)
+- [Aufgabe 1 – Fragen und Tools](docs/meilenstein1.md#aufgabe-1-testfragen-und-regionale-ergänzung), [Aufgabe 2 – Fallstricke](docs/meilenstein1.md#aufgabe-2-fallstricke-des-modells)
 - [mcp/README.md](mcp/README.md), [backend/README.md](backend/README.md), [frontend/README.md](frontend/README.md)
 
 ## 1. Lokale Umgebung
@@ -134,7 +134,7 @@ Eine CI gibt es noch nicht; die Prüfungen laufen lokal.
 
 ### MCP-Server
 
-- Cypher-Abfragen beachten die Fallstricke aus [Aufgabe 2](aufgaben/aufgabe2_fallstricke.md), u. a. Chmel-Dubletten und mehrfache Registerverknüpfungen.
+- Cypher-Abfragen beachten die Fallstricke aus [Aufgabe 2](docs/meilenstein1.md#aufgabe-2-fallstricke-des-modells), u. a. Chmel-Dubletten und mehrfache Registerverknüpfungen.
 - Der MCP-Server greift als eigener Benutzer `mcp` auf Neo4j zu (#12). `setup` legt ihn mit `db/import/create-mcp-user.sh` an bzw. setzt sein Passwort (`MCP_NEO4J_PASSWORD` in `docker-compose.yml`). Die Community Edition kennt keine Rollen, jeder Benutzer darf schreiben. Lesend bleibt der Zugriff, weil der MCP-Server nur Lesetransaktionen ausführt (`execute_read` mit `READ_ACCESS`); Neo4j weist Schreibabfragen darin ab. Geprüft in `mcp/tests/test_db.py` und `db/import/test_create_mcp_user.sh`.
 - Tool-Namen, Parameter und Rückgabeformate sind Schnittstelle zum Backend: Änderungen nur in Absprache und mit Anpassung der Doku.
 

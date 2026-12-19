@@ -13,9 +13,9 @@ Der Plan setzt eigene, wöchentliche Meilensteine (**W1–W6**). Die offiziellen
 | Bereich | Stand | Quelle |
 |---|---|---|
 | Neo4j mit RI-alles | läuft lokal per `docker compose`, Import vollständig (212.176 Regesten, davon 1.054 in H. 4) | [docker-compose.yml](docker-compose.yml) |
-| 10 Fragen einer Lehrkraft, Abbildung aufs Modell | fertig, 5 Fragen mit Basismodell lösbar, 5 brauchen bzw. profitieren von der Ergänzung | [Aufgabe 1](aufgaben/Aufgabe1_Frankfurt_RI_XIII_H4.md) |
-| Fallstricke | 3 bekannte + 15 weitere (A–O) beschrieben und nachgeprüft | [Aufgabe 2](aufgaben/aufgabe2_fallstricke.md) |
-| Architektur | React + FastAPI + Agentic Harness + MCP (Neo4j, Wikidata) | [Aufgabe 3](aufgaben/Aufgabe3_Systemarchitektur/README.md) |
+| 10 Fragen einer Lehrkraft, Abbildung aufs Modell | fertig, 5 Fragen mit Basismodell lösbar, 5 brauchen bzw. profitieren von der Ergänzung | [Aufgabe 1](docs/meilenstein1.md#aufgabe-1-testfragen-und-regionale-ergänzung) |
+| Fallstricke | 3 bekannte + 15 weitere (A–O) beschrieben und nachgeprüft | [Aufgabe 2](docs/meilenstein1.md#aufgabe-2-fallstricke-des-modells) |
+| Architektur | React + FastAPI + Agentic Harness + MCP (Neo4j, Wikidata) | [Aufgabe 3](docs/meilenstein1.md#aufgabe-3-systemarchitektur) |
 | MCP-Tools | spezifiziert (8 Tools inkl. `legal_acts`), noch nicht implementiert | Aufgabe 1, Abschnitt 2.1 |
 | LLM-Extraktion H. 4 (Pilot) | für alle 1.054 Regesten fertig: 1.101 Rechtsakte, 1.456 Rollen, automatische Prüfung ohne Fehler; Pilot verworfen, ersetzt durch die Extraktion über ganz RI XIII ([db/import/llm/](db/import/llm/), #39) | [ri13_h4_llm_annotationen/](ri13_h4_llm_annotationen/) |
 | Offen bei der Extraktion | **Ausweitung auf ganz RI XIII** (alle Hefte, rund 26.000 Regesten), Goldstandard bewerten, Import in die eigene Instanz, Abfragen 3/7/10 gegenprüfen, Dubletten der Registerverknüpfungen prüfen | ebd., „Noch zu tun“ |

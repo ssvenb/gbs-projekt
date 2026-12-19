@@ -3,8 +3,8 @@
 **Stand:** 10.12.2026 · **Bereich:** MCP · **Umfang:** Meilensteine W1/W2 (Basis-Tools)
 
 Dieser Text legt fest, was der Neo4j-MCP-Server leisten muss. Wie er gebaut ist, steht in
-[ARCHITECTURE.md](ARCHITECTURE.md). Fachliche Grundlage: [Aufgabe 1, Abschnitt 2.1](../aufgaben/Aufgabe1_Frankfurt_RI_XIII_H4.md)
-(Tools, Fragen, geprüfte Zahlen) und [Aufgabe 2](../aufgaben/aufgabe2_fallstricke.md) (Fallstricke).
+[ARCHITECTURE.md](ARCHITECTURE.md). Fachliche Grundlage: [Aufgabe 1, Abschnitt 2.1](../docs/meilenstein1.md#aufgabe-1-testfragen-und-regionale-ergänzung)
+(Tools, Fragen, geprüfte Zahlen) und [Aufgabe 2](../docs/meilenstein1.md#aufgabe-2-fallstricke-des-modells) (Fallstricke).
 Wo diese Unterlagen und die Anforderungen hier voneinander abweichen, gelten die Anforderungen.
 
 Jede Anforderung hat eine feste ID (`MCP-nnn`). Eine ID wird nie neu vergeben, auch wenn die
@@ -205,7 +205,7 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
   Mainz // Erzbischof und Kurfürst // Dietrich und Isenburg // … // Diether I.).
   *Änderung 10.12.2026:* Prüfwert korrigiert, bisher „Herren von Eppstein 8, Grafen von Isenburg 8,
   Erzbischof von Mainz 8, Worms 7“ (auf Registerebene 2 zusammengefasst); Entscheidung des Teams,
-  siehe [Aufgabe 1, Frage 9](../aufgaben/Aufgabe1_Frankfurt_RI_XIII_H4.md).
+  siehe [Aufgabe 1, Frage 9](../docs/meilenstein1.md#aufgabe-1-testfragen-und-regionale-ergänzung).
 
 ### Für alle Tools
 

@@ -2,7 +2,7 @@
 
 Stand: 18.12.2026, Ergänzung v2 (Prompt v2, alle Annotationen `status: 'unreviewed'`), #42.
 
-Die Ergänzung liegt für ganz RI XIII vor: 33.306 Rechtsakte (`ri:legalAct`) und 52.390 Rollen (`ri:appearsIn` mit `source: 'llm'`). Rechtsakte hängen am Regest, Rollen verbinden einen vorhandenen Registereintrag mit dem Regest (Modell in [Aufgabe 1, Abschnitt 5.2](../aufgaben/Aufgabe1_Frankfurt_RI_XIII_H4.md)).
+Die Ergänzung liegt für ganz RI XIII vor: 33.306 Rechtsakte (`ri:legalAct`) und 52.390 Rollen (`ri:appearsIn` mit `source: 'llm'`). Rechtsakte hängen am Regest, Rollen verbinden einen vorhandenen Registereintrag mit dem Regest (Modell in [Aufgabe 1, Abschnitt 5.2](../docs/meilenstein1.md#aufgabe-1-testfragen-und-regionale-ergänzung)).
 
 ## Wo die Abfragen liegen
 
