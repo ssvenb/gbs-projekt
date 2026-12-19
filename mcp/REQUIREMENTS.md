@@ -1,6 +1,8 @@
-# Anforderungen an den Neo4j-MCP-Server
+# Anforderungen an den MCP-Server – Regesta-Imperii-Chatbot
 
-**Stand:** 10.12.2026 · **Bereich:** MCP · **Umfang:** Meilensteine W1/W2 (Basis-Tools)
+**Stand:** 10.12.2026
+
+**Bereich:** MCP · **Umfang:** Meilensteine W1/W2 (Basis-Tools)
 
 Dieser Text legt fest, was der Neo4j-MCP-Server leisten muss. Wie er gebaut ist, steht in
 [ARCHITECTURE.md](ARCHITECTURE.md). Fachliche Grundlage: [Aufgabe 1, Abschnitt 2.1](../docs/meilenstein1.md#aufgabe-1-testfragen-und-regionale-ergänzung)

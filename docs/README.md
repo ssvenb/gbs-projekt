@@ -1,4 +1,4 @@
-# Projektdokumentation
+# Projektdokumentation – Regesta-Imperii-Chatbot
 
 ## Planung
 
@@ -14,9 +14,10 @@
 
 - [Anleitung für den Unterricht](anleitung_unterricht.md): Start ohne Entwicklerwissen, Bedienung, Beispielfragen, Grenzen, Datenschutz
 - [Architektur der Anwendung](architektur.md): Dienste, Weg einer Frage, welche Tools welche Ansicht füllen, Grenzen
-- MCP-Server: [Installation und Tools](../mcp/README.md), [Architektur](../mcp/ARCHITECTURE.md), [Anforderungen](../mcp/REQUIREMENTS.md)
+- MCP-Server: [Start und Tools](../mcp/README.md), [Architektur](../mcp/ARCHITECTURE.md), [Anforderungen](../mcp/REQUIREMENTS.md)
 - [Backend](../backend/README.md) mit Sitzungsprotokoll und Token-Verbrauch
 - [Frontend](../frontend/README.md)
+- [Prüfprotokolle](pruefprotokolle.md): Live-Prüfungen und Messungen von Backend und Frontend (Token-Erfassung, Token-Anzeige, Zeitleiste)
 
 ## Daten und LLM-Ergänzung
 

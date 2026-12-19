@@ -1,4 +1,4 @@
-# Architektur des Neo4j-MCP-Servers
+# Architektur des MCP-Servers – Regesta-Imperii-Chatbot
 
 Wie der Server gebaut ist. Was er leisten muss, steht in [REQUIREMENTS.md](REQUIREMENTS.md).
 Einordnung in das Gesamtsystem: [Architektur der Anwendung](../docs/architektur.md).

@@ -1,4 +1,6 @@
-# Extraktion – Rechtsakte und Rollen für RI XIII
+# Extraktion – Regesta-Imperii-Chatbot
+
+**Stand:** 16.12.2026
 
 Pipeline, die pro Heft von RI XIII die Regesten an ein Sprachmodell gibt und daraus **Rechtsakte** (`ri:legalAct`) und **zusätzliche Rollen** der Register-Entities (`ri:appearsIn`) erschließt. Das Modell und die Herkunftskennzeichnung sind in [Aufgabe 1](../docs/meilenstein1.md#aufgabe-1-testfragen-und-regionale-ergänzung) (Abschnitt 5) beschrieben, das Vokabular in [VOKABULAR.md](VOKABULAR.md).
 

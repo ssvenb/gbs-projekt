@@ -1,6 +1,8 @@
-# Abfragen auf die LLM-Ergänzung (Fragen 3, 7 und 10)
+# Abfragen auf die LLM-Ergänzung – Regesta-Imperii-Chatbot
 
-Stand: 18.12.2026, Ergänzung v2 (Prompt v2, alle Annotationen `status: 'unreviewed'`), #42.
+**Stand:** 18.12.2026
+
+Abfragen zu den Fragen 3, 7 und 10 auf die Ergänzung v2 (Prompt v2, alle Annotationen `status: 'unreviewed'`), #42.
 
 Die Ergänzung liegt für ganz RI XIII vor: 33.306 Rechtsakte (`ri:legalAct`) und 52.390 Rollen (`ri:appearsIn` mit `source: 'llm'`). Rechtsakte hängen am Regest, Rollen verbinden einen vorhandenen Registereintrag mit dem Regest (Modell in [Aufgabe 1, Abschnitt 5.2](../docs/meilenstein1.md#aufgabe-1-testfragen-und-regionale-ergänzung)).
 

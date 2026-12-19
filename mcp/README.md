@@ -1,4 +1,6 @@
-# Neo4j-MCP-Server
+# MCP-Server – Regesta-Imperii-Chatbot
+
+## Zweck
 
 Projektspezifischer MCP-Server für den Regesta-Imperii-Chatbot. Er bietet dem Backend über das
 Model Context Protocol (Transport Streamable HTTP) feste Tools zur Abfrage der Neo4j-Datenbank an.
@@ -40,7 +42,7 @@ uv run ri-mcp
 Der Server ist dann unter `http://127.0.0.1:8001/mcp/` erreichbar. Das ist der Standardwert von
 `MCP_NEO4J_URL` im [Backend](../backend/README.md).
 
-## Tools
+## Schnittstelle
 
 | Tool | Zweck |
 |---|---|
