@@ -1,12 +1,14 @@
 # Projektdokumentation
 
-## Planung und Aufgaben
+## Planung
 
 - [Arbeitsplan](../ARBEITSPLAN.md) mit Meilensteinen, Aufgaben und Zuständigkeiten
-- [Fragen und Tools zu Aufgabe 1](../aufgaben/Aufgabe1_Frankfurt_RI_XIII_H4.md)
-- [Fallstricke zu Aufgabe 2](../aufgaben/aufgabe2_fallstricke.md)
-- [Systemarchitektur (Entwurf zu Meilenstein 1)](../aufgaben/Aufgabe3_Systemarchitektur/README.md)
 - [Mitarbeit und lokale Umgebung](../CONTRIBUTING.md)
+
+## Ergebnisse der Meilensteine
+
+- [Meilenstein 1](meilenstein1.md): [Fragen und Tools (Aufgabe 1)](meilenstein1.md#aufgabe-1-testfragen-und-regionale-ergänzung), [Fallstricke (Aufgabe 2)](meilenstein1.md#aufgabe-2-fallstricke-des-modells), [Architektur-Entwurf (Aufgabe 3)](meilenstein1.md#aufgabe-3-systemarchitektur)
+- [Meilenstein 2](meilenstein2.md): [Kurzbericht](meilenstein2.md#kurzbericht), [Testprotokoll mit vier Sprachmodellen](meilenstein2.md#testprotokoll-zehn-fragen-mit-vier-sprachmodellen-34), [Demo-Drehbuch](meilenstein2.md#demo-drehbuch-5-minuten-37)
 
 ## Anwendung
 
@@ -21,8 +23,3 @@
 - [Abfragen auf die LLM-Ergänzung (Fragen 3, 7, 10)](../db/abfragen_ergaenzung.md)
 - [Datenqualität](../db/datenqualitaet/)
 - [Pilot zu Heft 4](../ri13_h4_llm_annotationen/README.md) (verworfen, ersetzt durch die Extraktion über ganz RI XIII)
-
-## Demo und Tests
-
-- [Demo-Drehbuch](demo_drehbuch.md)
-- [Testprotokoll: zehn Fragen mit vier Sprachmodellen](testprotokoll_34.md)

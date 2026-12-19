@@ -6,8 +6,8 @@ Das LLM schreibt kein Cypher, es wählt nur Tools und Parameter.
 
 - [REQUIREMENTS.md](REQUIREMENTS.md): was der Server leisten muss (MCP-001 bis MCP-060)
 - [ARCHITECTURE.md](ARCHITECTURE.md): wie er gebaut ist
-- Fachliche Grundlage: [Aufgabe 1](../aufgaben/Aufgabe1_Frankfurt_RI_XIII_H4.md),
-  [Aufgabe 2 – Fallstricke](../aufgaben/aufgabe2_fallstricke.md)
+- Fachliche Grundlage: [Aufgabe 1](../docs/meilenstein1.md#aufgabe-1-testfragen-und-regionale-ergänzung),
+  [Aufgabe 2 – Fallstricke](../docs/meilenstein1.md#aufgabe-2-fallstricke-des-modells)
 
 ## Voraussetzungen
 

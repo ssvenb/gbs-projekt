@@ -1,11 +1,109 @@
-# Testprotokoll: zehn Fragen mit vier Sprachmodellen (#34)
+# Meilenstein 2: Chatbot mit Quellen und Live-Demo
+
+Ergebnisse der Gruppe 2 (Frankfurt am Main, RI XIII H. 4) zu Meilenstein 2: Kurzbericht vom 17.12.2026 und Live-Demo am 18.12.2026. Testprotokoll und Drehbuch lagen bis #130 als einzelne Dateien unter `docs/`.
+
+- [Kurzbericht](#kurzbericht): Instanz, Tools und Fallstricke, beantwortete Fragen, LLM-Ergänzung, Funktionen, Probleme und Plan, Aufteilung
+- [Testprotokoll](#testprotokoll-zehn-fragen-mit-vier-sprachmodellen-34): die zehn Fragen aus Meilenstein 1 mit vier Sprachmodellen (#34)
+- [Demo-Drehbuch](#demo-drehbuch-5-minuten-37): Ablauf der Live-Demo (#37)
+
+---
+
+## Kurzbericht
+
+Abgegeben am 17.12.2026 (1–2 Seiten nach den Punkten der Aufgabenstellung). Der Text entspricht der Abgabe. Das in Punkt 3 als ausstehend genannte Protokoll steht im Kapitel [Testprotokoll](#testprotokoll-zehn-fragen-mit-vier-sprachmodellen-34).
+
+### 1. Eigene Neo4j-Instanz
+
+Unsere Neo4j-Instanz (5.26) läuft lokal in Docker. RI-alles ist mit dem bereitgestellten [Importskript](https://github.com/RAMEN-Suite/ramen-projects/blob/dev/imports/ri/99_combined-script.cyp) importiert: 214.290 Regesten, davon 26.828 in RI XIII und 1.054 in Heft 4.
+
+Das Skript passen wir nur technisch an. `RI_alles.csv` ist auf eine feste Fassung (Commit 8ae81a60) gesetzt und wird vorab geladen und geprüft. Der Import läuft genau einmal, weil ein zweiter Lauf Texte verdoppeln würde.
+
+### 2. Tools und Fallstricke
+
+Das Sprachmodell schreibt kein Cypher. Es wählt aus sieben festen Tools unseres MCP-Servers, der auf unserer Instanz arbeitet: `search_regesta`, `get_regest`, `find_entity`, `regesta_by_entity`, `itinerary`, `count_regesta` und `co_recipients`. Die Regeln gegen die Fallstricke stecken in den Abfragen dieser Tools:
+
+| Fallstrick | Lösung |
+|---|---|
+| Doppelte Regesten (Chmel und Hefte) | Ohne Heftangabe zählt nur die Heftfassung, die Chmel-Dublette entfällt. |
+| Datum als Spanne, falsche Datumswerte | Gesucht wird nach überlappenden Zeiträumen. Als falsch markierte Daten fallen heraus, unsichere werden gekennzeichnet. |
+| Fehlende Orte, Schein-Ort „-“ | Sie werden als „ohne Ort“ ausgewiesen, in Heft 4 bei 442 Regesten. |
+| Registerhierarchie | Untereinträge zählen mit, jedes Regest aber nur einmal. |
+| „Kommt vor“ ist nicht „Empfänger“ | Jede Rolle wird mit ihrer Herkunft (Register oder LLM) ausgegeben. |
+
+### 3. Beantwortete Fragen mit Quellen
+
+Fünf unserer zehn Fragen aus Meilenstein 1 sind mit den Registerdaten beantwortbar. Für vier davon stimmen die Zahlen der Tools mit unseren geprüften Werten überein. Bei Frage 5 prüfen wir, dass der Regestentext vorliegt.
+
+| Frage (Heft 4) | Ergebnis | Beispielquelle |
+|---|---|---|
+| 1. Welche Urkunden stellte Friedrich III. 1442 in Frankfurt aus? | 19 Regesten | [H. 4 n. 21](https://www.regesta-imperii.de/id/1442-05-30_1_0_13_4_0_9591_21) |
+| 2. Von wo aus schrieb er an Frankfurt? | Wiener Neustadt 132, Graz 110, Wien 100, Linz 46, Frankfurt 41 | Regesten je Ort über `search_regesta` |
+| 5. Was regelte der Frankfurter Landfrieden von 1442? | Zusammenfassung des Regests | [H. 4 n. 41](https://www.regesta-imperii.de/id/1442-08-14_1_0_13_4_0_9611_41) |
+| 8. Wie entwickelte sich der Kontakt? | Höhepunkt in den 1470er Jahren mit 328 von 1.054 Regesten | Regesten je Jahr über die Zeitleiste |
+| 9. Wer wurde zusammen mit Frankfurt angeschrieben? | Eberhard III. von Eppstein-Königstein 8, Stadt Worms 7 | [H. 4 n. 91](https://www.regesta-imperii.de/id/1445-09-15_1_0_13_4_0_9661_91) |
+
+Antworten zu einzelnen Regesten führen ihre Quellen mit Regestennummer und Link auf, reine Zählungen nennen das ausgewertete Heft. Findet der Chatbot keinen Beleg, sagt er das ausdrücklich. Zusätzlich liefen 18 Testfragen der Gruppen durch den Chatbot. Nur eine erreichte danach noch das Rundenlimit. Ein Protokoll zur Richtigkeit aller Antworten steht noch aus.
+
+### 4. Ergänzung per LLM-Extraktion
+
+Die Extraktion ist für ganz RI XIII abgeschlossen: 24.624 Regesten, also alle ohne die 2.204 Chmel-Dubletten. In unsere Instanz importiert sind 33.306 Rechtsakte und 52.390 Rollen, davon 1.487 und 2.348 in Heft 4.
+
+Wir legen keine neuen Personen oder Orte an. Jedes Ergebnis wird ein eigener Annotation-Knoten:
+
+- **Rechtsakt** (`ri:legalAct`) hängt am Regest. Beispiel [H. 4 n. 31](https://www.regesta-imperii.de/id/1442-07-15_1_0_13_4_0_9601_31): `privilege_confirmation`, Bestätigung der beiden Frankfurter Messen.
+- **Rolle** (`ri:appearsIn`) verbindet einen vorhandenen Registereintrag mit dem Regest, zum Beispiel als Begünstigter oder Betroffener.
+
+Die Herkunft steht an jeder Annotation: `source: 'llm'`, Modell, Prompt-Version v2, Konfidenz, Belegstelle aus dem Regest und `status: 'unreviewed'`. Über einen eindeutigen Schlüssel (`importKey`) lässt sich der Import ohne Dubletten wiederholen. Die Qualität haben wir noch nicht an einer Stichprobe gemessen.
+
+### 5. Laufende Funktionen
+
+Vier Funktionen der App sind umgesetzt:
+
+- **Chat** mit Quellenliste unter jeder Antwort
+- **Karte** der Ausstellungsorte mit Zahl der Regesten je Ort
+- **Zeitleiste**, ein Klick auf einen Balken öffnet die Regesten dieses Zeitraums
+- **Quellenansicht** mit Regestentext und Link zu Regesta Imperii
+
+Personennetzwerk und Steckbrief sind als Reiter angelegt, aber noch ohne Inhalt.
+
+### 6. Probleme und Plan
+
+- **Import:** Der Download von `RI_alles.csv` brach mehrfach ab. Seit wir die Datei vorab laden und prüfen, läuft dieser Schritt durch.
+- **Orte:** Beim letzten Import fehlte bei 38.005 Regesten die Verknüpfung zum Ausstellungsort. Wir haben den Ortsschritt des Skripts für diese Regesten wiederholt. Eine automatische Prüfung fehlt noch.
+- **LLM-Dienst:** Das eingestellte Modell ließ sich am 17.12. nicht laden. Mit einem anderen Modell desselben Dienstes antwortet der Chatbot wieder.
+- **Ergänzung im Chat:** Die Rechtsakte sind in der Datenbank, aber noch kein Tool liest sie. Die Herkunft „vom Sprachmodell“ ist im Chat noch nicht sichtbar.
+- **Antwortqualität:** Der Chatbot ergänzt vereinzelt Deutungen ohne Beleg, und Antworten auf dieselbe Frage können abweichen. Das prüfen wir im Testprotokoll.
+
+**Plan bis zur Unterrichtsstunde**
+
+| Zeitraum | Ziel |
+|---|---|
+| 04.–08.01. | Tool für Rechtsakte, Fragen 3, 7 und 10 im Chat, Personennetzwerk, Steckbrief mit Wikidata, Stichprobe zur Qualität der Extraktion |
+| 11.–15.01. | Installation auf einem fremden Rechner, Fehlermeldungen, Testprotokoll, erster Unterrichtsentwurf |
+| 18.–22.01. | Kurzbericht und Generalprobe zu Meilenstein 3 |
+| 25.01. | Abgabe von App und Dokumentation |
+| 29.01. oder 05.02. | Unterrichtsstunde |
+
+### 7. Aufteilung in der Gruppe
+
+Testfragen, Dokumentation und Unterrichtsstunde übernehmen wir gemeinsam.
+
+| Person | Bereich |
+|---|---|
+| Alexandr Ergheledji | Datenbank, Import, LLM-Extraktion |
+| Sven Blanke | MCP-Server und Tools |
+| Yohanes Kirana | Backend und Frontend |
+
+---
+
+## Testprotokoll: zehn Fragen mit vier Sprachmodellen (#34)
 
 **Ergebnis:** Die Akzeptanzkriterien von #34 sind nicht vollständig erfüllt. Von 40 Antworten sind
 7 richtig, 27 teilweise richtig und 4 falsch; 2 hat das Backend verworfen. Zahlen aus den Tools geben
 die Modelle fast immer richtig wieder. Fehler entstehen meist dort, wo ein Modell gekürzte Regesten
 zusammenfasst oder Zahlen deutet.
 
-## Testaufbau
+### Testaufbau
 
 | | |
 |---|---|
@@ -31,7 +129,7 @@ zusammenfasst oder Zahlen deutet.
 - **falsch:** eine Hauptaussage widerspricht den Regesten
 - **verworfen:** Das Backend hat die Antwort wegen nicht belegter Regestennummern nicht ausgegeben
 
-## Übersicht
+### Übersicht
 
 | Nr. | Frage | Qwen | Gemma | Lightning | Ultra |
 |---|---|---|---|---|---|
@@ -58,11 +156,11 @@ Bei Ultra betreffen die Abzüge der Fragen 2, 5, 6, 7 und 9 nur Nebenaussagen.
 | Lightning | 53 | 31 | 42 | 24 | 21 | 17 | 84 | 10 | 54 | 14 | 350 |
 | Ultra | 66 | 50 | 103 | 139 | 89 | 54 | 90 | 16 | 60 | 92 | 759 |
 
-## Einzelergebnisse
+### Einzelergebnisse
 
 Alle Nummern ohne weitere Angabe stehen für `[RI XIII] H. 4 n. …`.
 
-### Frage 1: Urkunden 1442
+#### Frage 1: Urkunden 1442
 
 **Referenz:** 19 Regesten vom 30.05. bis 14.08.1442 (n. 21–27 und 30–41).
 
@@ -75,7 +173,7 @@ Alle Nummern ohne weitere Angabe stehen für `[RI XIII] H. 4 n. …`.
 - **Lightning:** alle 19 Regesten genannt. Bei n. 35 und 36 fehlt, gegen wen sich die Acht richtet.
 - **Ultra:** verworfen, siehe Befund 5.
 
-### Frage 2: Ausstellungsorte
+#### Frage 2: Ausstellungsorte
 
 **Referenz:** Wiener Neustadt 132, Graz 110, Wien 100, Linz 46, Frankfurt 41, Nürnberg 27, Köln 23;
 ohne Ort 442.
@@ -88,7 +186,7 @@ ohne Ort 442.
 - **Ultra:** wertet als einziges Modell gezielt die 410 Regesten mit Frankfurt als Empfänger aus
   (Wiener Neustadt 73, Graz 64, Wien 57). Die Zahlen stimmen. Es sind aber 41 Orte, nicht 42.
 
-### Frage 3: Privilegien
+#### Frage 3: Privilegien
 
 **Referenz:** laut Extraktion Privilegien an die Stadt u. a. in n. 31, 42, 85, 149, 214, 412, 419,
 426, 729, 748, 767, 776, 861, 862 und 879.
@@ -101,7 +199,7 @@ ohne Ort 442.
 - **Ultra:** die zitierten Regesten passen, auch n. 276–280 zum Schutz der Messen. Alles nach 1458
   fehlt.
 
-### Frage 4: Steuern
+#### Frage 4: Steuern
 
 **Referenz:** Stadtsteuer zum Martinstag, 1114 Pfund Heller abzüglich 3 1/2 Schilling bzw. 928 Gulden
 (n. 21, 25, 215, 226).
@@ -115,7 +213,7 @@ ohne Ort 442.
 - **Ultra:** verworfen. Auch der korrigierte Entwurf enthielt Nummern, die nicht abgerufen wurden,
   z. B. „Chmel, Anh. n. 23“.
 
-### Frage 5: Landfrieden
+#### Frage 5: Landfrieden
 
 **Referenz:** n. 41.
 
@@ -129,7 +227,7 @@ ohne Ort 442.
 - **Alle:** Die Bestimmungen nach dem Bauernschutz fehlen, weil `get_regest` den Text nach
   4.000 Zeichen kürzt.
 
-### Frage 6: Kanzleibeamte
+#### Frage 6: Kanzleibeamte
 
 **Referenz:** 18 Relatoren (Ungnad 8, Rot 7, Zeidler 4, Pfullendorf 4), 25 Registratoren (Widerl 18,
 Pernwert 16, Snitzer 11, Geisler 8, Hecht 8, Wurm 7, Kolbeck 7).
@@ -140,7 +238,7 @@ Pernwert 16, Snitzer 11, Geisler 8, Hecht 8, Wurm 7, Kolbeck 7).
 - **Ultra:** beide Listen mit richtigen Häufigkeiten. Falsch ist nur, dass Ungnad in n. 21–25
   durchgehend Relator sei: In n. 21 ist es Leubing, belegt ist Ungnad in n. 25.
 
-### Frage 7: Befehle an den Rat
+#### Frage 7: Befehle an den Rat
 
 **Referenz:** u. a. n. 2, 3, 13 sowie n. 35 und 36 (Vollzug der Acht gegen die Städte im Raum Lüttich
 bzw. gegen Hans von Hemstet und niederländische Städte).
@@ -154,7 +252,7 @@ bzw. gegen Hans von Hemstet und niederländische Städte).
 - **Ultra:** n. 35 und 36 mit allen Betroffenen richtig, dazu n. 107. Der Bruder in n. 32 wird im
   Regest genannt (Wilhelm von Ingelheim), die Antwort bestreitet das.
 
-### Frage 8: Entwicklung über die Jahrzehnte
+#### Frage 8: Entwicklung über die Jahrzehnte
 
 **Referenz:** 1440er 171, 1450er 124, 1460er 198, 1470er 328, 1480er 189, 1490er 44; zusammen 1.054.
 
@@ -162,7 +260,7 @@ bzw. gegen Hans von Hemstet und niederländische Städte).
   die in Frankfurt ausgestellten Urkunden. Sie belegen also keine Aufenthalte des Königs.
 - **Gemma, Lightning, Ultra:** alle Zahlen richtig, keine falsche Deutung.
 
-### Frage 9: Mitempfänger
+#### Frage 9: Mitempfänger
 
 **Referenz:** Eberhard III. von Eppstein-Königstein 8, Worms 8; je 6 u. a. Friedberg, Gelnhausen,
 Speyer und Wetzlar. Ohne die Untereinträge von Frankfurt hat Worms 7, beide Werte sind richtig.
@@ -175,7 +273,7 @@ Speyer und Wetzlar. Ohne die Untereinträge von Frankfurt hat Worms 7, beide Wer
 - **Ultra:** beste Antwort: 278 richtig gedeutet, Regesten je Mitempfänger. Kleiner Fehler: Burg
   Friedberg hat 5 gemeinsame Regesten, nicht 4.
 
-### Frage 10: Begünstigte Personen
+#### Frage 10: Begünstigte Personen
 
 **Referenz:** 160 Einträge, u. a. Maximilian I. 6, Albrecht Achilles 5, Adolf II. von Mainz 5, Johann
 von Linden 4.
@@ -188,14 +286,14 @@ von Linden 4.
 - **Alle:** Genannt werden alle Begünstigten in Heft 4, nicht nur Personen aus
   Frankfurt.
 
-## Akzeptanzkriterien
+### Akzeptanzkriterien
 
 | Kriterium | Ergebnis |
 |---|---|
 | Für jede Frage und jeden Dienst: richtig, Quellen korrekt, nichts erfunden | nicht erfüllt: 7 von 40 Antworten ohne gefundenen Fehler; beide Dienste getestet |
 | Fragen 1, 2, 5, 8 und 9 liefern richtige Antworten mit Regestenlinks | nicht erfüllt: ohne Fehler sind nur Frage 5 (Qwen) und Frage 8 (Gemma, Lightning, Ultra) |
 
-## Befunde
+### Befunde
 
 1. **Gekürzte Kurztexte:** `search_regesta` liefert je Regest höchstens 300 Zeichen. Bei n. 35 und 36
    fehlt dadurch, gegen wen sich die Acht richtet, und Qwen und Gemma ergänzen falsch. Mit
@@ -216,9 +314,58 @@ von Linden 4.
 6. **Links im Antworttext (offen):** Das Backend prüft Signaturen, aber keine Links im Text. Lightning
    gab fünf erfundene Links aus. Die Links in der Quellenliste kommen aus der Datenbank.
 
-## Für die Demo
+### Für die Demo
 
 - **Modell:** Ultra, sobald PR #103 gemergt ist. Es liefert die meisten Belege und im Test keine
   insgesamt falsche Antwort. Ohne die Korrektur ist Qwen die sichere Wahl.
 - **Nicht geeignet:** Lightning ist am schnellsten, hat aber drei falsche Antworten.
 - **Gute Fragen:** 5, 6 und 7 (Qwen und Ultra), 8 für die Zeitleiste, 9 und 10 mit Ultra.
+
+---
+
+## Demo-Drehbuch (5 Minuten, #37)
+
+Ablauf mit drei Fragen für die Demo zu Meilenstein 2. Modell: Qwen über den THM-Server
+(`LLM_MODEL=Qwen3.6-35B-A3B-GGUF-UD-Q8_K_XL`). Die Fragen und Antwortzeiten stammen aus dem
+[Testprotokoll](#testprotokoll-zehn-fragen-mit-vier-sprachmodellen-34), die Zeiten können abweichen. Wartezeiten zum Erklären nutzen.
+
+### Ablauf
+
+| Zeit | Schritt | Was man zeigt |
+|---|---|---|
+| 0:00–0:30 | **Einstieg** | Ziel: Chatbot zu den Regesten Friedrichs III. mit Schwerpunkt Frankfurt (RI XIII, Heft 4). Aufbau: Neo4j, MCP-Server, Backend mit LLM, Frontend. |
+| 0:30–1:45 | **Frage 1:** *Was regelte der Frankfurter Landfrieden von 1442?* (ca. 30 s) | Während der Antwort: die Tool-Aufrufe live im Chat. Danach: Antwort mit Signatur H. 4 n. 41, Quellenliste, Reiter **Quellenansicht**, Klick auf den Link zu regesta-imperii.de. |
+| 1:45–2:45 | **Frage 2:** *Wie entwickelte sich der Kontakt zu Frankfurt über die Jahrzehnte?* (ca. 20 s) | Reiter **Zeitleiste** mit 1440er bis 1490er (Höhepunkt 1470er: 328). Klick auf einen Balken öffnet die Liste der Regesten. |
+| 2:45–4:00 | **Frage 3:** *Von welchen Orten aus stellte Friedrich III. die Urkunden in Heft 4 aus?* (ca. 40 s) | Reiter **Karte** mit den Ausstellungsorten: Wiener Neustadt 132, Graz 110, Wien 100, Frankfurt 41 und weitere. |
+| 4:00–4:30 | **Belege und Kosten** | Im Chat: unter **Einstellungen** „Token-Verbrauch anzeigen“ einschalten. Dazu sagen: Jede genannte Regestennummer wird gegen die abgerufenen Daten geprüft, unbelegte Antworten gibt die App nicht aus. |
+| 4:30–5:00 | **Ausblick** | Personennetzwerk und Steckbrief sind vorbereitet, aber noch leer. Grenzen aus dem Testprotokoll: gekürzte Texte, Fehler beim Zusammenfassen. |
+
+### Reservefragen
+
+Nur stellen, wenn Zeit übrig ist oder eine Hauptfrage ausfällt.
+
+- **Welche Kanzleibeamten wirkten an den Frankfurter Urkunden mit?** (ca. 75 s) Zeigt die Rollen aus
+  dem Register (Relator, Registrator) mit Häufigkeiten und Belegen. Mit Qwen richtig beantwortet.
+- **Welche Befehle erteilte der König dem Rat von Frankfurt, und gegen wen richteten sie sich?**
+  (ca. 110 s) Zeigt, dass das Modell ganze Regesten nachliest: die Acht gegen Lüttich, Maastricht und
+  Städte in den Niederlanden. Mit Qwen richtig beantwortet, für die Hauptrunde aber zu lang.
+
+### Nicht verwenden
+
+- **Von wo aus schrieb Friedrich an Frankfurt?** Das Modell liest „an Frankfurt“ manchmal als Empfänger
+  und zählt nach Ort statt das Itinerar abzurufen. Dann bleibt die Karte leer und die Zahlen gelten für
+  ganz RI XIII. Stattdessen Frage 3 in der Form oben stellen.
+- **Welche Urkunden stellte Friedrich III. 1442 in Frankfurt aus?** Die Liste ist lang, und bei
+  n. 35 und 36 geben die Modelle die Acht oft falsch wieder.
+- **Personennetzwerk und Steckbrief nicht anklicken.** Dort steht nur ein Platzhalter.
+
+### Vorbereitung
+
+1. Vor der Demo `docker compose up -d --build backend` ausführen, damit der aktuelle Stand und Qwen
+   geladen sind.
+2. Einen neuen Chat öffnen, damit keine älteren Antworten mit falschen Links sichtbar sind (#100).
+3. Alle drei Fragen einmal vorab stellen, um zu prüfen, ob der THM-Server erreichbar ist.
+
+### Plan B
+
+Bildschirmaufnahme dieses Ablaufs, falls Netz oder LLM-Dienst ausfallen.
