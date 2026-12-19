@@ -161,10 +161,12 @@ Eine CI gibt es noch nicht; die Prüfungen laufen lokal.
 
 ## 9. Schnittstellen zwischen den Bereichen
 
-| Schnittstelle | Inhalt |
-|---|---|
-| DB ↔ MCP | Datenmodell, Abfragen, Read-only-Zugang |
-| MCP ↔ Backend | Tool-Schemas (Name, Parameter, Rückgabe) |
-| Backend ↔ Frontend | API-Endpunkte, Stream-Events, Datenformat für Quellen, Karte und Zeitleiste |
+| Schnittstelle | Inhalt | Dokumentation |
+|---|---|---|
+| DB ↔ MCP | Datenmodell, Abfragen, Read-only-Zugang | [db/README.md](db/README.md), [mcp/ARCHITECTURE.md](mcp/ARCHITECTURE.md) (Cypher steht im Code der Tools) |
+| MCP ↔ Backend | Tool-Schemas (Name, Parameter, Rückgabe) | [mcp/REQUIREMENTS.md](mcp/REQUIREMENTS.md), [mcp/README.md](mcp/README.md#schnittstelle); die Schemas liefert der Server über `tools/list` |
+| Backend ↔ Frontend | API-Endpunkte, Stream-Events, Datenformat für Quellen, Karte und Zeitleiste | [backend/README.md](backend/README.md#schnittstelle), [frontend/README.md](frontend/README.md#schnittstelle) |
 
-Die Dokumentation der Schnittstellen entsteht in #22. Wer eine Schnittstelle ändert, passt die Doku im selben PR an und informiert den betroffenen Bereich.
+Jeder Eintrag, der für ein Regest steht, enthält `identifier` und Link (`url` aus `Regesta.url`, MCP-008 und MCP-009). Den Überblick über alle Dienste gibt [docs/architektur.md](docs/architektur.md).
+
+Wer eine Schnittstelle ändert, passt die Doku im selben PR an und informiert den betroffenen Bereich.
