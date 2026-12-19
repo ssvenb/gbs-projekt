@@ -50,10 +50,10 @@ Vier Bereiche entlang der Architektur. Bei drei Personen übernimmt eine Person 
 
 | Bereich | Inhalt | verantwortlich |
 |---|---|---|
-| **DB** | Neo4j-Instanz (Import, Read-only-Benutzer, Indizes), **LLM-Extraktion für ganz RI XIII** (Pipeline, Lauf, Import, Goldstandard), Datenqualität (Dubletten, Koordinaten), Cypher-Abfragen für die Tools, GDS-Projektionen und -Kennzahlen, Datenbank-Dump für die Installation | _Name_ |
-| **MCP** | Neo4j-MCP-Server mit den festen Tools (Aufgabe 1, Abschnitt 2.1), Regeln gegen die Fallstricke in jedem Tool, Tools für Rechtsakte und Personennetzwerk, Wikidata-MCP-Server für den Steckbrief | _Name_ |
-| **Backend** | FastAPI, Agentic Harness, MCP-Client, LLM-Konfiguration (THM-KI-Dienst ↔ freier Dienst), Quellenprüfung, Antwortformat für das Frontend, Docker-Setup der ganzen App und Installationsanleitung | _Name_ |
-| **Frontend** | React-Oberfläche: Chat mit Quellenliste, Karte, Zeitleiste, Personennetzwerk, Steckbrief, Quellenansicht; Bedienbarkeit für die Klasse | _Name_ |
+| **DB** | Neo4j-Instanz (Import, Read-only-Benutzer, Indizes), **LLM-Extraktion für ganz RI XIII** (Pipeline, Lauf, Import, Goldstandard), Datenqualität (Dubletten, Koordinaten), Cypher-Abfragen für die Tools, GDS-Projektionen und -Kennzahlen, Datenbank-Dump für die Installation | Alexandr Ergheledji |
+| **MCP** | Neo4j-MCP-Server mit den festen Tools (Aufgabe 1, Abschnitt 2.1), Regeln gegen die Fallstricke in jedem Tool, Tools für Rechtsakte und Personennetzwerk, Wikidata-MCP-Server für den Steckbrief | Sven Blanke |
+| **Backend** | FastAPI, Agentic Harness, MCP-Client, LLM-Konfiguration (THM-KI-Dienst ↔ freier Dienst), Quellenprüfung, Antwortformat für das Frontend, Docker-Setup der ganzen App und Installationsanleitung | Yohanes Kirana |
+| **Frontend** | React-Oberfläche: Chat mit Quellenliste, Karte, Zeitleiste, Personennetzwerk, Steckbrief, Quellenansicht; Bedienbarkeit für die Klasse | Yohanes Kirana |
 
 **Gemeinsam:** Testfragen auswerten, Kurzberichte, Dokumentation, Unterrichtsentwurf, Generalprobe, Unterrichtsstunde (jede Person übernimmt einen Teil der Stunde).
 
