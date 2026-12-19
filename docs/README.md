@@ -20,7 +20,7 @@
 - [Vokabular der Extraktion](../extraction/VOKABULAR.md)
 - [Abfragen auf die LLM-Ergänzung (Fragen 3, 7, 10)](../db/abfragen_ergaenzung.md)
 - [Datenqualität](../db/datenqualitaet/)
-- [Pilot zu Heft 4](../ri13_h4_llm_annotationen/neu_Aufgabe1_Frankfurt_RI_XIII_H4.md) (verworfen, ersetzt durch die Extraktion über ganz RI XIII)
+- [Pilot zu Heft 4](../ri13_h4_llm_annotationen/README.md) (verworfen, ersetzt durch die Extraktion über ganz RI XIII)
 
 ## Demo und Tests
 

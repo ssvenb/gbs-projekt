@@ -4,7 +4,7 @@ Das Vokabular legt fest, welche Rechtsakte (`act`) und Rollen (`role`) das Sprac
 
 | Datei | Stand | Grundlage |
 |---|---|---|
-| `vocab_v1.json` | Pilot | häufigste Verben in RI XIII H. 4 (Pilotdokument, Abschnitt 5.1) |
+| `vocab_v1.json` | Pilot | häufigste Verben in RI XIII H. 4 ([Aufgabe 1](../aufgaben/Aufgabe1_Frankfurt_RI_XIII_H4.md), Abschnitt 5.1) |
 | `vocab_v2.json` | **eingefroren 04.12.2026**, Standard | v1 plus Stichprobe aus fünf weiteren Bänden (#15) |
 
 ## Stichprobe (#15)
