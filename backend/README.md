@@ -23,10 +23,13 @@ Die Datei `.env` im Verzeichnis `backend/` erstellen und die Verbindungsdaten ei
 
 ```dotenv
 LLM_BASE_URL=http://framework.mni.thm.de:9960/v1
-LLM_MODEL=qwen4-35B-UD-Q8
+LLM_MODEL=Qwen3.6-35B-A3B-GGUF-UD-Q8_K_XL
 LLM_API_KEY=<Token aus dem Kurs-Pad>
 
 MCP_NEO4J_URL=http://127.0.0.1:8001/mcp/
+
+# Sitzungsprotokoll, siehe Abschnitt Sitzungsprotokoll
+SESSION_LOG=false
 ```
 
 Die URLs und Zugangsdaten müssen an die verwendeten Server angepasst werden. Der LLM-Server muss erreichbar sein. Beide Chat-Endpunkte geben bei fehlenden MCP-Tools oder fehlenden Belegen an, dass sich die Angaben anhand der verfügbaren Quellen nicht belegen lassen.

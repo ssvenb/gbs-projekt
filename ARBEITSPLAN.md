@@ -8,6 +8,8 @@ Der Plan setzt eigene, wöchentliche Meilensteine (**W1–W6**). Die offiziellen
 
 ## 1. Ausgangslage
 
+> Stand 27.11.2026, vor Beginn von W1. Den aktuellen Stand zeigen das [Projekt-Board](https://github.com/ssvenb/gbs-projekt/projects) und die Milestones; seitdem sind u. a. MCP-Server, Backend, Frontend und die Extraktion über ganz RI XIII im Repo.
+
 | Bereich | Stand | Quelle |
 |---|---|---|
 | Neo4j mit RI-alles | läuft lokal per `docker compose`, Import vollständig (212.176 Regesten, davon 1.054 in H. 4) | [docker-compose.yml](docker-compose.yml) |
