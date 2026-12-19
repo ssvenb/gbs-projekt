@@ -6,7 +6,7 @@ Projekt im Modul Graphbasierte Systeme. Im Repository liegen ein React-Frontend 
 
 | Ordner | Inhalt |
 | --- | --- |
-| [`db/`](db/) | Analysen zur Neo4j-Datenqualität und Datenbankarbeiten |
+| [`db/`](db/) | Import von RI-alles und der LLM-Ergänzung, Abfragen und Datenqualität; [Übersicht](db/README.md) über alles, was zu RI-alles dazukommt |
 | [`mcp/`](mcp/) | Projektspezifischer Neo4j-MCP-Server mit seinen Tools |
 | [`backend/`](backend/) | FastAPI, Agent, LLM-Client und MCP-Client |
 | [`frontend/`](frontend/) | React-Chat mit Quellen, Karte der Ausstellungsorte und Zeitleiste |

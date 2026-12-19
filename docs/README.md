@@ -18,6 +18,7 @@
 
 ## Daten und LLM-Ergänzung
 
+- [Datenbank](../db/README.md): was zu RI-alles dazukommt (LLM-Ergänzung, Indizes, Statusknoten, Benutzer `mcp`), Herkunft und Prüfstatus, Zahlen
 - [Extraktion](../extraction/README.md) von Rechtsakten und Rollen über ganz RI XIII
 - [Vokabular der Extraktion](../extraction/VOKABULAR.md), darin [alle Rechtsakte und Rollen von v2](../extraction/VOKABULAR.md#vokabular-v2-vollständig) mit Anzahl und Abgrenzung zu den Register-Rollen
 - [Abfragen auf die LLM-Ergänzung (Fragen 3, 7, 10)](../db/abfragen_ergaenzung.md)

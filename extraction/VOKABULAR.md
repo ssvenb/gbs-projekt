@@ -1,6 +1,6 @@
 # Vokabular für die Extraktion
 
-Das Vokabular legt fest, welche Rechtsakte (`act`) und Rollen (`role`) das Sprachmodell vergeben darf. Jede Fassung liegt als eigene Datei in `src/extraction/` vor. Ihre Version steht an jeder Annotation als `prompt_version` und im `importKey`.
+Das Vokabular legt fest, welche Rechtsakte (`act`) und Rollen (`role`) das Sprachmodell vergeben darf. Wie die Ergebnisse in der Datenbank abgelegt sind, steht in [db/README.md](../db/README.md#llm-ergänzung). Jede Fassung liegt als eigene Datei in `src/extraction/` vor. Ihre Version steht an jeder Annotation als `prompt_version` und im `importKey`.
 
 | Datei | Stand | Grundlage |
 |---|---|---|
