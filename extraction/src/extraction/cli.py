@@ -1,4 +1,4 @@
-"""Kommandozeile: hefte, extract, extract-all, status, validate, analyze, to-cypher, entity-ids, export-csv."""
+"""Kommandozeile: hefte, extract, extract-all, status, validate, analyze, to-cypher, entity-ids, export-csv, vocab-doc."""
 
 from __future__ import annotations
 
@@ -256,6 +256,19 @@ def _heft_sort_key(stem: str) -> tuple[int, float, str]:
     return (0 if stem == "C" else 2, 0, stem)
 
 
+def cmd_vocab_doc(args, cfg) -> int:
+    from extraction.vocab_doc import count_import, render_markdown, replace_section
+
+    text = render_markdown(load_vocab(args.vocab), count_import(Path(args.acts), Path(args.roles)), args.stand)
+    if args.update:
+        doc = Path(args.update)
+        doc.write_text(replace_section(doc.read_text(encoding="utf-8"), text), encoding="utf-8")
+        print(f"aktualisiert: {args.update}")
+    else:
+        print(text)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="extraction", description="LLM-Extraktion für RI XIII")
     parser.add_argument("--vocab", default="vocab_v2.json", help="Vokabular-Datei im Paket (bestimmt prompt_version)")
@@ -289,6 +302,11 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("export-csv", help="geprüfte Ergebnisse aller Hefte als CSV für den Import")
     p.add_argument("--output", default="../db/import/llm", help="Zielordner")
     p.add_argument("--ids", default=str(OUT / "entity_ids.csv"), help="Zuordnung Entity-uuid -> xmlId (CSV)")
+    p = sub.add_parser("vocab-doc", help="Tabellen zum Vokabular mit Anzahl aus den Import-CSVs (für VOKABULAR.md)")
+    p.add_argument("--stand", required=True, help="Datum der Import-CSVs, z. B. 16.12.2026")
+    p.add_argument("--acts", default="../db/import/llm/legal_acts_v2.csv")
+    p.add_argument("--roles", default="../db/import/llm/roles_v2.csv")
+    p.add_argument("--update", metavar="DATEI", help="markierten Abschnitt in dieser Datei ersetzen statt ausgeben")
 
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
@@ -297,7 +315,7 @@ def main(argv: list[str] | None = None) -> int:
         logging.getLogger(noisy).setLevel(logging.WARNING)
     cfg = settings()
     handler = {"hefte": cmd_hefte, "extract": cmd_extract, "extract-all": cmd_extract_all, "status": cmd_status, "validate": cmd_validate, "analyze": cmd_analyze,
-               "to-cypher": cmd_to_cypher, "entity-ids": cmd_entity_ids, "export-csv": cmd_export_csv}
+               "to-cypher": cmd_to_cypher, "entity-ids": cmd_entity_ids, "export-csv": cmd_export_csv, "vocab-doc": cmd_vocab_doc}
     return handler[args.cmd](args, cfg)
 
 

@@ -19,7 +19,7 @@
 ## Daten und LLM-Ergänzung
 
 - [Extraktion](../extraction/README.md) von Rechtsakten und Rollen über ganz RI XIII
-- [Vokabular der Extraktion](../extraction/VOKABULAR.md)
+- [Vokabular der Extraktion](../extraction/VOKABULAR.md), darin [alle Rechtsakte und Rollen von v2](../extraction/VOKABULAR.md#vokabular-v2-vollständig) mit Anzahl und Abgrenzung zu den Register-Rollen
 - [Abfragen auf die LLM-Ergänzung (Fragen 3, 7, 10)](../db/abfragen_ergaenzung.md)
 - [Datenqualität](../db/datenqualitaet/)
 - [Pilot zu Heft 4](../ri13_h4_llm_annotationen/README.md) (verworfen, ersetzt durch die Extraktion über ganz RI XIII)
