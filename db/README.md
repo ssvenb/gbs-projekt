@@ -1,4 +1,6 @@
-# Datenbank: RI-alles und unsere Ergänzungen
+# Datenbank – Regesta-Imperii-Chatbot
+
+**Stand:** 19.12.2026
 
 Unsere Neo4j-Instanz (5.26, Docker) enthält RI-alles aus dem RAMEN-Importskript. Diese Datei beschreibt, was wir **zusätzlich** anlegen: die LLM-Ergänzung, Indizes, Statusknoten und einen Datenbankbenutzer. Das Schema von RI-alles selbst beschreibt [Meilenstein 1, Aufgabe 1, Abschnitt 1.1](../docs/meilenstein1.md#11-aufbau-von-ri-alles), seine Fallstricke [Aufgabe 2](../docs/meilenstein1.md#aufgabe-2-fallstricke-des-modells).
 

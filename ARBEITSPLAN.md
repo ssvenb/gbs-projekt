@@ -1,6 +1,8 @@
-# Arbeitsplan – Chatbot zu Friedrich III. (Gruppe 2, Frankfurt am Main, RI XIII H. 4)
+# Arbeitsplan – Regesta-Imperii-Chatbot
 
-**Stand:** 27.11.2026 · **Zeitraum:** 30.11.2026 bis zur Abgabe am 25.01.2027 (danach die Unterrichtsstunde am 29.01. oder 05.02.)
+**Stand:** 27.11.2026
+
+Chatbot zu Friedrich III., Gruppe 2 (Frankfurt am Main, RI XIII H. 4). **Zeitraum:** 30.11.2026 bis zur Abgabe am 25.01.2027 (danach die Unterrichtsstunde am 29.01. oder 05.02.)
 
 Der Plan setzt eigene, wöchentliche Meilensteine (**W1–W6**). Die offiziellen Termine der Prüfungsleistung sind darin als feste Abgaben eingeplant. Jeder Meilenstein endet freitags mit einem kurzen Teamtreffen (Demo des Stands, Abgleich, nächste Woche festlegen).
 

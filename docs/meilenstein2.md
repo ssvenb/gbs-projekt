@@ -1,4 +1,6 @@
-# Meilenstein 2: Chatbot mit Quellen und Live-Demo
+# Meilenstein 2: Chatbot mit Quellen und Live-Demo – Regesta-Imperii-Chatbot
+
+**Stand:** 18.12.2026
 
 Ergebnisse der Gruppe 2 (Frankfurt am Main, RI XIII H. 4) zu Meilenstein 2: Kurzbericht vom 17.12.2026 und Live-Demo am 18.12.2026. Testprotokoll und Drehbuch lagen bis #130 als einzelne Dateien unter `docs/`.
 

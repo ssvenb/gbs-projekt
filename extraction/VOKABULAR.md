@@ -1,4 +1,6 @@
-# Vokabular für die Extraktion
+# Vokabular für die Extraktion – Regesta-Imperii-Chatbot
+
+**Stand:** 16.12.2026
 
 Das Vokabular legt fest, welche Rechtsakte (`act`) und Rollen (`role`) das Sprachmodell vergeben darf. Wie die Ergebnisse in der Datenbank abgelegt sind, steht in [db/README.md](../db/README.md#llm-ergänzung). Jede Fassung liegt als eigene Datei in `src/extraction/` vor. Ihre Version steht an jeder Annotation als `prompt_version` und im `importKey`.
 

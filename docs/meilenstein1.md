@@ -1,4 +1,6 @@
-# Meilenstein 1: Fragen, Fallstricke und Architektur
+# Meilenstein 1: Fragen, Fallstricke und Architektur – Regesta-Imperii-Chatbot
+
+**Stand:** 25.11.2026
 
 Ergebnisse der Gruppe 2 (Frankfurt am Main, RI XIII H. 4) zu Meilenstein 1. Die drei Aufgaben lagen bis #130 als einzelne Dateien unter `aufgaben/`.
 
@@ -11,7 +13,7 @@ Ergebnisse der Gruppe 2 (Frankfurt am Main, RI XIII H. 4) zu Meilenstein 1. Die 
 ## Aufgabe 1: Testfragen und regionale Ergänzung
 **Region:** Frankfurt am Main · **Heft:** RI XIII H. 4 – *Regesten Kaiser Friedrichs III. (1440–1493), Heft 4: Die Urkunden und Briefe aus dem Stadtarchiv Frankfurt am Main*, bearb. von Paul-Joachim Heinig (1986)
 
-> **Stand:** Alle Angaben zum Schema und alle Zahlen stammen aus Abfragen gegen die vollständig importierte lokale Kopie von RI-alles (Neo4j im Docker-Container, 25.11.2026). Die Cypher-Abfragen der Fragen 1, 2, 5, 6, 8 und 9 sowie die Grundlagen der übrigen Fragen wurden dort ausgeführt; Abfragen auf die geplante Ergänzung (Fragen 3, 7, 10 und Teile von 4, 6) sind Entwürfe.
+> **Datengrundlage:** Alle Angaben zum Schema und alle Zahlen stammen aus Abfragen gegen die vollständig importierte lokale Kopie von RI-alles (Neo4j im Docker-Container, 25.11.2026). Die Cypher-Abfragen der Fragen 1, 2, 5, 6, 8 und 9 sowie die Grundlagen der übrigen Fragen wurden dort ausgeführt; Abfragen auf die geplante Ergänzung (Fragen 3, 7, 10 und Teile von 4, 6) sind Entwürfe.
 >
 > **Nachtrag 19.12.2026:** Die Ergänzung liegt seit 16.12.2026 für ganz RI XIII vor (Vokabular v2, alle Angaben `unreviewed`). Umgesetzte Abfragen und Zahlen pro Heft stehen in [`db/abfragen_ergaenzung.md`](../db/abfragen_ergaenzung.md). Dieses Kapitel ist die einzige gültige Fassung von Aufgabe 1; die Fassung mit den Zahlen aus dem verworfenen Pilot zu Heft 4 (`ri13_h4_llm_annotationen/neu_Aufgabe1_…`) wurde mit #123 entfernt, ihre weiter gültigen Befunde stehen hier.
 

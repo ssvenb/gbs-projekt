@@ -1,6 +1,8 @@
-# Architektur der Anwendung
+# Architektur der Anwendung – Regesta-Imperii-Chatbot
 
-Stand 19.12.2026 (`main`). Beschreibt das System, wie es heute läuft. Der Entwurf aus Meilenstein 1 steht in [Aufgabe 3](meilenstein1.md#aufgabe-3-systemarchitektur). Einzelheiten stehen in den Dokus der Bereiche, auf die jeder Abschnitt verweist.
+**Stand:** 19.12.2026
+
+Beschreibt das System, wie es heute auf `main` läuft. Der Entwurf aus Meilenstein 1 steht in [Aufgabe 3](meilenstein1.md#aufgabe-3-systemarchitektur). Einzelheiten stehen in den Dokus der Bereiche, auf die jeder Abschnitt verweist.
 
 ## Dienste
 
@@ -25,10 +27,10 @@ flowchart LR
 | `fetch`, `fetch-script` | laden das atag-Plugin, das RAMEN-Importskript und `RI_alles.csv` in feste Volumes; laufen kurz und enden | [CONTRIBUTING.md](../CONTRIBUTING.md#datenbank-und-einmaliger-import) |
 | `neo4j` | Neo4j 5.26 mit RI-alles und der LLM-Ergänzung, Daten in `db/neo4j-data/` | [db/README.md](../db/README.md) |
 | `setup` | importiert RI-alles und die LLM-Ergänzung genau einmal und legt den Benutzer `mcp` an; startet danach nichts mehr | [db/README.md](../db/README.md#ablauf-beim-ersten-start) |
-| `mcp` | bietet sieben feste Tools über MCP an; einzige Komponente, die Neo4j abfragt | [mcp/README.md](../mcp/README.md#tools), [mcp/ARCHITECTURE.md](../mcp/ARCHITECTURE.md) |
+| `mcp` | bietet sieben feste Tools über MCP an; einzige Komponente, die Neo4j abfragt | [mcp/README.md](../mcp/README.md#schnittstelle), [mcp/ARCHITECTURE.md](../mcp/ARCHITECTURE.md) |
 | `backend` | Agent mit Tool-Schleife, LLM-Client, MCP-Client, Quellenprüfung, Sitzungsprotokoll | [backend/README.md](../backend/README.md) |
 | `frontend` | Chat, Quellen, Karte, Zeitleiste, Token-Anzeige; leitet `/api` an das Backend weiter | [frontend/README.md](../frontend/README.md) |
-| LLM-Dienst | außerhalb von Docker, über `LLM_BASE_URL`, `LLM_MODEL` und `LLM_API_KEY` in `backend/.env` austauschbar | [backend/README.md](../backend/README.md#installation-und-start) |
+| LLM-Dienst | außerhalb von Docker, über `LLM_BASE_URL`, `LLM_MODEL` und `LLM_API_KEY` in `backend/.env` austauschbar | [backend/README.md](../backend/README.md#konfiguration) |
 
 Startreihenfolge: `fetch` → `neo4j` → `setup` (nach `fetch-script`) → `mcp` → `backend` → `frontend`.
 
@@ -65,7 +67,7 @@ sequenceDiagram
 3. Antwortet das LLM ohne Tool-Aufruf, prüft der Agent den Entwurf: Jede genannte Regestensignatur muss in einem Tool-Ergebnis dieser Anfrage stehen. Fehlt eine, bekommt das LLM einen Korrekturauftrag. Besteht auch die Korrektur nicht, wird die ganze Antwort verworfen.
 4. Erst die geprüfte Antwort geht an das Frontend, danach Quellen, Daten für Karte und Zeitleiste und der Token-Verbrauch. Ist `SESSION_LOG=true`, schreibt das Backend die Frage mit Tool-Aufrufen und Antwort in eine JSON-Datei.
 
-SSE-Ereignisse und JSON-Format: [backend/README.md, API-Endpunkte](../backend/README.md#api-endpunkte). Darstellung im Browser: [frontend/README.md, Kommunikation mit dem Backend](../frontend/README.md#kommunikation-mit-dem-backend).
+SSE-Ereignisse und JSON-Format: [backend/README.md, Schnittstelle](../backend/README.md#schnittstelle). Darstellung im Browser: [frontend/README.md, Schnittstelle](../frontend/README.md#schnittstelle).
 
 ## Welche Tools welche Ansicht füllen
 

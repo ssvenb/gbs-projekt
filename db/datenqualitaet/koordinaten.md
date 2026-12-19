@@ -1,6 +1,8 @@
-# Koordinaten der Ausstellungsorte (#11)
+# Koordinaten der Ausstellungsorte – Regesta-Imperii-Chatbot
 
-Stand 05.12.2026, Datenbank RI-alles (Neo4j 5.26).
+**Stand:** 05.12.2026
+
+Datenbank RI-alles (Neo4j 5.26), #11.
 
 ## Wo die Koordinaten liegen
 

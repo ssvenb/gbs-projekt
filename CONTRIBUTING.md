@@ -1,4 +1,4 @@
-# Mitarbeit am Projekt
+# Mitarbeit – Regesta-Imperii-Chatbot
 
 Regesta-Imperii-Chatbot im Modul **Graphbasierte Systeme**: React-Frontend, FastAPI-Backend mit Agentic Harness, MCP-Server für Neo4j und Wikidata, Datenbasis RI-alles mit Fokus auf RI XIII.
 
@@ -144,6 +144,14 @@ Eine CI gibt es noch nicht; die Prüfungen laufen lokal.
 - Herkunft bleibt sichtbar: „laut Register“ vs. „vom Sprachmodell erschlossen (ungeprüft)“; Wikidata-Daten sind als **extern** gekennzeichnet.
 - Der LLM-Dienst ist über `.env` umschaltbar; keine Zugangsdaten im Code.
 - Sitzungsprotokolle (`SESSION_LOG=true`, #116) landen in `logs/sessions/` und gehören nicht ins Repo. Im Unterricht bleibt das Protokoll aus, solange die Speicherung der Schülerfragen nicht geklärt ist.
+
+### Dokumentation
+
+- **Titel:** `# <Thema> – Regesta-Imperii-Chatbot`, z. B. `# Backend – Regesta-Imperii-Chatbot`. Nur die `README.md` im Projekt-Root heißt einfach `# Regesta-Imperii-Chatbot`.
+- **Stand:** Dokumente mit Zahlen oder Messwerten haben direkt unter dem Titel die Zeile `**Stand:** TT.MM.JJJJ`. Zusätze wie Datenbankfassung oder Umfang folgen im nächsten Absatz. Wer die Zahlen aktualisiert, setzt das Datum neu.
+- **Aufbau der Bereichs-READMEs** (`backend/`, `frontend/`, `mcp/`): Zweck, Voraussetzungen, Konfiguration, Start, Schnittstelle, Tests; danach folgen die Abschnitte, die nur der Bereich braucht.
+- **Prüfprotokolle** (Live-Prüfungen, Messungen, Testzahlen eines Laufs) gehören nach [docs/pruefprotokolle.md](docs/pruefprotokolle.md), nicht in die READMEs. Die READMEs beschreiben, wie man prüft.
+- **Verweise auf Issues** als `#nr`, z. B. `(#116)`; GitHub verlinkt sie selbst. Verweise auf andere Dokumente als relativer Link.
 
 ## 8. Was nicht ins Repo gehört
 

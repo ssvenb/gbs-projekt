@@ -1,4 +1,4 @@
-# Pilot zu Heft 4 (verworfen)
+# Pilot zu Heft 4 (verworfen) – Regesta-Imperii-Chatbot
 
 **Stand:** 19.12.2026
 

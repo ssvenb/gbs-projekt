@@ -1,6 +1,8 @@
-# Anleitung für den Unterricht
+# Anleitung für den Unterricht – Regesta-Imperii-Chatbot
 
-Für Lehrkräfte, die den Chatbot zu den Regesten Friedrichs III. (Schwerpunkt Frankfurt, RI XIII Heft 4) im Unterricht einsetzen. Entwicklerwissen ist nicht nötig. Stand 19.12.2026.
+**Stand:** 19.12.2026
+
+Für Lehrkräfte, die den Chatbot zu den Regesten Friedrichs III. (Schwerpunkt Frankfurt, RI XIII Heft 4) im Unterricht einsetzen. Entwicklerwissen ist nicht nötig.
 
 ## Voraussetzungen
 
