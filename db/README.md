@@ -1,6 +1,6 @@
 # Datenbank – Regesta-Imperii-Chatbot
 
-**Stand:** 19.12.2026
+**Stand:** 21.12.2026
 
 Unsere Neo4j-Instanz (5.26, Docker) enthält RI-alles aus dem RAMEN-Importskript. Diese Datei beschreibt, was wir **zusätzlich** anlegen: die LLM-Ergänzung, Indizes, Statusknoten und einen Datenbankbenutzer. Das Schema von RI-alles selbst beschreibt [Meilenstein 1, Aufgabe 1, Abschnitt 1.1](../docs/meilenstein1.md#11-aufbau-von-ri-alles), seine Fallstricke [Aufgabe 2](../docs/meilenstein1.md#aufgabe-2-fallstricke-des-modells).
 
@@ -105,6 +105,27 @@ Statusknoten `(:ImportStatus)`, abfragbar mit `MATCH (m:ImportStatus) RETURN m`:
 |---|---|
 | `ri-import` | `status` (`running`, `failed`, `complete`), `startedAt`, `finishedAt` bzw. `failedAt` |
 | `llm-import` | dieselben, dazu `version` sowie `legalActRows`, `roleRows` und die Zahl der Zeilen ohne Regest, ohne Entity oder mit mehreren Entities (`legalActsWithoutRegesta`, `rolesWithoutRegesta`, `rolesWithoutEntity`, `rolesWithSeveralEntities`) |
+
+## Personennetzwerk (GDS)
+
+Neo4j startet mit dem Plugin Graph Data Science (Community, 2.13) neben APOC (`NEO4J_PLUGINS` in `docker-compose.yml`). Die Kennzahlen werden nicht gespeichert, sondern pro Anfrage in einer Lesetransaktion berechnet (`mcp/src/ri_mcp/gds.py`, #41). So gilt derselbe Umfang wie bei den übrigen Tools: `heft`, Zeitraum, ohne `heft` ganz RI XIII ohne Chmel-Dubletten, abgelehnte LLM-Rollen ausgeschlossen. Die Chmel-Dubletten erkennt der MCP-Server in Python; ein Schritt in `setup` könnte sie nicht ausschließen.
+
+| Schritt | Inhalt |
+|---|---|
+| Projektion | Personen (`:Person`), die in denselben Regesten vorkommen (`ri:appearsIn`, jede Rolle); ungerichtete Kante mit `weight` = Zahl der gemeinsamen Regesten. Personen ohne gemeinsames Regest fehlen. |
+| PageRank | gewichtet, `concurrency: 1` |
+| Degree | Zahl der Personen, mit denen jemand gemeinsam vorkommt |
+| Louvain | gewichtet, `concurrency: 1`; die Community-Nummern sind nur innerhalb einer Anfrage vergleichbar |
+| Ergebnis | die `limit` Personen mit dem höchsten PageRank mit Kennzahlen und Community, ihre Kanten untereinander, je Community Größe und bis zu drei Mitglieder mit dem höchsten PageRank, Zahl der Personen, Paare und Communities im ganzen Netz |
+
+Die Projektion liegt nur im GDS-Katalog und wird nach der Anfrage gelöscht. `concurrency: 1` macht PageRank und Louvain reproduzierbar und ist schneller: Louvain brauchte mit 4 Threads 16–28 s, mit einem 2 s.
+
+Messung 21.12.2026, Benutzer `mcp`:
+
+| Umfang | Personen | Paare | Dauer |
+|---|---|---|---|
+| H. 4 | 1.045 | 17.094 | ca. 3 s |
+| ganz RI XIII ohne Chmel-Dubletten | 18.347 | 208.420 | ca. 6 s |
 
 ## Benutzer `mcp`
 

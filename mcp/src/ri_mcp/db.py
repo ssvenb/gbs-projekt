@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import logging
 import threading
-from typing import Any, LiteralString
+from collections.abc import Callable
+from typing import Any, LiteralString, TypeVar
 
 import anyio.to_thread
 from neo4j import READ_ACCESS, Driver, GraphDatabase, NotificationMinimumSeverity, unit_of_work
@@ -19,6 +20,8 @@ from ri_mcp.errors import DB_UNAVAILABLE, TIMEOUT, ToolFailure
 log = logging.getLogger(__name__)
 
 QUERY_TIMEOUT_S = 30.0
+
+T = TypeVar("T")
 
 _driver: Driver | None = None
 _settings: Settings | None = None
@@ -61,14 +64,15 @@ def _is_timeout(exc: neo4j_errors.Neo4jError) -> bool:
 
 def read(query: LiteralString, **params: Any) -> list[dict[str, Any]]:
     """Führt `query` als Lesetransaktion aus; Parameter gehen nur als Abfrageparameter an Neo4j."""
+    return read_tx(lambda tx: tx.run(query, params).data())
 
-    @unit_of_work(timeout=QUERY_TIMEOUT_S)
-    def work(tx: Any) -> list[dict[str, Any]]:
-        return tx.run(query, params).data()
 
+def read_tx(work: Callable[[Any], T]) -> T:
+    """Führt `work(tx)` als eine Lesetransaktion mit Zeitlimit aus, für mehrere Abfragen nacheinander."""
+    timed = unit_of_work(timeout=QUERY_TIMEOUT_S)(work)
     try:
         with _get_driver().session(default_access_mode=READ_ACCESS) as session:
-            return session.execute_read(work)
+            return session.execute_read(timed)
     except neo4j_errors.Neo4jError as exc:
         if _is_timeout(exc):
             raise ToolFailure(

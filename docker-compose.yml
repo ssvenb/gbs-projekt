@@ -42,8 +42,10 @@ services:
       - "7687:7687"
     environment:
       NEO4J_AUTH: neo4j/password
-      NEO4J_PLUGINS: '["apoc"]'
-      NEO4J_dbms_security_procedures_unrestricted: apoc.*,atag.*
+      # Graph Data Science for the person network (#41), computed per request by the
+      # MCP server in read transactions (db/README.md, section Personennetzwerk).
+      NEO4J_PLUGINS: '["apoc", "graph-data-science"]'
+      NEO4J_dbms_security_procedures_unrestricted: apoc.*,atag.*,gds.*
     volumes:
       - plugins:/plugins
       # Bind mount in the project folder (git-ignored), so the data survives
