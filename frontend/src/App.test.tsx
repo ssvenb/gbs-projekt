@@ -111,6 +111,87 @@ describe('chat', () => {
     vi.mocked(ChatMessage).mockClear()
   })
 
+  describe('scrolling while streaming', () => {
+    function openStream() {
+      let controller!: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>
+      const body = new ReadableStream<Uint8Array<ArrayBuffer>>({
+        start(streamController) { controller = streamController },
+      })
+      const encoder = new TextEncoder()
+      return {
+        response: new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }),
+        write: (event: string, data: unknown) => controller.enqueue(encoder.encode(sseFrame(event, data))),
+        close: () => controller.close(),
+      }
+    }
+
+    function chatArea(container: HTMLElement) {
+      const area = container.querySelector<HTMLElement>('.chat-messages')!
+      const scrollTo = vi.fn()
+      Object.defineProperties(area, {
+        scrollHeight: { configurable: true, value: 1000 },
+        clientHeight: { configurable: true, value: 300 },
+        scrollTo: { configurable: true, value: scrollTo },
+      })
+      return {
+        scrollTo,
+        scrollToOffset(top: number) {
+          area.scrollTop = top
+          fireEvent.scroll(area)
+        },
+      }
+    }
+
+    it('keeps the position while the user reads further up and follows again at the end', async () => {
+      const first = openStream()
+      stubChat(first.response)
+      const { container } = render(<App />)
+      const area = chatArea(container)
+
+      send('Erste Frage')
+      first.write('reasoning_delta', { text: 'Denke nach' })
+      await screen.findByText(/Denke nach/)
+
+      area.scrollToOffset(100)
+      area.scrollTo.mockClear()
+      first.write('reasoning_delta', { text: ' über Frankfurt' })
+      first.write('tool_start', { id: 't1', name: 'search_regesta' })
+      first.write('answer_delta', { text: 'Teil der Antwort' })
+      await screen.findByText('Teil der Antwort')
+      expect(area.scrollTo).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Zum Ende' }))
+      expect(area.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 1000 }))
+
+      area.scrollToOffset(690)
+      area.scrollTo.mockClear()
+      expect(screen.queryByRole('button', { name: 'Zum Ende' })).toBeNull()
+      first.write('answer_delta', { text: ' und mehr' })
+      await screen.findByText('Teil der Antwort und mehr')
+      expect(area.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 1000 }))
+
+      first.write('done', {})
+      first.close()
+      await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false))
+    })
+
+    it('jumps to the end when a new question is sent', async () => {
+      stubChat(stream('Erste Antwort', []), stream('Zweite Antwort', []))
+      const { container } = render(<App />)
+      const area = chatArea(container)
+
+      send('Erste Frage')
+      await screen.findByText('Erste Antwort')
+      await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false))
+
+      area.scrollToOffset(0)
+      area.scrollTo.mockClear()
+      send('Zweite Frage')
+      await screen.findByText('Zweite Antwort')
+      expect(area.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 1000 }))
+    })
+  })
+
   describe('token usage', () => {
     const preferenceKey = 'regesta-chatbot.show-token-usage'
     const usage = { input_tokens: 25461, output_tokens: 1464, llm_calls: 3 }
