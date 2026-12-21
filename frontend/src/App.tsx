@@ -20,6 +20,8 @@ const initialMessages: Message[] = [
   },
 ]
 
+const BOTTOM_THRESHOLD_PX = 50
+
 const TOKEN_USAGE_PREFERENCE_KEY = 'regesta-chatbot.show-token-usage'
 
 function readTokenUsagePreference() {
@@ -38,6 +40,7 @@ function App() {
   const [sourceSelection, setSourceSelection] = useState<SourceSelection | null>(null)
   const [mapMessageId, setMapMessageId] = useState<string | null>(null)
   const [timelineMessageId, setTimelineMessageId] = useState<string | null>(null)
+  const [isAtBottom, setIsAtBottom] = useState(true)
 
   const sourceMessage = sourceSelection
     ? messages.find((message) => message.id === sourceSelection.messageId)
@@ -72,16 +75,37 @@ function App() {
 
   const chatMessagesRef = useRef<HTMLElement | null>(null)
   const requestInProgress = useRef(false)
+  const followLatest = useRef(true)
 
-  useEffect(() => {
+  function scrollToEnd() {
     const chatMessages = chatMessagesRef.current
     chatMessages?.scrollTo({ top: chatMessages.scrollHeight, behavior: 'instant' })
+  }
+
+  function handleChatScroll() {
+    const chatMessages = chatMessagesRef.current
+    if (!chatMessages) return
+    const distance = chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight
+    followLatest.current = distance <= BOTTOM_THRESHOLD_PX
+    setIsAtBottom(followLatest.current)
+  }
+
+  function jumpToEnd() {
+    followLatest.current = true
+    setIsAtBottom(true)
+    scrollToEnd()
+  }
+
+  useEffect(() => {
+    if (followLatest.current) scrollToEnd()
   }, [messages, isLoading])
 
   async function handleSend(question: string) {
     if (requestInProgress.current) return
 
     requestInProgress.current = true
+    followLatest.current = true
+    setIsAtBottom(true)
     setIsLoading(true)
     setMapMessageId(null)
     setTimelineMessageId(null)
@@ -250,7 +274,7 @@ function App() {
             <ChatSettings showTokenUsage={showTokenUsage} onShowTokenUsageChange={changeTokenUsageVisibility} />
           </header>
 
-          <section className="chat-messages" ref={chatMessagesRef}>
+          <section className="chat-messages" ref={chatMessagesRef} onScroll={handleChatScroll}>
             {messages.map((message) => (
               <ChatMessage
                 key={message.id}
@@ -268,6 +292,12 @@ function App() {
               />
             ))}
           </section>
+
+          {!isAtBottom && (
+            <button type="button" className="chat-scroll-end" onClick={jumpToEnd}>
+              Zum Ende
+            </button>
+          )}
 
           <ChatInput onSend={handleSend} disabled={isLoading} />
         </section>
