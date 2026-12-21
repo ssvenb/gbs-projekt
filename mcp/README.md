@@ -6,7 +6,7 @@ Projektspezifischer MCP-Server für den Regesta-Imperii-Chatbot. Er bietet dem B
 Model Context Protocol (Transport Streamable HTTP) feste Tools zur Abfrage der Neo4j-Datenbank an.
 Das LLM schreibt kein Cypher, es wählt nur Tools und Parameter.
 
-- [REQUIREMENTS.md](REQUIREMENTS.md): was der Server leisten muss (MCP-001 bis MCP-060)
+- [REQUIREMENTS.md](REQUIREMENTS.md): was der Server leisten muss (MCP-001 bis MCP-061)
 - [ARCHITECTURE.md](ARCHITECTURE.md): wie er gebaut ist
 - Fachliche Grundlage: [Aufgabe 1](../docs/meilenstein1.md#aufgabe-1-testfragen-und-regionale-ergänzung),
   [Aufgabe 2 – Fallstricke](../docs/meilenstein1.md#aufgabe-2-fallstricke-des-modells)
@@ -50,7 +50,7 @@ Der Server ist dann unter `http://127.0.0.1:8001/mcp/` erreichbar. Das ist der S
 | `get_regest` | ein Regest vollständig, mit Registereinträgen und Chmel-Dubletten |
 | `find_entity` | Registereinträge suchen, mit Zahl der Regesten |
 | `regesta_by_entity` | Regesten zu einem Registereintrag, mit Rollen und Herkunft |
-| `itinerary` | Zahl der Regesten je Ausstellungsort |
+| `itinerary` | Zahl der Regesten je Ausstellungsort, optional nur mit einem Registereintrag in einer Rolle (z. B. Empfänger) |
 | `count_regesta` | Zahl der Regesten je Jahr, Jahrzehnt, Ort oder Rolle |
 | `co_recipients` | andere Empfänger derselben Regesten |
 

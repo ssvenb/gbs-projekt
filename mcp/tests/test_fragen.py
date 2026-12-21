@@ -83,6 +83,24 @@ async def test_frage_2_itinerar_heft_4():  # MCP-045, MCP-046, MCP-029
     assert frankfurt["latitude"] is not None and frankfurt["longitude"] is not None
 
 
+async def test_itinerar_nach_empfaenger():  # MCP-061, #108: „Von wo aus schrieb Friedrich an Frankfurt?“
+    uuid = await frankfurt_uuid()
+    args = {"entity_uuid": uuid, "role": "empfaenger", "heft": "4", "include_subentries": False}
+    data = await call("itinerary", **args, limit=100)
+    counts = await call("count_regesta", group_by="place", **args, limit=100)
+    expected = {g["group"]: g["regesta"] for g in counts["items"]}
+    assert {p["place"]: p["regesta"] for p in data["items"]} == {k: v for k, v in expected.items() if k != "ohne Ort"}
+    assert data["without_place"] == expected.get("ohne Ort", 0)
+    assert sum(p["regesta"] for p in data["items"]) + data["without_place"] == counts["total_regesta"] == 389
+    assert data["query"]["entity_uuid"] == uuid and data["query"]["role"] == "empfaenger"
+    assert all(p["latitude"] is not None for p in data["items"][:5])
+
+
+async def test_itinerar_unbekannte_entity_ist_leer():  # MCP-061
+    data = await call("itinerary", entity_uuid="gibt-es-nicht")
+    assert data["items"] == [] and data["without_place"] == 0 and data["total"] == 0
+
+
 async def test_frage_5_landfrieden():  # MCP-037
     data = await call("get_regest", identifier="[RI XIII] H. 4 n. 41")
     regest = data["regest"]

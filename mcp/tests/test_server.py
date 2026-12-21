@@ -114,6 +114,8 @@ async def test_enum_values(server):  # MCP-024, MCP-041, MCP-043, MCP-044, MCP-0
         ("search_regesta", {"date_to": "1442-02-30"}, "date_to"),
         ("search_regesta", {"date_from": "1443", "date_to": "1442"}, "date_from"),
         ("itinerary", {"date_from": "1450", "date_to": "1449-12-31"}, "date_from"),
+        ("itinerary", {"role": "empfaenger"}, "role"),
+        ("itinerary", {"entity_uuid": "x", "role": "kaeufer"}, "role"),
         ("get_regest", {}, "identifier"),
         ("get_regest", {"identifier": "  "}, "identifier"),
         ("find_entity", {"name": "Frankfurt", "type": "Stadt"}, "type"),
