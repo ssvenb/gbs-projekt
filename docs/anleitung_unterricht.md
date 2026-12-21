@@ -8,7 +8,7 @@ Für Lehrkräfte, die den Chatbot zu den Regesten Friedrichs III. (Schwerpunkt F
 
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) ist installiert und gestartet.
 - Das Projekt liegt auf dem Rechner, als Git-Klon oder als entpacktes ZIP von GitHub.
-- Ein Zugang zu einem LLM-Dienst, z. B. das Token für den THM-Server aus dem Kurs-Pad („Zugriff auf ein LLM an der THM“). Der Dienst muss vom Rechner aus erreichbar sein.
+- Ein Zugang zu einem LLM-Dienst, z. B. das Token für den THM-Server aus dem Kurs-Pad („Zugriff auf ein LLM an der THM“). Der Dienst muss vom Rechner aus erreichbar sein; der THM-Server nur im THM-Netz oder per VPN. Ohne VPN geht GWDG Chat AI, siehe [LLM-Dienst wechseln](../backend/README.md#llm-dienst-wechseln).
 - Rund 15 GB freier Speicher: etwa 7 GB für die Datenbank, der Rest für Container und Downloads.
 
 ## Starten
@@ -45,7 +45,7 @@ Oder in Docker Desktop das Projekt `gbs-projekt` anhalten. Die Datenbank bleibt 
 |---|---|---|
 | Die Seite lädt nicht | Der erste Import läuft noch, oder Docker Desktop ist nicht gestartet | In Docker Desktop prüfen, ob `setup` noch läuft; warten |
 | Container `setup` endet mit Fehler | Der Download von RI-alles ist abgebrochen, oder der Import selbst wurde unterbrochen | Download: `docker compose up -d` erneut ausführen, er lädt neu. Unterbrochener Import: Die Datenbank muss neu aufgebaut werden, siehe [CONTRIBUTING.md](../CONTRIBUTING.md#datenbank-und-einmaliger-import) |
-| Fehlermeldung im Chat statt Antwort | LLM-Dienst nicht erreichbar oder Token falsch | Token in `backend/.env` prüfen, Netz prüfen, danach `docker compose up -d --force-recreate backend` |
+| Fehlermeldung im Chat statt Antwort | LLM-Dienst nicht erreichbar oder Token falsch | Token in `backend/.env` prüfen, Netz prüfen (THM-Server nur mit VPN), danach `docker compose up -d --force-recreate backend` |
 | „Die Antwort konnte nicht ausgegeben werden, da sie nicht belegte Regestennummern enthält.“ | Das Sprachmodell hat eine Regestennummer genannt, die es nicht abgerufen hat; die App gibt die Antwort deshalb nicht aus | Frage noch einmal stellen oder enger fassen |
 | „Die Anfrage konnte nicht innerhalb der erlaubten Tool-Runden abgeschlossen werden.“ | Die Frage brauchte zu viele Datenbankabfragen | Frage enger fassen, z. B. auf ein Heft oder einen Zeitraum |
 | Port 5173, 8000, 8001, 7474 oder 7687 belegt | Ein anderes Programm nutzt den Port | Das andere Programm beenden |

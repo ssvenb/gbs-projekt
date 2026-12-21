@@ -30,6 +30,19 @@ SESSION_LOG=false
 
 Die URLs und Zugangsdaten müssen an die verwendeten Server angepasst werden. Der LLM-Server muss erreichbar sein. Beide Chat-Endpunkte geben bei fehlenden MCP-Tools oder fehlenden Belegen an, dass sich die Angaben anhand der verfügbaren Quellen nicht belegen lassen.
 
+### LLM-Dienst wechseln
+
+Das Backend spricht jeden Dienst mit OpenAI-kompatibler API an. Es nutzt immer genau einen, festgelegt durch `LLM_BASE_URL`, `LLM_MODEL` und `LLM_API_KEY`. Zum Wechseln die drei Werte in `backend/.env` austauschen (Vorlage in `.env.example`) und das Backend neu erstellen: `docker compose up -d --force-recreate backend`.
+
+| Dienst | `LLM_BASE_URL` | Modell (Beispiel) | Zugang | Hinweise |
+|---|---|---|---|---|
+| THM-Framework-Server | `http://framework.mni.thm.de:9960/v1` | `Qwen3.6-35B-A3B-GGUF-UD-Q8_K_XL` | Token aus dem Kurs-Pad | nur im THM-Netz oder per VPN erreichbar |
+| GWDG Chat AI (SAIA) | `https://chat-ai.academiccloud.de/v1` | `deepseek-v4.1-flash-1017` | Schlüssel unter [saia.gwdg.de/keys](https://saia.gwdg.de/keys), Academic-Cloud-Konto | ohne VPN erreichbar; aktuelle Modell-IDs über `GET /v1/models`; neue Schlüssel sind begrenzt auf 1 Anfrage pro Sekunde, 400 pro Stunde und 800 pro Tag |
+
+Eine Frage braucht mehrere Modellaufrufe (meist 3 bis 8: Tool-Runden, abschließende Antwort, gegebenenfalls Korrekturrunde). Mit dem Limit eines neuen GWDG-Schlüssels reichen 400 Aufrufe pro Stunde daher für etwa 50 bis 130 Fragen, für eine ganze Klasse kann das knapp werden.
+
+GWDG liefert das Reasoning im Feld `reasoning` statt `reasoning_content`; das Backend liest beide (#118). Die Angaben zu GWDG stammen aus der [Dokumentation der GWDG](https://docs.ai.gwdg.de/en/services/saia/technical/api/index.html), Stand 21.12.2026.
+
 ## Start
 
 Im Verzeichnis `backend/` ausführen:
