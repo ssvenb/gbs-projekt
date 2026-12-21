@@ -249,6 +249,49 @@ def cmd_export_csv(args, cfg) -> int:
     return 0
 
 
+def cmd_verify_payer(args, cfg) -> int:
+    from extraction.export_csv import SKIP_ROLES_HEFTE
+    from extraction.fetch import DEPARTMENT, fetch_regests
+    from extraction.payer import CANDIDATES_QUERY, build_payer_messages, payer_vocab
+
+    vocab = payer_vocab()
+    regests = []
+    with _driver(cfg) as driver, driver.session() as session:
+        candidates: dict[str, set[str]] = {}
+        for row in session.run(CANDIDATES_QUERY, dep=DEPARTMENT):
+            candidates.setdefault(row["heft"], set()).add(row["uuid"])
+        for heft in sorted(candidates, key=_heft_sort):
+            if heft in SKIP_ROLES_HEFTE:
+                continue
+            # ganzes Heft laden, damit „desgleichen“ den richtigen Kontext bekommt
+            regests += [r for r in fetch_regests(session, heft) if r.uuid in candidates[heft]]
+    logging.info("%d Regesten mit Quittung ohne Zahler in %d Heften", len(regests), len(candidates))
+    if args.dry_run:
+        print(f"{len(regests)} Regesten, Modell {cfg.llm_model} über {cfg.llm_base_url}")
+        return 0
+    stats = run_extraction(
+        regests, _llm_calls(cfg), Path(args.output), vocab, cfg.llm_model,
+        limit=args.limit, requests_per_minute=args.rpm, build=build_payer_messages,
+    )
+    print(f"bearbeitet {stats['processed']}, fehlgeschlagen {stats['failed']}, übersprungen {stats['skipped']}")
+    return 0 if stats["failed"] == 0 and not stats["aborted"] else 1
+
+
+def cmd_export_payer(args, cfg) -> int:
+    from extraction.export_csv import ROLE_COLUMNS, build_rows, load_xml_ids, write_csv
+    from extraction.payer import VERSION, as_extraction_records, payer_vocab
+
+    records = list(load_records(Path(args.input)).values())
+    _, roles, stats = build_rows(as_extraction_records(records), payer_vocab(), load_xml_ids(Path(args.ids)))
+    if stats["rollen_ohne_xml_id"]:
+        print(f"{stats['rollen_ohne_xml_id']} Zahler ohne xmlId: nichts geschrieben ('entity-ids' neu erzeugen?)")
+        return 1
+    target = Path(args.output) / f"roles_{VERSION}.csv"
+    write_csv(target, roles, ROLE_COLUMNS)
+    print(f"{target}: {stats['regesten']} Regesten, {stats['roles']} Zahler, {stats['verworfen']} verworfen")
+    return 0
+
+
 def _heft_sort_key(stem: str) -> tuple[int, float, str]:
     """Dateiname (C, H4, S1) in Heftreihenfolge, damit die CSV-Dateien stabil sortiert sind."""
     if stem.startswith("H") and stem[1:].isdigit():
@@ -273,6 +316,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="extraction", description="LLM-Extraktion für RI XIII")
     parser.add_argument("--vocab", default="vocab_v2.json", help="Vokabular-Datei im Paket (bestimmt prompt_version)")
     parser.add_argument("-v", "--verbose", action="store_true")
+    parser.add_argument("--env-file", help="andere .env statt extraction/.env, z. B. ../backend/.env für GWDG")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("hefte", help="Hefte von RI XIII mit Regestenzahl und Chmel-Dubletten")
@@ -307,15 +351,27 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--acts", default="../db/import/llm/legal_acts_v2.csv")
     p.add_argument("--roles", default="../db/import/llm/roles_v2.csv")
     p.add_argument("--update", metavar="DATEI", help="markierten Abschnitt in dieser Datei ersetzen statt ausgeben")
+    p = sub.add_parser("verify-payer", help="Zahler in Quittungen ohne payer nachprüfen (#154, wiederaufnehmbar)")
+    p.add_argument("--output", default=str(OUT / "payer_v2.1.jsonl"))
+    p.add_argument("--limit", type=int, help="höchstens so viele neue Regesten bearbeiten")
+    p.add_argument("--rpm", type=float, default=6, help="Anfragen pro Minute (GWDG: höchstens 400 pro Stunde)")
+    p.add_argument("--dry-run", action="store_true", help="nur Kandidaten laden und zählen")
+    p = sub.add_parser("export-payer", help="geprüfte Zahler als roles_v2.1.csv für den Import")
+    p.add_argument("--input", default=str(OUT / "payer_v2.1.jsonl"))
+    p.add_argument("--output", default="../db/import/llm", help="Zielordner")
+    p.add_argument("--ids", default=str(OUT / "entity_ids.csv"), help="Zuordnung Entity-uuid -> xmlId (CSV)")
 
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")
     for noisy in ("neo4j", "httpx", "openai"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
-    cfg = settings()
+    if args.env_file and not Path(args.env_file).is_file():
+        parser.error(f"--env-file {args.env_file} nicht gefunden")
+    cfg = settings(Path(args.env_file) if args.env_file else None)
     handler = {"hefte": cmd_hefte, "extract": cmd_extract, "extract-all": cmd_extract_all, "status": cmd_status, "validate": cmd_validate, "analyze": cmd_analyze,
-               "to-cypher": cmd_to_cypher, "entity-ids": cmd_entity_ids, "export-csv": cmd_export_csv, "vocab-doc": cmd_vocab_doc}
+               "to-cypher": cmd_to_cypher, "entity-ids": cmd_entity_ids, "export-csv": cmd_export_csv, "vocab-doc": cmd_vocab_doc,
+               "verify-payer": cmd_verify_payer, "export-payer": cmd_export_payer}
     return handler[args.cmd](args, cfg)
 
 

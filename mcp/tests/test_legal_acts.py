@@ -118,9 +118,8 @@ class TestFrage4Steuern:
         for number in ("25", "215", "226"):
             assert "928 fl." in (self.receipt(by_number(items, "4", number)).amount or ""), number
 
-    @pytest.mark.xfail(reason="Extraktion v2: year_ref erfunden, wo das Regest kein Steuerjahr nennt "
-                       "(n. 565, 770: 1442; n. 858: 1458; n. 997: 1493) (#40)", strict=True)
     async def test_no_invented_tax_year(self):
+        # v2 hatte erfundene Steuerjahre (n. 565, 770: 1442; n. 858: 1458; n. 997: 1493); v2.1 leert sie (#154).
         items = await self.receipts()
         for number in ("565", "770", "858", "997"):
             regest = by_number(items, "4", number)
@@ -131,7 +130,8 @@ class TestFrage4Steuern:
 @pytest.mark.usefixtures("live_db")
 class TestFrage6Kanzlei:
     """Referenz (#34): 18 Relatoren (Ungnad 8, Rot 7, Zeidler 4, Pfullendorf 4), 25 Registratoren
-    (Widerl 18, Pernwert 16, Snitzer 11, Geisler 8, Hecht 8, Wurm 7, Kolbeck 7)."""
+    (Widerl 18, Pernwert 16, Snitzer 11, Geisler 8, Hecht 8, Wurm 7, Kolbeck 7). Seit den Korrekturen
+    v2.1 (#154) sind es 17 Relatoren: Friedrich III. als Relator aus dem Summary von n. 315 ist verworfen."""
 
     @staticmethod
     async def counts(role: str) -> tuple[int, dict[str, int]]:
@@ -141,7 +141,7 @@ class TestFrage6Kanzlei:
 
     async def test_relators_in_heft_4(self):
         total, counts = await self.counts("relator")
-        assert total == 18
+        assert total == 17
         assert {k: counts[k] for k in ("Ungnad", "Rot", "Zeidler", "Pfullendorf")} == {
             "Ungnad": 8, "Rot": 7, "Zeidler": 4, "Pfullendorf": 4,
         }
@@ -152,9 +152,8 @@ class TestFrage6Kanzlei:
         expected = {"Widerl": 18, "Pernwert": 16, "Snitzer": 11, "Geisler": 8, "Hecht": 8, "Wurm": 7, "Kolbeck": 7}
         assert {k: counts[k] for k in expected} == expected
 
-    @pytest.mark.xfail(reason="Extraktion v2: n. 315 nennt Friedrich III. aus dem Summary als Relator (#40)",
-                       strict=True)
     async def test_chancery_roles_come_from_verso_note(self):
+        # v2 nannte in n. 315 Friedrich III. aus dem Summary als Relator; v2.1 verwirft das (#154).
         rows = await db.aread(
             """
 MATCH (:Department {label: 'RI13'})<-[:PART_OF]-(:Volume {label: '4'})<-[:PART_OF]-(r:Regesta)

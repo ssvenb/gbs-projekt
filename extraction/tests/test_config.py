@@ -39,3 +39,12 @@ def test_ohne_llm_api_keys_gilt_llm_api_key(tmp_path, monkeypatch):
     assert settings(tmp_path / "fehlt.env").llm_api_keys == ["k1"]
     monkeypatch.delenv("LLM_API_KEY")
     assert settings(tmp_path / "fehlt.env").llm_api_keys == []
+
+
+def test_ausdrueckliche_env_datei_ueberschreibt_umgebung(tmp_path, monkeypatch):
+    monkeypatch.setenv("LLM_MODEL", "aus-der-umgebung")
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)  # wird nach dem Test wiederhergestellt
+    env = tmp_path / "andere.env"
+    env.write_text("LLM_MODEL=aus-der-datei\nLLM_BASE_URL=https://example.invalid/v1\n", encoding="utf-8")
+    cfg = settings(env)
+    assert (cfg.llm_model, cfg.llm_base_url) == ("aus-der-datei", "https://example.invalid/v1")

@@ -8,13 +8,14 @@ Wir ändern keine Daten von RI-alles. Neue Angaben kommen nur als eigene `Annota
 
 ## Ablauf beim ersten Start
 
-Der Dienst `setup` in [`docker-compose.yml`](../docker-compose.yml) führt drei Skripte aus [`import/`](import/) nacheinander aus:
+Der Dienst `setup` in [`docker-compose.yml`](../docker-compose.yml) führt vier Skripte aus [`import/`](import/) nacheinander aus:
 
 | Schritt | Skript | Ergebnis |
 |---|---|---|
 | 1 | [`import-once.sh`](import/import-once.sh) | RI-alles in fester Fassung, genau einmal und nur in eine leere Datenbank |
 | 2 | [`import-llm-once.sh`](import/import-llm-once.sh) mit [`import-llm.cyp`](import/import-llm.cyp) | LLM-Ergänzung aus [`import/llm/`](import/llm/), wiederaufnehmbar |
-| 3 | [`create-mcp-user.sh`](import/create-mcp-user.sh) | Benutzer `mcp` für den MCP-Server |
+| 3 | [`fix-llm-once.sh`](import/fix-llm-once.sh) mit [`fix-llm.cyp`](import/fix-llm.cyp) | Korrekturen der LLM-Ergänzung, einmal pro Version ([unten](#korrekturen-v21-154)) |
+| 4 | [`create-mcp-user.sh`](import/create-mcp-user.sh) | Benutzer `mcp` für den MCP-Server |
 
 Jeder weitere Start überspringt fertige Schritte. Feste Datenfassung, Verhalten bei Abbrüchen und Dauer stehen in [CONTRIBUTING.md, Abschnitt „Datenbank und einmaliger Import“](../CONTRIBUTING.md#datenbank-und-einmaliger-import).
 
@@ -73,6 +74,18 @@ RETURN act.act, act.object, e.label, role.role, role.register_role, role.status;
 
 Die Abfragen für die Testfragen 3, 7 und 10 stehen in [`abfragen_ergaenzung.md`](abfragen_ergaenzung.md).
 
+## Korrekturen v2.1 (#154)
+
+Die Zählung in ganz RI XIII ergab drei Fehler der Ergänzung `v2`, die sich gezielt beheben lassen. `setup` wendet die Korrekturen nach dem Import an; `v2` bleibt unverändert importiert, der ursprüngliche Wert bleibt an der Annotation erhalten.
+
+| Fehler in `v2` | Korrektur | Annotationen |
+|---|---|---|
+| Kanzleirolle (`relator`, `registrator`, `chancery`) nicht aus dem Kanzleivermerk, meist Friedrich III. als Relator aus „K. F. schreibt …“ (112 in H. 23) | Regel: `status: 'rejected'`, alter Status in `status_llm` | 128 von 3.495 |
+| Steuerjahr `year_ref` einer Quittung steht nicht in Regest oder Kanzleivermerk, den Texten, die das Modell gesehen hat, oder ist keine Jahreszahl („letztem Martinstag“) | Regel: `year_ref` geleert, alter Wert in `year_ref_llm` | 89 von 244 |
+| Quittung ohne Zahler (`payer`) | Nachprüfung mit einem Modell der GWDG (`deepseek-v4.1-flash-1017`, `extraction verify-payer`), Ergebnis in [`import/llm/roles_v2.1.csv`](import/llm/roles_v2.1.csv), `prompt_version: 'v2.1'` | 240 Zahler in 322 Regesten |
+
+Jede korrigierte Annotation trägt `fix_reason` (`kanzleirolle-ohne-kanzleivermerk`, `steuerjahr-ohne-beleg`) und `fix_version`. Danach haben 685 von 776 Regesten mit Quittung einen Zahler (vorher 453). In den übrigen zahlt meist der König selbst, der nicht im Register des Regests steht. Fehlende oder falsch zugeordnete Rollen allgemein (z. B. H. 4 n. 35) behebt das nicht; ihre Menge misst #40.
+
 ## Herkunft und Prüfstatus
 
 | `source` | Bedeutung | Stand 19.12.2026 |
@@ -105,6 +118,7 @@ Statusknoten `(:ImportStatus)`, abfragbar mit `MATCH (m:ImportStatus) RETURN m`:
 |---|---|
 | `ri-import` | `status` (`running`, `failed`, `complete`), `startedAt`, `finishedAt` bzw. `failedAt` |
 | `llm-import` | dieselben, dazu `version` sowie `legalActRows`, `roleRows` und die Zahl der Zeilen ohne Regest, ohne Entity oder mit mehreren Entities (`legalActsWithoutRegesta`, `rolesWithoutRegesta`, `rolesWithoutEntity`, `rolesWithSeveralEntities`) |
+| `llm-fixes` | `status`, `version` (z. B. `v2.1`), `base` (`v2`), Zeitpunkte sowie `rejectedChanceryRoles`, `clearedTaxYears`, `addedPayers` |
 
 ## Personennetzwerk (GDS)
 

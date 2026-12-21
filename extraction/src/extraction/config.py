@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-def load_dotenv(path: Path) -> None:
-    """Einfache .env-Datei lesen; bereits gesetzte Umgebungsvariablen haben Vorrang."""
+def load_dotenv(path: Path, override: bool = False) -> None:
+    """Einfache .env-Datei lesen; bereits gesetzte Umgebungsvariablen haben Vorrang, außer mit override."""
     if not path.exists():
         return
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -17,7 +17,11 @@ def load_dotenv(path: Path) -> None:
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+        value = value.strip().strip('"').strip("'")
+        if override:
+            os.environ[key.strip()] = value
+        else:
+            os.environ.setdefault(key.strip(), value)
 
 
 def _json_dict(name: str, raw: str) -> dict:
@@ -55,7 +59,8 @@ class Settings:
 
 
 def settings(env_file: Path | None = None) -> Settings:
-    load_dotenv(env_file or Path.cwd() / ".env")
+    """Einstellungen aus .env; eine ausdrücklich angegebene Datei überschreibt die Umgebung."""
+    load_dotenv(env_file or Path.cwd() / ".env", override=env_file is not None)
     env = os.environ.get
     return Settings(
         llm_base_url=env("LLM_BASE_URL", "https://integrate.api.nvidia.com/v1"),

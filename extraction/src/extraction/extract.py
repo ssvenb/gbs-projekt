@@ -17,6 +17,7 @@ from extraction.prompt import build_messages, parse_response
 log = logging.getLogger(__name__)
 
 LLMCall = Callable[[list[dict[str, str]]], str]
+BuildMessages = Callable[[Regest, Vocab], list[dict[str, str]]]
 
 # HTTP-Status, bei denen Wiederholen nichts bringt (Key ungültig, Modell entfernt, Anfrage fehlerhaft)
 PERMANENT_STATUS = {400, 401, 403, 404, 410, 422}
@@ -76,9 +77,10 @@ class _Throttle:
 
 
 def _ask(llm: LLMCall, regest: Regest, vocab: Vocab, retries: int, throttle: _Throttle,
-         sleep: Callable[[float], None], key_label: str) -> tuple[Any, str | None, str | None, bool]:
+         sleep: Callable[[float], None], key_label: str,
+         build: BuildMessages = build_messages) -> tuple[Any, str | None, str | None, bool]:
     """Ein Regest mit Wiederholungen anfragen. Gibt (output, raw, error, dauerhaft) zurück."""
-    messages = build_messages(regest, vocab)
+    messages = build(regest, vocab)
     output, raw, error = None, None, None
     for attempt in range(1, retries + 1):
         throttle.wait()
@@ -109,11 +111,12 @@ def run_extraction(
     requests_per_minute: float | None = None,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
+    build: BuildMessages = build_messages,
 ) -> dict[str, int]:
     """Jedes noch nicht erfolgreich bearbeitete Regest an das LLM geben und als JSONL-Zeile anhängen.
 
     Mehrere LLM-Aufrufe (ein Client pro API-Key) arbeiten parallel in je einem Thread mit eigener
-    Drosselung; requests_per_minute gilt pro Key."""
+    Drosselung; requests_per_minute gilt pro Key. `build` erzeugt den Prompt (Standard: Extraktion)."""
     llms = [llm] if callable(llm) else list(llm)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     # erledigt nur, was mit derselben Vokabular-Version erfolgreich war
@@ -144,7 +147,7 @@ def run_extraction(
             key_label = f" (Key {index + 1})" if len(llms) > 1 else ""
             try:
                 while (regest := take()) is not None:
-                    output, raw, error, permanent = _ask(call, regest, vocab, retries, throttle, sleep, key_label)
+                    output, raw, error, permanent = _ask(call, regest, vocab, retries, throttle, sleep, key_label, build)
                     if permanent:
                         with lock:
                             stats["aborted"] = True
