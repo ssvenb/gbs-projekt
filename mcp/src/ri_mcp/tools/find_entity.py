@@ -19,7 +19,7 @@ DESCRIPTION = (
     "überhaupt; mit heft nur Einträge, die in diesem Heft vorkommen (gezählt im Heft). Unterlemmata "
     "stehen mit „ // “ im Namen, Ämter im Eintrag (z. B. „Kanzler“). Erster Schritt für Fragen zu "
     "Personen, Orten, Klöstern; die uuid dient für regesta_by_entity. "
-    "Beispiel: find_entity(name=\"Frankfurt\", type=\"Place\"), find_entity(type=\"Person\", heft=\"10\")"
+    "Beispiel: find_entity(name=\"Nürnberg\", type=\"Place\"), find_entity(type=\"Person\", heft=\"10\")"
 )
 
 # Zahl der Regesten je Registereintrag im Umfang nach MCP-022 bzw. im Heft, optional nur in einer Rolle.

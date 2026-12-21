@@ -17,8 +17,8 @@ DESCRIPTION = (
     "Registereintrag (uuid aus find_entity) Empfänger sind, mit Zahl und Liste der gemeinsamen "
     "Regesten, häufigste zuerst; optional nur ein Heft. Mit all_roles=true alle Einträge, die "
     "gemeinsam mit ihm vorkommen (jede Rolle), mit type nur Personen o. Ä. Für Fragen wie „Welche "
-    "Städte wurden zusammen mit Frankfurt angeschrieben?“ oder „Mit wem tritt X gemeinsam auf?“. "
-    "Beispiel: co_recipients(entity_uuid=\"<uuid>\", heft=\"4\", include_subentries=false)"
+    "Städte wurden zusammen mit Nürnberg angeschrieben?“ oder „Mit wem tritt X gemeinsam auf?“. "
+    "Beispiel: co_recipients(entity_uuid=\"<uuid>\", include_subentries=false)"
 )
 
 QUERY = (

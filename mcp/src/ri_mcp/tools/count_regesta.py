@@ -22,7 +22,7 @@ DESCRIPTION = (
     "optional gefiltert nach Heft, Zeitraum, Ort und Registereintrag (entity_uuid, role). Regesten mit "
     "Datumsspanne über zwei Gruppen stehen in „unsicher …“, ortlose in „ohne Ort“. Nur Zahlen, "
     "keine Regesten (Belege mit search_regesta). Für Fragen wie „Wie entwickelte sich der Kontakt "
-    "über die Jahrzehnte?“. Beispiel: count_regesta(group_by=\"decade\", heft=\"4\")"
+    "über die Jahrzehnte?“. Beispiel: count_regesta(group_by=\"decade\", entity_uuid=\"<uuid>\")"
 )
 
 FILTERED = SCOPE + PLACE_FILTER + ENTITY_FILTER

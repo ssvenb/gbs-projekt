@@ -1,6 +1,6 @@
 # Prüfprotokolle – Regesta-Imperii-Chatbot
 
-**Stand:** 17.12.2026
+**Stand:** 21.12.2026
 
 Messungen und Live-Prüfungen von Backend und Frontend, aus deren READMEs hierher verschoben (#122). Jedes Protokoll gibt den Stand am Tag der Prüfung wieder. Testzahlen, Modelle und Konfiguration haben sich seither geändert; wie man die Tests heute ausführt, steht in den READMEs von [Backend](../backend/README.md#tests) und [Frontend](../frontend/README.md#tests).
 
@@ -98,3 +98,19 @@ Live-API-Messungen und Anbietergrenzen stehen oben unter [Backend](#backend).
 - **Testfixtures:** In Heft 4 lagen bei der Live-Prüfung keine unsicheren Gruppen über mehrere Jahre oder Jahrzehnte vor. Die Zuordnung, Darstellung und Auswahl solcher Gruppen wurden mit Testfixtures geprüft.
 
 In Stufe 6 bestanden **33 Backend-Tests**, **120 MCP-Tests mit Live-Neo4j** und **36 Frontend-Tests**. In den abschließenden Läufen gab es keine fehlgeschlagenen oder übersprungenen Tests. Frontend-Lint, Produktionsbuild und `git diff --check` bestanden. Vite meldete weiterhin die Warnung zur Größe des Hauptbundles.
+
+## Neutraler Systemprompt (#137)
+
+21.12.2026, Stand des Branches `feature/137-ohne-frankfurt` (baut auf #108 auf). Modell GWDG `deepseek-v4.1-flash-1017`, weil der THM-Server ohne VPN nicht erreichbar war. Je Frage ein Lauf über `/api/chat`, Tool-Aufrufe aus dem Sitzungsprotokoll.
+
+Systemprompt und Tool-Beschreibungen nennen Frankfurt und Heft 4 nicht mehr. `heft` wird nur gesetzt, wenn die Frage ein Heft nennt. In keinem Lauf setzte das Modell `heft`; jede Antwort nannte „ganz RI XIII“ als ausgewerteten Bereich.
+
+| Frage (Aufgabe 1) | Tool-Aufrufe | Ergebnis | Abweichung zum Testprotokoll #34 (Heft 4) |
+|---|---|---|---|
+| 1: Welche Urkunden stellte Friedrich III. 1442 in Frankfurt aus? | `search_regesta` und `count_regesta` mit `place`, `itinerary`, `get_regest` | 676 Regesten, Auswahl mit 28 Signaturen aus 12 Heften; Karte | Heft 4 hatte 19 Regesten; jetzt alle Hefte |
+| 2: Von wo aus schrieb Friedrich an Frankfurt? | `find_entity`, `itinerary` mit `entity_uuid` und `role="empfaenger"` | Karte mit 43 Orten (Wiener Neustadt 98, Wien 76, Graz 71), 72 ohne Ort | Heft 4 hatte alle 1.054 Regesten des Hefts gezählt; jetzt nur Schreiben an Frankfurt, über alle Hefte |
+| 3: Welche Privilegien bestätigte oder verlieh Friedrich der Stadt Frankfurt? | `find_entity`, `regesta_by_entity` (Empfänger), mehrfach `search_regesta` mit `any_text`, `get_regest` | Auswahl mit 30 Signaturen aus 9 Heften, als unvollständig gekennzeichnet | Mehr Treffer, Auswahl statt vollständiger Liste |
+| 5: Was regelte der Frankfurter Landfrieden von 1442? | `search_regesta` (`landfried`), `find_entity`, `regesta_by_entity`, `get_regest` | Zusammenfassung mit H. 4 n. 41 und 8 weiteren Regesten | Keine wesentliche |
+| 8: Wie entwickelte sich der Kontakt Friedrichs zu Frankfurt über die Jahrzehnte? | `find_entity`, `count_regesta` mit `entity_uuid` (`decade`, `role`) | Zeitleiste (3 Zählungen), 1.826 Regesten mit Frankfurt, nach Rollen aufgeschlüsselt | Heft 4 zählte das ganze Heft; jetzt die Regesten mit dem Registereintrag Frankfurt, über alle Hefte |
+
+Fragen 3 und 8 wurden für den Lauf um den Bezug ergänzt („der Stadt Frankfurt“, „zu Frankfurt“), weil jede Frage einzeln beantwortet wird.

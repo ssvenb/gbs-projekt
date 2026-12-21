@@ -19,9 +19,9 @@ DESCRIPTION = (
     "Liefert ein einzelnes Regest zu seiner Signatur vollständig: Regestentext, Datum, "
     "Ausstellungsort (normiert und im Original), Originaldatierung, Rückvermerk, "
     "Überlieferung, Fußnoten, Kanzleivermerk, Zeugen, Kommentar, alle Registereinträge mit Rolle und Herkunft sowie Chmel-Dubletten. "
-    "Für Fragen nach dem Inhalt eines bestimmten Regests, z. B. „Was regelte der Frankfurter "
-    "Landfrieden von 1442?“, nachdem die Signatur bekannt ist. "
-    "Beispiel: get_regest(identifier=\"[RI XIII] H. 4 n. 41\")"
+    "Für Fragen nach dem Inhalt eines bestimmten Regests, z. B. „Was regelte der Landfrieden "
+    "von 1442?“, nachdem die Signatur bekannt ist. "
+    "Beispiel: get_regest(identifier=\"[RI XIII] H. 14 n. 10\")"
 )
 
 QUERY = (
@@ -119,7 +119,7 @@ def text_field(text: str | None, *, keep_footnote_marks: bool = False) -> TextFi
 async def get_regest(
     identifier: Annotated[
         str,
-        Field(min_length=1, description="Signatur des Regests, z. B. \"[RI XIII] H. 4 n. 41\"."),
+        Field(min_length=1, description="Signatur des Regests, z. B. \"[RI XIII] H. 14 n. 10\"."),
     ],
 ) -> GetRegestResult:
     identifier = identifier.strip()
