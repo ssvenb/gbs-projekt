@@ -1,6 +1,6 @@
 # Anleitung für den Unterricht – Regesta-Imperii-Chatbot
 
-**Stand:** 19.12.2026
+**Stand:** 21.12.2026
 
 Für Lehrkräfte, die den Chatbot zu den Regesten Friedrichs III. (Schwerpunkt Frankfurt, RI XIII Heft 4) im Unterricht einsetzen. Entwicklerwissen ist nicht nötig.
 
@@ -66,24 +66,24 @@ Jede Frage wird **für sich** beantwortet. Der Chatbot kennt frühere Fragen nic
 
 ## Beispielfragen
 
-Diese Fragen haben im [Testprotokoll](meilenstein2.md#testprotokoll-zehn-fragen-mit-vier-sprachmodellen-34) und in der [Demo](meilenstein2.md#demo-drehbuch-5-minuten-37) gut funktioniert:
+Diese Fragen haben im [Testprotokoll](meilenstein2.md#testprotokoll-zehn-fragen-mit-vier-sprachmodellen-34), in der [Demo](meilenstein2.md#demo-drehbuch-5-minuten-37) und in der [Prüfung vom 21.12.2026](pruefprotokolle.md#neutraler-systemprompt-137) gut funktioniert. Nennt eine Frage kein Heft, wertet der Chatbot ganz RI XIII aus:
 
 | Frage | Was man sieht |
 |---|---|
 | Was regelte der Frankfurter Landfrieden von 1442? | Zusammenfassung von H. 4 n. 41 mit Quelle |
-| Wie entwickelte sich der Kontakt zu Frankfurt über die Jahrzehnte? | Zeitleiste 1440er bis 1490er, Höhepunkt in den 1470ern |
+| Wie entwickelte sich der Kontakt zu Frankfurt über die Jahrzehnte? | Zeitleiste der Regesten mit Frankfurt nach Jahrzehnten |
+| Von wo aus schrieb Friedrich an Frankfurt? | Karte der Ausstellungsorte der Schreiben an Frankfurt (Wiener Neustadt, Wien, Graz …) |
 | Von welchen Orten aus stellte Friedrich III. die Urkunden in Heft 4 aus? | Karte mit Wiener Neustadt, Graz, Wien, Frankfurt und weiteren Orten |
 | Welche Kanzleibeamten wirkten an den Frankfurter Urkunden mit? | Relatoren und Registratoren mit Häufigkeit und Belegen |
 | Welche Befehle erteilte der König dem Rat von Frankfurt, und gegen wen richteten sie sich? | längere Antwort, das Modell liest ganze Regesten nach |
 
 Besser meiden:
 
-- *Von wo aus schrieb Friedrich an Frankfurt?* Das Modell liest „an Frankfurt“ manchmal als Empfänger; dann bleibt die Karte leer. Besser wie oben nach den Ausstellungsorten in Heft 4 fragen.
-- *Welche Urkunden stellte Friedrich III. 1442 in Frankfurt aus?* Die Liste ist lang, Einzelheiten werden oft falsch zusammengefasst.
+- *Welche Urkunden stellte Friedrich III. 1442 in Frankfurt aus?* Die Liste ist lang (über ganz RI XIII mehrere hundert Regesten), Einzelheiten werden oft falsch zusammengefasst. Mit „in Heft 4“ wird sie kürzer.
 
 ## Was der Chatbot nicht kann
 
-- **Nur RI XIII:** Er kennt nur die Regesten Friedrichs III. (RI XIII). Fragen zu Frankfurt beziehen sich auf Heft 4, wenn kein anderes Heft genannt ist.
+- **Nur RI XIII:** Er kennt nur die Regesten Friedrichs III. (RI XIII). Ohne Angabe eines Hefts wertet er ganz RI XIII aus. Wer nur die Urkunden aus Frankfurter Archiven will, nennt Heft 4 in der Frage.
 - **Kein Vorwissen:** Er antwortet nur aus der Datenbank. Was dort nicht steht, nennt er nicht belegt. Allgemeine Geschichtsfragen beantwortet er deshalb bewusst nicht.
 - **Gekürzte Texte:** In Listen sieht das Modell nur die ersten 300 Zeichen eines Regests. Bei langen Regesten fehlt dann manchmal, gegen wen sich eine Maßnahme richtet.
 - **Lange Trefferlisten:** Bei vielen Treffern wertet es eine Auswahl aus und sagt das.

@@ -90,6 +90,20 @@ async def test_descriptions_and_schemas(server):  # MCP-052, MCP-053
                 assert enum_values(prop), f"{tool.name}.{name} ohne enum"
 
 
+async def test_kein_schwerpunkt_auf_frankfurt(server):  # #137: Tools gelten für ganz RI XIII
+    from ri_mcp.errors import ALLOWED
+    from ri_mcp.tools.params import HEFT_REGIONEN
+
+    async with Client(server) as client:
+        tools = (await client.list_tools()).tools
+    texts = {t.name: t.description + json.dumps(t.input_schema, ensure_ascii=False) for t in tools}
+    texts["errors.ALLOWED"] = json.dumps(ALLOWED, ensure_ascii=False)
+    for name, text in texts.items():
+        text = text.replace(HEFT_REGIONEN, "")  # die neutrale Liste aller Hefte bleibt
+        assert "frankfurt" not in text.lower(), name
+        assert 'heft=\\"4\\"' not in text and 'heft=\"4\"' not in text and "H. 4 " not in text, name
+
+
 async def test_enum_values(server):  # MCP-024, MCP-041, MCP-043, MCP-044, MCP-050
     async with Client(server) as client:
         tools = {t.name: t.input_schema for t in (await client.list_tools()).tools}

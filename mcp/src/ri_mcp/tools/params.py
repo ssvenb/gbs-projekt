@@ -57,7 +57,7 @@ Place = Annotated[
     str | None,
     Field(
         description="Normierter Ausstellungsort (wo die Urkunde ausgestellt wurde), genauer Name, z. B. "
-        "\"Frankfurt am Main\". Für Orte, die im Regest nur erwähnt werden (Empfänger, Versammlungen), "
+        "\"Wiener Neustadt\". Für Orte, die im Regest nur erwähnt werden (Empfänger, Versammlungen), "
         "text verwenden."
     ),
 ]

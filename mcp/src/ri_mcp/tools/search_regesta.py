@@ -19,9 +19,9 @@ DESCRIPTION = (
     "Sucht Regesten Friedrichs III. (RI XIII) nach Text, Heft, Zeitraum und normiertem "
     "Ausstellungsort; alle Filter optional und kombiniert. Liefert Signatur, Link, Datum, Ort und "
     "gekürzten Regestentext, nach Datum geordnet. text ist EINE Zeichenkette (ein Wort, kein Satz); "
-    "Synonyme in any_text. Für Fragen wie „Welche Urkunden wurden 1442 in Frankfurt ausgestellt?“ "
-    "oder „Regesten zum Landfrieden“. Beispiel: search_regesta(place=\"Frankfurt am Main\", heft=\"4\", "
-    "date_from=\"1442\", date_to=\"1442\"), search_regesta(any_text=[\"steuer\", \"zins\"], heft=\"4\")"
+    "Synonyme in any_text. Für Fragen wie „Welche Urkunden wurden 1471 in Regensburg ausgestellt?“ "
+    "oder „Regesten zum Landfrieden“. Beispiel: search_regesta(place=\"Regensburg\", "
+    "date_from=\"1471\", date_to=\"1471\"), search_regesta(any_text=[\"steuer\", \"zins\"], heft=\"10\")"
 )
 
 # Durchsuchbare Textfelder (Parameter `fields`) und ihre Knotenlabels.

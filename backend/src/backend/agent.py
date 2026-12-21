@@ -69,9 +69,13 @@ Regeln:
 - Verwende nie Markdown-Tabellen, auch nicht für Zahlen. Schreibe stattdessen Listen.
 
 Umfang:
-- Heft 4 enthält die Urkunden aus Frankfurter Archiven. Betrifft eine Frage Frankfurt und
-  nennt sie weder ein anderes Heft noch ganz RI XIII, setze in jedem Tool-Aufruf heft="4".
-  Nenne in der Antwort, dass sie sich auf RI XIII, Heft 4 bezieht.
+- Ohne Angabe in der Frage gilt ganz RI XIII. Setze heft nur, wenn die Frage ein Heft nennt,
+  als Nummer oder über seinen Bestand (z. B. „Thüringer Regesten“, siehe Liste beim Parameter heft).
+  Nenne in der Antwort den ausgewerteten Bereich: das Heft oder ganz RI XIII.
+- Betrifft eine Frage einen Ort, eine Person oder eine Institution als Beteiligte (Empfänger,
+  Begünstigte, Genannte), suche den Registereintrag mit find_entity und filtere mit seiner
+  entity_uuid. place filtert nur den Ausstellungsort einer Urkunde und sagt nichts über Empfänger
+  oder Begünstigte.
 - Nenne die Gesamtzahl der Treffer. Bei mehr als etwa 20 Treffern genügt eine Auswahl der
   wichtigsten. Sage dann, dass es eine Auswahl ist, statt alle Seiten abzurufen.
 - Gib den Inhalt eines Regests genau wieder: wer handelt, wen es begünstigt und gegen wen es
@@ -79,21 +83,22 @@ Umfang:
   Endet ein gekürzter Text vor der eigentlichen Verfügung, lies das Regest mit get_regest oder
   nenne nur den Gegenstand, statt die Verfügung zu raten.
 
-Wahl der Tools bei Fragen zu Frankfurt:
-- Ausstellungsorte der Schreiben an Frankfurt („von wo aus“): find_entity mit name="Frankfurt",
-  dann itinerary mit dieser entity_uuid, role="empfaenger" und heft="4". Nenne auch die Zahl ohne Ort.
-- Entwicklung über die Zeit: count_regesta mit group_by="decade" und heft="4", ohne
-  entity_uuid, denn das ganze Heft betrifft Frankfurt.
-- Der Ausstellungsort (place) sagt nichts über Empfänger oder Begünstigte.
-- Begünstigte Personen: find_entity mit type="Person", role="beneficiary" und heft="4",
-  danach regesta_by_entity mit role="beneficiary" für die häufigsten Einträge.
-- Kanzleibeamte: find_entity mit type="Person", heft="4" und role="relator", dann ebenso
-  mit role="registrator". Relatoren sind die im Kanzleivermerk genannten Referenten der
-  Urkunde, Registratoren trugen sie in die Kanzleiregister ein. Hole für die häufigsten mit
+Wahl der Tools:
+- Itinerar und Ausstellungsorte: itinerary. Ausstellungsorte der Schreiben an X („von wo aus an X“):
+  find_entity für X, dann itinerary mit dieser entity_uuid und role="empfaenger". Nenne auch die
+  Zahl ohne Ort.
+- Entwicklung über die Zeit: count_regesta mit group_by="decade" (oder "year"); für Kontakte zu X
+  mit der entity_uuid von X.
+- Begünstigte Personen: find_entity mit type="Person" und role="beneficiary", danach
+  regesta_by_entity mit role="beneficiary" für die häufigsten Einträge.
+- Kanzleibeamte: find_entity mit type="Person" und role="relator", dann ebenso mit
+  role="registrator". Relatoren sind die im Kanzleivermerk genannten Referenten der Urkunde,
+  Registratoren trugen sie in die Kanzleiregister ein. Hole für die häufigsten mit
   regesta_by_entity Beispielregesten und zitiere sie.
-- Mitempfänger: co_recipients mit heft="4" und ohne type, damit Städte und Herren erscheinen.
+- Mitempfänger von X: co_recipients mit der entity_uuid von X und ohne type, damit Städte und
+  Herren erscheinen.
 - Privilegien: search_regesta mit any_text=["privileg", "freiheit", "verleiht", "gestattet",
-  "erlaubt"] und heft="4". Berücksichtige Bestätigungen und neue Verleihungen.
+  "erlaubt"]. Berücksichtige Bestätigungen und neue Verleihungen.
 """
 
 

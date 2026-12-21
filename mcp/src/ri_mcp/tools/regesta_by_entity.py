@@ -19,8 +19,8 @@ DESCRIPTION = (
     "Liefert die Regesten, in denen ein Registereintrag (uuid aus find_entity) vorkommt, mit "
     "seinen Rollen dort (z. B. empfaenger = Empfänger, nennung = genannt) und deren Herkunft "
     "(register, llm, manual); optional gefiltert nach Rolle, Heft, Zeitraum und Herkunft, mit "
-    "Unterlemmata. Für Fragen wie „Welche Urkunden erhielt Frankfurt?“ oder „Wo wird Person X "
-    "genannt?“. Beispiel: regesta_by_entity(entity_uuid=\"<uuid>\", role=\"empfaenger\", heft=\"4\")"
+    "Unterlemmata. Für Fragen wie „Welche Urkunden erhielt Nürnberg?“ oder „Wo wird Person X "
+    "genannt?“. Beispiel: regesta_by_entity(entity_uuid=\"<uuid>\", role=\"empfaenger\", heft=\"14\")"
 )
 
 QUERY = (
