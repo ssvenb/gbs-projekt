@@ -94,4 +94,4 @@ Personennetzwerk und Steckbrief sind als Reiter angelegt, aber noch ohne Daten. 
 | Rundenlimit | Höchstens 8 Tool-Runden, danach eine Runde ohne Tools für die Antwort. Reicht das nicht, kommt eine feste Meldung. | [backend/README.md](../backend/README.md) |
 | Tool-Fehler | Der MCP-Server meldet Fehler mit Code (`invalid_parameter`, `db_unavailable`, `timeout`). Das LLM erfährt nur, dass der Aufruf keinen Beleg liefert. | [mcp/ARCHITECTURE.md](../mcp/ARCHITECTURE.md#fehler) |
 | Verworfene LLM-Angaben | Annotationen mit `status: 'rejected'` gibt kein Tool aus. | [db/README.md](../db/README.md#herkunft-und-prüfstatus) |
-| Keine Zugangsdaten im Protokoll | Das Sitzungsprotokoll enthält Fragen, Tool-Aufrufe und Antworten, aber keine Schlüssel. | [backend/README.md](../backend/README.md#sitzungsprotokoll) |
+| Keine Zugangsdaten im Protokoll | Das Sitzungsprotokoll enthält Fragen, Antworten, Reasoning und Tool-Aufrufe mit Rückgaben, aber keine Schlüssel. | [backend/README.md](../backend/README.md#sitzungsprotokoll) |
