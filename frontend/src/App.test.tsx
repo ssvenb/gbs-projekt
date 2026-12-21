@@ -152,6 +152,7 @@ describe('chat', () => {
       first.write('reasoning_delta', { text: 'Denke nach' })
       await screen.findByText(/Denke nach/)
 
+      area.scrollToOffset(700)
       area.scrollToOffset(100)
       area.scrollTo.mockClear()
       first.write('reasoning_delta', { text: ' über Frankfurt' })
@@ -169,6 +170,29 @@ describe('chat', () => {
       first.write('answer_delta', { text: ' und mehr' })
       await screen.findByText('Teil der Antwort und mehr')
       expect(area.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 1000 }))
+
+      first.write('done', {})
+      first.close()
+      await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false))
+    })
+
+    it('stops following on the first small scroll up near the end', async () => {
+      const first = openStream()
+      stubChat(first.response)
+      const { container } = render(<App />)
+      const area = chatArea(container)
+
+      send('Erste Frage')
+      first.write('reasoning_delta', { text: 'Denke nach' })
+      await screen.findByText(/Denke nach/)
+
+      area.scrollToOffset(700)
+      area.scrollToOffset(690)
+      area.scrollTo.mockClear()
+      first.write('reasoning_delta', { text: ' weiter' })
+      await screen.findByText(/Denke nach weiter/)
+      expect(area.scrollTo).not.toHaveBeenCalled()
+      expect(screen.getByRole('button', { name: 'Zum Ende' })).toBeTruthy()
 
       first.write('done', {})
       first.close()

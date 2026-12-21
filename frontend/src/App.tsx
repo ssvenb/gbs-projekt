@@ -76,6 +76,7 @@ function App() {
   const chatMessagesRef = useRef<HTMLElement | null>(null)
   const requestInProgress = useRef(false)
   const followLatest = useRef(true)
+  const lastScrollTop = useRef(0)
 
   function scrollToEnd() {
     const chatMessages = chatMessagesRef.current
@@ -85,8 +86,16 @@ function App() {
   function handleChatScroll() {
     const chatMessages = chatMessagesRef.current
     if (!chatMessages) return
-    const distance = chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight
-    followLatest.current = distance <= BOTTOM_THRESHOLD_PX
+    const { scrollTop } = chatMessages
+    const distance = chatMessages.scrollHeight - scrollTop - chatMessages.clientHeight
+    // Any upward movement stops following at once, otherwise the next streamed chunk
+    // pulls a slow wheel or touch scroll back to the end before it leaves the threshold.
+    if (scrollTop < lastScrollTop.current) {
+      followLatest.current = false
+    } else if (distance <= BOTTOM_THRESHOLD_PX) {
+      followLatest.current = true
+    }
+    lastScrollTop.current = scrollTop
     setIsAtBottom(followLatest.current)
   }
 
