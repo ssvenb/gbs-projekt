@@ -1,4 +1,4 @@
-"""Abfragen auf die LLM-Ergänzung für Fragen 3, 7 und 10 aus Aufgabe 1 (#42).
+"""Abfragen auf die LLM-Ergänzung für Fragen 3, 4, 6, 7 und 10 aus Aufgabe 1 (#42, #35).
 
 Läuft gegen die lokale Neo4j mit importierter Ergänzung v2. Bekannte Lücken der Extraktion
 sind als xfail markiert und gehen in die Goldstandard-Auswertung (#40); die Erwartung wird
@@ -81,6 +81,89 @@ class TestFrage3Privilegien:
         uuid = await frankfurt_uuid()
         page = await legal_acts(acts=PRIVILEGES, heft="4", entity_uuid=uuid, role="empfaenger", limit=100)
         assert 0 < page.total < 49
+
+
+@pytest.mark.usefixtures("live_db")
+class TestFrage4Steuern:
+    """Referenz (#34): Stadtsteuer zum Martinstag, 1114 Pfund Heller bzw. 928 Gulden, n. 21, 25, 215, 226."""
+
+    @staticmethod
+    async def receipts() -> list:
+        return await all_pages(acts=["receipt"], heft="4", entity_uuid=await frankfurt_uuid(), role="empfaenger")
+
+    @staticmethod
+    def receipt(regest):
+        acts = [a for a in regest.acts if a.act == "receipt"]
+        assert len(acts) == 1, regest.identifier
+        return acts[0]
+
+    async def test_heft_4_frankfurt_receipts(self):
+        items = await self.receipts()
+        assert len(items) == 73
+        for number in ("21", "25", "215", "226"):
+            assert by_number(items, "4", number) is not None, number
+
+    async def test_tax_year_separate_from_issue_year(self):
+        items = await self.receipts()
+        for number, tax_year in (("21", "1437"), ("22", "1439"), ("24", "1441")):
+            regest = by_number(items, "4", number)
+            assert regest.start_date.startswith("1442"), number
+            act = self.receipt(regest)
+            assert act.year_ref == tax_year, number
+            assert "steuer" in (act.object or "").lower(), number
+
+    async def test_amounts_in_pound_and_gulden(self):
+        items = await self.receipts()
+        assert "1114 Pf." in (self.receipt(by_number(items, "4", "22")).amount or "")
+        for number in ("25", "215", "226"):
+            assert "928 fl." in (self.receipt(by_number(items, "4", number)).amount or ""), number
+
+    @pytest.mark.xfail(reason="Extraktion v2: year_ref erfunden, wo das Regest kein Steuerjahr nennt "
+                       "(n. 565, 770: 1442; n. 858: 1458; n. 997: 1493) (#40)", strict=True)
+    async def test_no_invented_tax_year(self):
+        items = await self.receipts()
+        for number in ("565", "770", "858", "997"):
+            regest = by_number(items, "4", number)
+            year = int(regest.start_date[:4])
+            assert self.receipt(regest).year_ref in (None, str(year), str(year - 1)), number
+
+
+@pytest.mark.usefixtures("live_db")
+class TestFrage6Kanzlei:
+    """Referenz (#34): 18 Relatoren (Ungnad 8, Rot 7, Zeidler 4, Pfullendorf 4), 25 Registratoren
+    (Widerl 18, Pernwert 16, Snitzer 11, Geisler 8, Hecht 8, Wurm 7, Kolbeck 7)."""
+
+    @staticmethod
+    async def counts(role: str) -> tuple[int, dict[str, int]]:
+        result = await find_entity(type="Person", role=role, heft="4", limit=100)
+        assert not result.truncated
+        return result.total, {(h.label or "").split(",")[0].split(" (")[0]: h.regesta for h in result.items}
+
+    async def test_relators_in_heft_4(self):
+        total, counts = await self.counts("relator")
+        assert total == 18
+        assert {k: counts[k] for k in ("Ungnad", "Rot", "Zeidler", "Pfullendorf")} == {
+            "Ungnad": 8, "Rot": 7, "Zeidler": 4, "Pfullendorf": 4,
+        }
+
+    async def test_registrators_in_heft_4(self):
+        total, counts = await self.counts("registrator")
+        assert total == 25
+        expected = {"Widerl": 18, "Pernwert": 16, "Snitzer": 11, "Geisler": 8, "Hecht": 8, "Wurm": 7, "Kolbeck": 7}
+        assert {k: counts[k] for k in expected} == expected
+
+    @pytest.mark.xfail(reason="Extraktion v2: n. 315 nennt Friedrich III. aus dem Summary als Relator (#40)",
+                       strict=True)
+    async def test_chancery_roles_come_from_verso_note(self):
+        rows = await db.aread(
+            """
+MATCH (:Department {label: 'RI13'})<-[:PART_OF]-(:Volume {label: '4'})<-[:PART_OF]-(r:Regesta)
+      <-[:REFERS_TO]-(a:Annotation {type: 'ri:appearsIn'})
+WHERE a.role IN ['relator', 'registrator'] AND coalesce(a.status, '') <> 'rejected'
+RETURN collect(DISTINCT a.evidence_field) AS fields
+"""
+        )
+        assert rows[0]["fields"] == ["VersoNote"]
 
 
 @pytest.mark.usefixtures("live_db")

@@ -114,3 +114,19 @@ Systemprompt und Tool-Beschreibungen nennen Frankfurt und Heft 4 nicht mehr. `he
 | 8: Wie entwickelte sich der Kontakt Friedrichs zu Frankfurt über die Jahrzehnte? | `find_entity`, `count_regesta` mit `entity_uuid` (`decade`, `role`) | Zeitleiste (3 Zählungen), 1.826 Regesten mit Frankfurt, nach Rollen aufgeschlüsselt | Heft 4 zählte das ganze Heft; jetzt die Regesten mit dem Registereintrag Frankfurt, über alle Hefte |
 
 Fragen 3 und 8 wurden für den Lauf um den Bezug ergänzt („der Stadt Frankfurt“, „zu Frankfurt“), weil jede Frage einzeln beantwortet wird.
+
+## Fragen 4 und 6 mit der Ergänzung (#35)
+
+21.12.2026, LLM-Ergänzung `v2`, Heft 4, direkt gegen Neo4j über die Abfragen der MCP-Tools (`legal_acts`, `find_entity`), ohne Sprachmodell. Referenz ist das [Testprotokoll #34](meilenstein2.md#testprotokoll-zehn-fragen-mit-vier-sprachmodellen-34). Tests: `mcp/tests/test_legal_acts.py`, Klassen `TestFrage4Steuern` und `TestFrage6Kanzlei`.
+
+| Frage | Abfrage | Ergebnis | Vergleich mit der Referenz |
+|---|---|---|---|
+| 4: Welche Steuern zahlte Frankfurt an den König? | `legal_acts(acts=["receipt"], heft="4", entity_uuid=<Frankfurt>, role="empfaenger")` | 73 Quittungen; Gegenstand (`object`), Betrag (`amount`) und Steuerjahr (`year_ref`) je Regest | n. 21, 25, 215, 226 enthalten. Steuerjahr getrennt vom Ausstellungsjahr: n. 21 Steuer 1437, n. 22 1439, n. 24 1441, alle ausgestellt 1442. Beträge 1114 Pf. (Hl.) (n. 22) und 928 fl. (n. 25, 215, 226) |
+| 6: Welche Kanzleibeamten wirkten an den Frankfurter Urkunden mit? | `find_entity(type="Person", role="relator" bzw. "registrator", heft="4")` | 18 Relatoren in 39 Regesten, 25 Registratoren in 107 Regesten | Stimmt mit der Referenz überein: Ungnad 8, Rot 7, Zeidler 4, Pfullendorf 4; Widerl 18, Pernwert 16, Snitzer 11, Geisler 8, Hecht 8, Wurm 7, Kolbeck 7 |
+
+Gegenüber dem Register allein: Für Frage 4 fand die Volltextsuche 68 Regesten mit „quittiert“ ohne Steuerjahr und Betrag. Für Frage 6 traf das Muster auf den Registereintrag auch Fürsten mit Kanzleiamt (z. B. den Mainzer Erzkanzler, 39) und sagte nicht, wer die Urkunde bearbeitet hat.
+
+**Fehler der Extraktion (xfail, gehen in den Goldstandard #40):**
+- Frage 4: Nennt das Regest kein Steuerjahr, setzt die Extraktion trotzdem eins, z. B. n. 565 und 770 „1442“, n. 858 „1458“, n. 997 „1493“. Richtig wäre leer oder das Jahr des letzten Martinstags.
+- Frage 4: Frankfurt ist nur in 25 der 73 Quittungen als `payer` erfasst. Die Abfrage nutzt deshalb die Registerrolle `empfaenger`.
+- Frage 6: In n. 315 ist Friedrich III. aus dem Summary („K. F. schreibt an …“) als Relator erfasst; alle übrigen 145 Kanzleirollen stammen aus dem Kanzleivermerk (`VersoNote`).
