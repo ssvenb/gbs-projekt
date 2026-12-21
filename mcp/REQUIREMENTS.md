@@ -178,6 +178,12 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
   Wiener Neustadt 132, Graz 110, Wien 100, Linz an der Donau 46, Frankfurt am Main 41).
 - **MCP-046** Das Tool `itinerary` muss im Feld `without_place` die Zahl der ausgewerteten
   Regesten ohne Ausstellungsort nach MCP-027 liefern (Heft 4: 442).
+- **MCP-061** Das Tool `itinerary` muss optional nur die Regesten auswerten, in denen der
+  Registereintrag `entity_uuid` (wahlweise mit Unterlemmata, `include_subentries`) in der Rolle
+  `role` vorkommt, mit denselben Regeln wie `count_regesta` (MCP-031, MCP-032). `role` ohne
+  `entity_uuid` ist ein ungültiger Parameter. Die Ortszahlen stimmen mit `count_regesta`
+  (`group_by="place"`) bei denselben Filtern überein. Damit beantwortet das Tool „Von wo aus schrieb
+  Friedrich an X?“ mit Karte. *Ergänzt 21.12.2026, #108.*
 
 ### `count_regesta`
 

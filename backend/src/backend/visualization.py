@@ -32,8 +32,14 @@ class ItineraryPlace(BaseModel):
     longitude: FiniteFloat | None
 
 
+class MapQuery(DateQuery):
+    entity_uuid: str | None = None
+    role: str | None = None
+    include_subentries: bool = True
+
+
 class ItineraryResult(Page):
-    query: DateQuery
+    query: MapQuery
     without_place: NonNegativeInt
     items: list[ItineraryPlace]
 

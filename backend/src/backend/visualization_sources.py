@@ -29,9 +29,14 @@ def _requests(visualization: Visualization) -> list[Request]:
     requests: list[Request] = []
     for itinerary in visualization.map:
         query = itinerary.query
-        requests.append(("search_regesta", _without_none(
-            {"heft": query.heft, "date_from": query.date_from, "date_to": query.date_to},
-        )))
+        scope = {"heft": query.heft, "date_from": query.date_from, "date_to": query.date_to}
+        if query.entity_uuid is None:
+            requests.append(("search_regesta", _without_none(scope)))
+        else:
+            requests.append(("regesta_by_entity", _without_none({
+                **scope, "entity_uuid": query.entity_uuid, "role": query.role,
+                "include_subentries": query.include_subentries,
+            })))
     for timeline in visualization.timeline:
         query = timeline.query
         scope = {"heft": query.heft, "date_from": query.date_from, "date_to": query.date_to}

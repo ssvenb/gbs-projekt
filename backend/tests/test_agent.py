@@ -30,9 +30,10 @@ QUESTION = "Welche Regesten erwähnen Frankfurt am Main?"
 USAGE_LOGGER = "uvicorn.error.chat_usage"
 UNSUPPORTED_TEXT = "Die Frage sei durch eine erfundene Urkunde belegt."
 DATE_QUERY = {"heft": "4", "date_from": "1440-01-01", "date_to": "1459-12-31", "limit": 25, "offset": 0}
+MAP_QUERY = {**DATE_QUERY, "entity_uuid": None, "role": None, "include_subentries": True}
 PAGE = {"total": 1, "offset": 0, "limit": 25, "truncated": False}
 ITINERARY = {
-    **PAGE, "total": 2, "query": DATE_QUERY, "without_place": 3,
+    **PAGE, "total": 2, "query": MAP_QUERY, "without_place": 3,
     "items": [
         {"place": "Frankfurt am Main", "regesta": 19, "inferred": 2,
          "first_date": "1442-05-30", "last_date": "1442-10-12", "latitude": 50.11, "longitude": 8.68},
@@ -962,7 +963,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.register_visualization_tools()
         map_without_places = {
             **ITINERARY, "total": 0, "items": [], "without_place": 4,
-            "query": {**DATE_QUERY, "heft": "5"},
+            "query": {**MAP_QUERY, "heft": "5"},
         }
         decade_counts = {
             **YEAR_COUNTS, "total": 1,

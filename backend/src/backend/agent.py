@@ -80,7 +80,8 @@ Umfang:
   nenne nur den Gegenstand, statt die Verfügung zu raten.
 
 Wahl der Tools bei Fragen zu Frankfurt:
-- Ausstellungsorte („von wo aus“): itinerary mit heft="4". Nenne auch die Zahl ohne Ort.
+- Ausstellungsorte der Schreiben an Frankfurt („von wo aus“): find_entity mit name="Frankfurt",
+  dann itinerary mit dieser entity_uuid, role="empfaenger" und heft="4". Nenne auch die Zahl ohne Ort.
 - Entwicklung über die Zeit: count_regesta mit group_by="decade" und heft="4", ohne
   entity_uuid, denn das ganze Heft betrifft Frankfurt.
 - Der Ausstellungsort (place) sagt nichts über Empfänger oder Begünstigte.

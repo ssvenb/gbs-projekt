@@ -55,6 +55,18 @@ class LoadVisualizationSourcesTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sources, [Source(identifier="[RI XIII] H. 4 n. 41",
                                           url="https://www.regesta-imperii.de/id/41")])
 
+    async def test_map_filtered_by_entity_loads_regesta_of_that_entity(self):  # #108
+        self.mcp.call_tool.return_value = result(records(7))
+        query = {**MAP["query"], "entity_uuid": "uuid-frankfurt", "role": "empfaenger", "include_subentries": False}
+
+        sources = await load_visualization_sources(self.mcp, visualization(maps=[{**MAP, "query": query}]))
+
+        self.mcp.call_tool.assert_awaited_once_with("regesta_by_entity", {
+            **SCOPE, "entity_uuid": "uuid-frankfurt", "role": "empfaenger", "include_subentries": False,
+            "limit": MAX_VISUALIZATION_SOURCES, "offset": 0,
+        })
+        self.assertEqual([s.identifier for s in sources], ["[RI XIII] H. 4 n. 7"])
+
     async def test_timeline_keeps_place_filter_and_uses_entity_tool_for_entities(self):
         self.mcp.call_tool.side_effect = [result(records(1)), result(records(2), text=True)]
 
