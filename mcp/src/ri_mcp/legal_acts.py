@@ -14,16 +14,19 @@ from pydantic import BaseModel
 from ri_mcp import db
 from ri_mcp.errors import LEGAL_ACTS, invalid
 from ri_mcp.models import Page, RegestItem, item, page_fields, page_rows
-from ri_mcp.scope import ENTITY_FILTER, NOT_REJECTED, ORDER_R, PAGE, SCOPE, date_range, scope_params, subtree
+from ri_mcp.scope import (
+    ENTITY_FILTER, NOT_REJECTED, ORDER_R, PAGE, PLACE_FILTER, SCOPE, date_range, scope_params, subtree,
+)
 
 LEGAL_ACT_NAMES = LEGAL_ACTS
 
-# Erwartet zusätzlich zu SCOPE: $ents/$role (ENTITY_FILTER), $acts (Liste oder null).
+# Erwartet zusätzlich zu SCOPE: $ents/$role (ENTITY_FILTER), $place (PLACE_FILTER), $acts (Liste oder null).
 # extra.acts: passende Rechtsakte des Regests; extra.roles: Rollen aus der Ergänzung (nicht Register),
 # z. B. affected = Betroffener, beneficiary = Begünstigter.
 QUERY: LiteralString = (
     SCOPE
     + ENTITY_FILTER
+    + PLACE_FILTER
     + """
 MATCH (r)-[:HAS_ANNOTATION]->(a:Annotation {type: 'ri:legalAct'})
 WHERE """
@@ -82,6 +85,7 @@ async def legal_acts(
     heft: str | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
+    place: str | None = None,
     entity_uuid: str | None = None,
     role: str | None = None,
     include_subentries: bool = True,
@@ -100,7 +104,9 @@ async def legal_acts(
         if ents is None:
             return LegalActsPage(items=[], **page_fields(0, offset, limit, 0))
     params: dict[str, Any] = await scope_params(heft, start, end)
-    rows = await db.aread(QUERY, acts=acts, ents=ents, role=role, limit=limit, offset=offset, **params)
+    rows = await db.aread(
+        QUERY, acts=acts, ents=ents, role=role, place=place, limit=limit, offset=offset, **params
+    )
     total, page = page_rows(rows)
     items = [
         LegalActRegest(

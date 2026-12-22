@@ -505,3 +505,70 @@ async def test_find_entity_fuzzy_typo():
     assert typo["fuzzy_fallback"] and any(h["label"].startswith("Weltzli // Ulrich") for h in typo["items"])
     exact = await call("find_entity", name="Frankfurt", type="Place", limit=1)
     assert not exact["fuzzy_fallback"]
+
+
+# --- legal_acts und person_network (#43, MCP-064 bis MCP-067) ------------------------------------
+
+
+async def entity_uuid(name: str, type: str) -> str:
+    hits = (await call("find_entity", name=name, type=type, limit=5))["items"]
+    return next(h["uuid"] for h in hits if h["label"].startswith(name))
+
+
+async def test_legal_acts_frage_3_privileges_for_frankfurt():
+    frankfurt = await entity_uuid("Frankfurt (Hessen), Stadt", "Place")
+    data = await call(
+        "legal_acts", act=["privilege_confirmation", "privilege_grant"], heft="4", entity_uuid=frankfurt,
+        role="empfaenger", limit=100,
+    )
+    n31 = next(i for i in data["items"] if i["identifier"] == "[RI XIII] H. 4 n. 31")
+    assert n31["url"].startswith("https://www.regesta-imperii.de/id/")
+    assert [a["act"] for a in n31["acts"]] == ["privilege_confirmation"]
+    assert n31["acts"][0]["source"] == "llm" and n31["acts"][0]["status"] == "unreviewed"
+    assert "ungeprüft" in data["note"]
+
+
+async def test_legal_acts_frage_4_tax_receipt():
+    data = await call("legal_acts", act=["receipt"], heft="4", limit=100)
+    n21 = next(i for i in data["items"] if i["identifier"] == "[RI XIII] H. 4 n. 21")
+    receipt = next(a for a in n21["acts"] if a["act"] == "receipt")
+    assert receipt["year_ref"] == "1437" and "steuer" in receipt["object"].lower()
+    assert all(a["status"] != "rejected" for i in data["items"] for a in i["acts"])
+
+
+async def test_legal_acts_frage_7_mandates():
+    items = await all_items("legal_acts", act=["mandate"], heft="4")
+    numbers = {i["identifier"] for i in items}
+    assert {"[RI XIII] H. 4 n. 35", "[RI XIII] H. 4 n. 107"} <= numbers
+    assert len(numbers) == len(items)  # jedes Regest einmal
+
+
+async def test_legal_acts_place_and_whole_ri13():
+    all_receipts = await call("legal_acts", act=["receipt"], heft="4", limit=1)
+    in_frankfurt = await call("legal_acts", act=["receipt"], heft="4", place="Frankfurt am Main", limit=100)
+    assert 0 < in_frankfurt["total"] < all_receipts["total"]
+    assert {i["place"] for i in in_frankfurt["items"]} == {"Frankfurt am Main"}
+    whole = await call("legal_acts", act=["receipt"], limit=1)
+    assert whole["query"]["heft"] is None and whole["total"] > all_receipts["total"]
+    unknown = await call("legal_acts", place="Linz (Oberösterreich), Stadt")
+    assert unknown["total"] == 0 and "Linz an der Donau" in unknown["place_suggestions"]
+
+
+async def test_person_network_with_evidence_per_edge():
+    from ri_mcp.tools import person_network
+
+    person_network.reset_cache()
+    weltzli = await entity_uuid("Weltzli // Ulrich", "Person")
+    data = await call("person_network", heft="4", entity_uuid=weltzli, limit=10)
+    assert weltzli in {n["uuid"] for n in data["nodes"]}
+    assert data["edges"] and all(1 <= len(e["regesta"]) <= min(3, e["weight"]) for e in data["edges"])
+    edge = data["edges"][0]
+    both = [
+        {i["identifier"] for i in await all_items("regesta_by_entity", entity_uuid=uuid, heft="4")}
+        for uuid in (edge["source"], edge["target"])
+    ]
+    assert {r["identifier"] for r in edge["regesta"]} <= both[0] & both[1]
+    assert all(r["url"] for r in edge["regesta"])
+    assert (await call("person_network", heft="4", entity_uuid=weltzli, limit=10)) == data  # aus dem Speicher
+    whole_heft = await call("person_network", heft="4", limit=10)
+    assert whole_heft["stats"]["persons"] > data["stats"]["persons"]
