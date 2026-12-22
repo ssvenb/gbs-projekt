@@ -16,7 +16,8 @@ from pydantic import ValidationError
 from ri_mcp.config import load_settings
 from ri_mcp.errors import INTERNAL_ERROR, ToolFailure, error_result, from_validation_error, unknown_tool
 from ri_mcp.tools import (
-    co_recipients, count_regesta, find_entity, get_regest, itinerary, regesta_by_entity, search_regesta,
+    co_recipients, count_regesta, find_entity, get_regest, itinerary, legal_acts, person_network,
+    regesta_by_entity, search_regesta,
 )
 
 log = logging.getLogger(__name__)
@@ -25,6 +26,7 @@ HTTP_PATH = "/mcp/"  # MCP_NEO4J_URL im Backend: http://127.0.0.1:8001/mcp/
 
 TOOL_MODULES = [
     search_regesta, get_regest, find_entity, regesta_by_entity, itinerary, count_regesta, co_recipients,
+    legal_acts, person_network,
 ]
 
 TOOL_NAMES = [module.NAME for module in TOOL_MODULES]

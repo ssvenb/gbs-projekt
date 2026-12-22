@@ -19,9 +19,9 @@ pytestmark = pytest.mark.anyio
 
 TOOLS = {
     "search_regesta", "get_regest", "find_entity", "regesta_by_entity", "itinerary", "count_regesta",
-    "co_recipients",
+    "co_recipients", "legal_acts", "person_network",
 }
-ENUM_PARAMS = {"heft", "type", "role", "source", "group_by"}
+ENUM_PARAMS = {"heft", "type", "role", "source", "group_by", "act"}
 
 
 @pytest.fixture
@@ -142,6 +142,11 @@ async def test_enum_values(server):  # MCP-024, MCP-041, MCP-043, MCP-044, MCP-0
         ("count_regesta", {"group_by": "place", "role": "empfaenger"}, "role"),
         ("count_regesta", {"group_by": "place", "entity_uuid": "x", "role": "kaeufer"}, "role"),
         ("co_recipients", {"heft": "4"}, "entity_uuid"),
+        ("legal_acts", {"act": ["privileg"]}, "act"),
+        ("legal_acts", {"act": []}, "act"),
+        ("legal_acts", {"limit": 101}, "limit"),
+        ("person_network", {"limit": 0}, "limit"),
+        ("person_network", {"date_from": "1442-13"}, "date_from"),
     ],
 )
 async def test_invalid_parameters(server, fake_db, tool, args, parameter):  # MCP-016, MCP-019, MCP-021
@@ -402,3 +407,34 @@ async def test_co_recipients_all_roles_and_type(server, fake_db):
     assert (params[1]["all_roles"], params[1]["type"]) == (True, "Person")
     assert default["query"]["all_roles"] is False and data["query"]["type"] == "Person"
     assert data["items"][0]["type"] == "Person" and data["items"][0]["count"] == 2
+
+
+async def test_legal_acts_echo_and_note(server, fake_db):  # MCP-064, MCP-065
+    answers, calls = fake_db
+    answers["a.act IN $acts"] = [{"total": 0, "items": []}]
+    async with Client(server) as client:
+        data = payload(await client.call_tool(
+            "legal_acts", {"act": ["receipt", "receipt", "mandate"], "place": "Wien", "date_from": "1442"}
+        ))
+    query, params = next(c for c in calls if "a.act IN $acts" in c[0])
+    assert params["acts"] == ["receipt", "mandate"] and params["place"] == "Wien"
+    assert "rejected" in query and "toLower(p.label) = toLower($place)" in query
+    assert data["query"] == {
+        "act": ["receipt", "mandate"], "heft": None, "date_from": "1442-01-01", "date_to": None, "place": "Wien",
+        "entity_uuid": None, "role": None, "include_subentries": True, "limit": 25, "offset": 0,
+    }
+    assert "Sprachmodell" in data["note"] and "ungeprüft" in data["note"]
+    assert data["total"] == 0 and data["items"] == []
+
+
+async def test_person_network_unknown_entity_is_empty(server, fake_db):  # MCP-066
+    from ri_mcp.tools import person_network
+
+    person_network.reset_cache()
+    async with Client(server) as client:
+        data = payload(await client.call_tool("person_network", {"entity_uuid": "unbekannt", "heft": "7"}))
+    assert data["query"] == {
+        "heft": "7", "date_from": None, "date_to": None, "entity_uuid": "unbekannt",
+        "include_subentries": True, "limit": 30,
+    }
+    assert data["nodes"] == [] and data["edges"] == [] and data["stats"]["persons"] == 0

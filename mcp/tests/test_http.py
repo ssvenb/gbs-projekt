@@ -53,7 +53,7 @@ async def call(url: str, name: str | None, arguments: dict | None = None):
 
 async def test_tools_over_http(http_url):  # MCP-001, MCP-002
     tools = await call(http_url, None)
-    assert len(tools) == 7
+    assert len(tools) == 9
 
 
 async def test_error_over_http(http_url):  # MCP-016, MCP-021

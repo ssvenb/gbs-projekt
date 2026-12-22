@@ -20,6 +20,7 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
 | #22 Schnittstelle MCP ↔ Backend | Abschnitte 2–3 |
 | #24 Regeln gegen die Fallstricke | Abschnitt 4 |
 | #12 Read-only-Benutzer, Sicherheit | MCP-054–MCP-058 |
+| #43 `legal_acts` und `person_network` | MCP-064–MCP-067 |
 | Transparenz-Trace (Vorgabe vom 11.12.) | MCP-005–MCP-007 |
 
 ---
@@ -226,6 +227,35 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
   Erzbischof von Mainz 8, Worms 7“ (auf Registerebene 2 zusammengefasst); Entscheidung des Teams,
   siehe [Aufgabe 1, Frage 9](../docs/meilenstein1.md#aufgabe-1-testfragen-und-regionale-ergänzung).
 
+### `legal_acts`
+
+- **MCP-064** Das Tool `legal_acts` muss die Regesten liefern, die mindestens einen Rechtsakt aus
+  `act` (Liste, Werte aus dem Vokabular v2, ohne Angabe alle) aus der LLM-Ergänzung haben,
+  eingeschränkt durch die optionalen Filter `heft`, `date_from`, `date_to`, `place` (wie MCP-036)
+  und `entity_uuid` mit `role` und `include_subentries` (wie MCP-031). Jeder Treffer hat die Felder
+  aus MCP-010, die passenden Rechtsakte mit `act`, `object`, `year_ref`, `amount`, `evidence`,
+  `confidence`, `source`, `prompt_version`, `status` und die Rollen aus der Ergänzung, jedes Regest
+  einmal. Ohne `heft` gilt ganz RI XIII ohne Chmel-Dubletten (Frage 3: Heft 4, Frankfurt als
+  Empfänger, `privilege_confirmation`/`privilege_grant` enthält n. 31; Frage 4: `receipt` in n. 21
+  mit `year_ref` 1437; Frage 7: `mandate` enthält n. 35 und n. 107).
+- **MCP-065** Jedes Ergebnis von `legal_acts` muss im Feld `note` sagen, dass Rechtsakte und Rollen
+  von einem Sprachmodell stammen und ungeprüft sind. Ein unbekannter Wert in `act` oder eine leere
+  Liste ergibt `invalid_parameter`; trifft `place` nichts, gibt es `place_suggestions` wie bei
+  `search_regesta`.
+
+### `person_network`
+
+- **MCP-066** Das Tool `person_network` muss das Netz der Personen liefern, die gemeinsam in Regesten
+  im Umfang (`heft`, `date_from`, `date_to`, optional nur Regesten mit `entity_uuid` samt Teilbaum)
+  vorkommen: die `limit` Personen (Standard 30, höchstens 100) mit dem höchsten PageRank, jeweils
+  mit `degree` und `community` (Louvain), die Kanten zwischen ihnen mit der Zahl gemeinsamer
+  Regesten (`weight`), die Communities mit Größe und wichtigsten Mitgliedern und Kennzahlen des
+  ganzen Netzes (`stats`). Abgelehnte Rollen zählen nicht (MCP-032). Eine unbekannte `entity_uuid`
+  ergibt ein leeres Netz.
+- **MCP-067** Jede Kante von `person_network` muss bis zu drei gemeinsame Regesten mit den Feldern
+  aus MCP-008 (`identifier`, `url`) als Beleg nennen, früheste zuerst. Gleiche Aufrufe beantwortet
+  der Server aus dem Speicher (die letzten 16 Netze).
+
 ### Für alle Tools
 
 - **MCP-052** Die Beschreibung jedes Tools muss auf Deutsch in höchstens 600 Zeichen sagen, was das
@@ -299,6 +329,5 @@ Diese Tools sind als Schema vorgemerkt und werden erst in W4 als Anforderungen a
 
 | Tool | Parameter | Zweck |
 |---|---|---|
-| `legal_acts` | `act?` (Liste aus dem Vokabular in Aufgabe 1, 5.1 B), `heft?`, `date_from?`, `date_to?`, `source?` | Regesten mit bestimmtem Rechtsakt aus der LLM-Ergänzung |
-| `person_network` | `entity_uuid?`, `heft?` | Personen, die in denselben Regesten vorkommen, mit Kennzahlen (GDS) |
+| `legal_acts`, `person_network` | – | in W4 umgesetzt, siehe MCP-064 bis MCP-067 (#43) |
 | Wikidata-MCP-Server | – | Steckbrief zu Personen und Orten, Ergebnisse als externe Quelle gekennzeichnet |
