@@ -83,6 +83,20 @@ async def test_frage_2_itinerar_heft_4():  # MCP-045, MCP-046, MCP-029
     assert frankfurt["latitude"] is not None and frankfurt["longitude"] is not None
 
 
+async def test_itinerar_koordinaten():  # MCP-045, #25
+    places = await all_items("itinerary", heft="4")
+    assert [p["place"] for p in places if p["latitude"] is None or p["longitude"] is None] == []
+    by_name = {p["place"]: p for p in places}
+    for name, lat, lon in (("Graz", 47.07, 15.44), ("Venedig", 45.44, 12.33), ("Aachen", 50.78, 6.08)):
+        assert abs(by_name[name]["latitude"] - lat) < 0.02 and abs(by_name[name]["longitude"] - lon) < 0.02, name
+    everything = await all_items("itinerary")
+    missing = [p for p in everything if p["latitude"] is None]
+    assert sum(p["regesta"] for p in missing) < 50
+    names = {p["place"]: p for p in everything}
+    assert names["Neustadt"]["latitude"] == names["Wiener Neustadt"]["latitude"]
+    assert names["Baden (Niederösterreich)"]["regesta"] > names["Baden im Aargau"]["regesta"]
+
+
 async def test_itinerar_nach_empfaenger():  # MCP-061, #108: „Von wo aus schrieb Friedrich an Frankfurt?“
     uuid = await frankfurt_uuid()
     args = {"entity_uuid": uuid, "role": "empfaenger", "heft": "4", "include_subentries": False}

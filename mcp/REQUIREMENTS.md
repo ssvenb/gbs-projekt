@@ -186,7 +186,8 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
 - **MCP-045** Das Tool `itinerary` muss für die Regesten, die die optionalen Filter `heft`,
   `date_from` und `date_to` erfüllen, je normiertem Ausstellungsort die Zahl der Regesten, davon
   die Zahl mit erschlossenem Ort, das früheste `start_date`, das späteste `end_date` und die
-  Koordinaten des Orts (oder `null`) liefern, absteigend nach Zahl geordnet (Frage 2, Heft 4:
+  Koordinaten des Orts (oder `null`; zuerst die häufigste Koordinate der Regesten, sonst die des
+  Registerorts, #25) liefern, absteigend nach Zahl geordnet (Frage 2, Heft 4:
   Wiener Neustadt 132, Graz 110, Wien 100, Linz an der Donau 46, Frankfurt am Main 41).
 - **MCP-046** Das Tool `itinerary` muss im Feld `without_place` die Zahl der ausgewerteten
   Regesten ohne Ausstellungsort nach MCP-027 liefern (Heft 4: 442).

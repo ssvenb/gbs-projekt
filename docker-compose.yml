@@ -119,6 +119,8 @@ services:
       - ./db/import/import-llm.cyp:/import-llm.cyp:ro
       - ./db/import/fix-llm-once.sh:/fix-llm-once.sh:ro
       - ./db/import/fix-llm.cyp:/fix-llm.cyp:ro
+      - ./db/import/fix-places.sh:/fix-places.sh:ro
+      - ./db/import/fix-places.cyp:/fix-places.cyp:ro
       - ./db/import/create-indexes.sh:/create-indexes.sh:ro
       - ./db/import/create-mcp-user.sh:/create-mcp-user.sh:ro
     environment:
@@ -126,9 +128,10 @@ services:
       MCP_NEO4J_PASSWORD: mcp-password
     # Second step: the checked LLM extraction, once per version (import-llm-once.sh).
     # Third step: corrections of the LLM extraction, once per version (fix-llm-once.sh, #154).
-    # Fourth step: fulltext indexes for the fuzzy search (create-indexes.sh, #160, on every start).
-    # Fifth step: the Neo4j user of the MCP server (create-mcp-user.sh, on every start).
-    command: bash -c "bash /import-once.sh && bash /import-llm-once.sh && bash /fix-llm-once.sh && bash /create-indexes.sh && bash /create-mcp-user.sh"
+    # Fourth step: coordinates of the places of issue (fix-places.sh, #25, on every start).
+    # Fifth step: fulltext indexes for the fuzzy search (create-indexes.sh, #160, on every start).
+    # Sixth step: the Neo4j user of the MCP server (create-mcp-user.sh, on every start).
+    command: bash -c "bash /import-once.sh && bash /import-llm-once.sh && bash /fix-llm-once.sh && bash /fix-places.sh && bash /create-indexes.sh && bash /create-mcp-user.sh"
 
   mcp:
     build: ./mcp

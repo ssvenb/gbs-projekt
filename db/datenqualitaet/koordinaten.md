@@ -1,6 +1,6 @@
 # Koordinaten der Ausstellungsorte – Regesta-Imperii-Chatbot
 
-**Stand:** 05.12.2026
+**Stand:** 05.12.2026, Berichtigung vom 22.12.2026 [unten](#berichtigung-und-ergänzung-25). Die Zahlen in den ersten beiden Abschnitten gelten vor der Berichtigung.
 
 Datenbank RI-alles (Neo4j 5.26), #11.
 
@@ -41,7 +41,7 @@ Zwei Werte sind ungenau, sie fallen auf einer Karte auf:
 | Graz (110 Regesten) | 47.0400, 15.2600 | 47.0707, 15.4395 | ca. 14 km westlich |
 | Venedig (1 Regest) | 45.2626, 12.1935 | 45.4408, 12.3155 | ca. 22 km südlich |
 
-Korrigiert wird hier nichts; das gehört zum Issue „fehlende Koordinaten ergänzen“ in W2.
+Beide Werte sind mit #25 berichtigt.
 
 ## Ganz RI XIII (zur Einordnung)
 
@@ -55,7 +55,28 @@ Korrigiert wird hier nichts; das gehört zum Issue „fehlende Koordinaten ergä
 - **2.178 der 2.346 Lücken stammen von „Neustadt“ im Chmel-Band.** Gemeint ist Wiener Neustadt, das in den Heften Koordinaten hat. Diese eine Zuordnung zu ergänzen schließt etwa 93 % der Lücken.
 - Die übrigen 136 Orte haben zusammen 168 Regesten ohne Koordinaten, meist kleine Orte im Chmel-Band und in Suppl. 1.
 - Frankfurt ist nie betroffen.
-- Vollständige Liste: [orte_ohne_koordinaten_ri13.csv](orte_ohne_koordinaten_ri13.csv) mit Ausstellungsort, Regesten, davon ohne Koordinaten und Hefte.
+
+## Berichtigung und Ergänzung (#25)
+
+**Stand:** 22.12.2026. `setup` führt bei jedem Start [`fix-places.cyp`](../import/fix-places.cyp) aus. Die Datei enthält je Ort Koordinaten, Wikidata-ID und heutigen Namen.
+
+| RI XIII | Regesten |
+|---|---:|
+| mit Ausstellungsort | 20.914 |
+| Koordinaten ergänzt | 2.300 |
+| Koordinaten berichtigt | 3.874 |
+| weiter ohne Koordinaten am Regest | 45 |
+| davon auch ohne Koordinaten am Registerort, also nicht auf der Karte | 26 an 21 Orten |
+
+- **Heft 4 ist vollständig:** Alle 612 Regesten mit Ausstellungsort haben Koordinaten. Die übrigen 442 sind begründet „ohne Ort“: Bei 441 steht der Platzhalter „-“ (Original `[-]` oder `o. O.`). n. 377 ist nur aus einem Brief vom 13.12.1463 erschlossen und nennt keinen Ort.
+- **Ursache der falschen Werte:** RI-Places hat bei mehreren Orten Grad und Minuten als Dezimalzahl übernommen. Graz liegt bei 47°04′ N, 15°26′ O, in der Datei steht 47.0400, 15.2600. Betroffen sind auch Venedig, Gent, Aalst, Heidelberg, Florenz, Koblenz, Germersheim, Genua, Ingolstadt und ein Regest mit Rom. Andere Fehler haben Bozen, Waldshut und Lens.
+- **Prüfung:** Alle Orte in RI XIII mit Wikidata-ID wurden mit den Koordinaten in Wikidata verglichen. Berichtigt ist, was mehr als 10 km abweicht. Abweichungen bis 5 km (Ofen, Prag, Friesach, Dordrecht, Evergem) bleiben.
+- **„Neustadt“** im Chmel-Band hat die Koordinaten von Wiener Neustadt. Der Name bleibt, wie er im Register steht.
+- **Nur Regesten von RI XIII** werden geändert, nicht die Ortsknoten: Diese teilen sich alle Abteilungen, und „Neustadt“ meint anderswo andere Orte. Das Tool `itinerary` liest deshalb zuerst die Koordinaten der Regesten.
+- **Der alte Wert bleibt** in `r.latLong_ri` (leer, wenn es keinen gab). Neu sind `r.placeWikidataId` und `r.placeModern`.
+- Falsch zugeordnetes „Baden“ und „Prag {recte: Graz}“: [ortsannotationen_dubletten.md](ortsannotationen_dubletten.md#mehrdeutige-orte-29-regesten-nicht-in-heft-4).
+- **Die Zuordnung alter Namen** (z. B. Redege → Bad Radkersburg, Martberg → Mailberg, Umbse → Imst) stützt sich auf Namensform, Datum und Inhalt des Regests, nicht auf eine Prüfung am Original.
+- **Offene Orte:** [orte_ohne_koordinaten_ri13.csv](orte_ohne_koordinaten_ri13.csv) mit Begründung. Sie werden nicht geraten.
 
 ## Abfragen
 
@@ -69,7 +90,7 @@ RETURN r.placeOfIssue AS ort, count(r) AS regesten,
 ORDER BY regesten DESC
 ```
 
-Orte ohne Koordinaten in ganz RI XIII; Grundlage der CSV, dort sind die Hefte sortiert:
+Orte ohne Koordinaten am Regest in ganz RI XIII. Die CSV lässt die Orte weg, deren Registerort Koordinaten hat:
 
 ```cypher
 MATCH (:Department {label:'RI13'})<-[:PART_OF]-(v:Volume)<-[:PART_OF]-(r:Regesta)
