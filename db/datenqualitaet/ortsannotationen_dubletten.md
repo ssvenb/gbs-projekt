@@ -62,10 +62,15 @@ ORDER BY regesten DESC
 | Prag {recte: Graz} | „Prag“ und „Graz“ | Prag | 1 |
 
 - **Woher kommt der Wert am Regest?** Das Importskript überschreibt `r.placeOfIssue` und die Koordinaten pro CSV-Zeile. Es gewinnt also die zuletzt gelesene Zeile, nicht unbedingt die richtige.
+**Berichtigt mit #25** (`db/import/fix-places.cyp`), bis auf zwei Regesten:
+- **Baden:** 28 Regesten von 1440 bis 1467 gehören nach dem Itinerar zu Baden bei Wien (davor und danach meist Wien oder Wiener Neustadt), das vom 29.6.1473 zu Baden-Baden (ab 1.7. „Nieder-Baden“). Zwei von September 1485 (H. 1 n. 127, Chmel n. 7758) liegen zwischen Überlingen und Straßburg; ob Baden im Aargau oder Baden-Baden gemeint ist, bleibt offen, sie sind unverändert.
+- **Prag {recte: Graz}:** Chmel n. 3897 steht jetzt unter Graz.
+- Der alte Ort bleibt in `r.placeOfIssue_ri`. Die falschen Annotationen haben den Typ `ri:placeOfIssue:rejected` und fallen damit aus allen Ortsabfragen.
+
+Stand vor der Berichtigung (05.12.2026):
 - **Baden:** Die 28 Regesten stammen aus den Heften 1, 12, 13, 19, 20, 26, 37 und Chmel. Bei Friedrich III. kann auch Baden bei Wien gemeint sein. Das ist nicht einzeln geprüft.
 - **Prag {recte: Graz}:** Gemeint ist laut Regest Graz.
 - **Folge für Heft 4 und den Frankfurt-Fokus:** keine.
-- **Weiteres Vorgehen:** Die Korrektur gehört zum W2-Issue „fehlende Koordinaten ergänzen“ (siehe [koordinaten.md](koordinaten.md)).
 
 ## Abfragen zum Nachvollziehen
 

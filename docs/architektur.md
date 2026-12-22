@@ -75,7 +75,7 @@ SSE-Ereignisse und JSON-Format: [backend/README.md, Schnittstelle](../backend/RE
 |---|---|---|
 | Antworttext | alle sieben Tools | `search_regesta`, `get_regest`, `find_entity`, `regesta_by_entity`, `itinerary`, `count_regesta`, `co_recipients` |
 | Quellenliste | Regesten aus allen erfolgreichen Tool-Ergebnissen der Anfrage | `cited` markiert die Regesten, die die Antwort nennt |
-| Karte | nur `itinerary` | Ausstellungsorte mit Anzahl, Koordinaten aus RI-Places; Regesten ohne Ort werden gezählt, nicht gezeichnet |
+| Karte | nur `itinerary` | Ausstellungsorte mit Anzahl, Koordinaten aus RI-Places, für RI XIII berichtigt und ergänzt (#25); Regesten ohne Ort werden gezählt, nicht gezeichnet |
 | Zeitleiste | nur `count_regesta` mit `group_by` `year` oder `decade` | ein Klick auf einen Balken lädt die Regesten über `POST /api/timeline/regesta`, ohne LLM, über `search_regesta` |
 | zusätzliche Quellen zu Karte und Zeitleiste | `search_regesta` mit den Filtern der Abfrage, vom Backend selbst aufgerufen | bis zu 100 Regesten (größte Seite des MCP-Servers); sie gehen nicht an das LLM und belegen keine Zitate (#110) |
 | Token-Anzeige | Antworten des LLM-Dienstes | Summen je Anfrage im Ereignis `usage` |

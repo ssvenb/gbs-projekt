@@ -36,8 +36,15 @@ WITH place,
      count(DISTINCT r) AS regesta,
      count(DISTINCT CASE WHEN trim(coalesce(r.origPlaceOfIssue, '')) STARTS WITH '[' THEN r END) AS inferred,
      min(r.startDate) AS first, max(r.endDate) AS last,
-     collect(DISTINCT nodes[0]) AS places
-// Koordinaten des Orts: nach dem Import als Annotation (Fallstrick O), vorher als Eigenschaft
+     collect(DISTINCT nodes[0]) AS places, collect(r.nLatLong) AS points
+// Zuerst die häufigste Koordinate der Regesten: sie ist für RI XIII berichtigt (#25), der Registerort
+// gilt für alle Abteilungen und hat teils keine oder falsche Werte.
+OPTIONAL CALL (points) {
+  UNWIND points AS point
+  WITH point, count(*) AS n ORDER BY n DESC, point.latitude, point.longitude LIMIT 1
+  RETURN point
+}
+// Sonst die Koordinaten des Registerorts: nach dem Import als Annotation (Fallstrick O), vorher als Eigenschaft
 OPTIONAL CALL (places) {
   UNWIND places AS n
   WITH n,
@@ -49,7 +56,8 @@ OPTIONAL CALL (places) {
   WITH lat, lon ORDER BY n.uuid LIMIT 1
   RETURN toFloatOrNull(lat) AS latitude, toFloatOrNull(lon) AS longitude
 }
-RETURN place, regesta, inferred, first, last, latitude, longitude
+RETURN place, regesta, inferred, first, last,
+       coalesce(point.latitude, latitude) AS latitude, coalesce(point.longitude, longitude) AS longitude
 ORDER BY regesta DESC, place
 """
 )

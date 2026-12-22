@@ -4,19 +4,20 @@
 
 Unsere Neo4j-Instanz (5.26, Docker) enthält RI-alles aus dem RAMEN-Importskript. Diese Datei beschreibt, was wir **zusätzlich** anlegen: die LLM-Ergänzung, Indizes, Statusknoten und einen Datenbankbenutzer. Das Schema von RI-alles selbst beschreibt [Meilenstein 1, Aufgabe 1, Abschnitt 1.1](../docs/meilenstein1.md#11-aufbau-von-ri-alles), seine Fallstricke [Aufgabe 2](../docs/meilenstein1.md#aufgabe-2-fallstricke-des-modells).
 
-Wir ändern keine Daten von RI-alles. Neue Angaben kommen nur als eigene `Annotation`-Knoten dazu und lassen sich über `source` von den Registerdaten trennen.
+Wir ändern keine Daten von RI-alles. Neue Angaben kommen nur als eigene `Annotation`-Knoten dazu und lassen sich über `source` von den Registerdaten trennen. Einzige Ausnahme sind die Ausstellungsorte in RI XIII (#25): Falsche oder fehlende Koordinaten und Orte werden am Regest berichtigt, der alte Wert bleibt in `latLong_ri` und `placeOfIssue_ri`.
 
 ## Ablauf beim ersten Start
 
-Vor Neo4j laden `fetch-dump` und `restore` den Dump der geprüften Instanz, falls `db/neo4j-data` noch keine Datenbank hat ([unten](#dump-51)). Danach führt der Dienst `setup` in [`docker-compose.yml`](../docker-compose.yml) fünf Skripte aus [`import/`](import/) nacheinander aus. Nach dem Dump finden sie ihre Marker vor und überspringen sich:
+Vor Neo4j laden `fetch-dump` und `restore` den Dump der geprüften Instanz, falls `db/neo4j-data` noch keine Datenbank hat ([unten](#dump-51)). Danach führt der Dienst `setup` in [`docker-compose.yml`](../docker-compose.yml) sechs Skripte aus [`import/`](import/) nacheinander aus. Nach dem Dump finden sie ihre Marker vor und überspringen sich:
 
 | Schritt | Skript | Ergebnis |
 |---|---|---|
 | 1 | [`import-once.sh`](import/import-once.sh) | RI-alles in fester Fassung, genau einmal und nur in eine leere Datenbank |
 | 2 | [`import-llm-once.sh`](import/import-llm-once.sh) mit [`import-llm.cyp`](import/import-llm.cyp) | LLM-Ergänzung aus [`import/llm/`](import/llm/), wiederaufnehmbar |
 | 3 | [`fix-llm-once.sh`](import/fix-llm-once.sh) mit [`fix-llm.cyp`](import/fix-llm.cyp) | Korrekturen der LLM-Ergänzung, einmal pro Version ([unten](#korrekturen-v21-154)) |
-| 4 | [`create-indexes.sh`](import/create-indexes.sh) | Volltextindizes für die unscharfe Suche, bei jedem Start ([unten](#indizes-constraint-und-statusknoten)) |
-| 5 | [`create-mcp-user.sh`](import/create-mcp-user.sh) | Benutzer `mcp` für den MCP-Server |
+| 4 | [`fix-places.sh`](import/fix-places.sh) mit [`fix-places.cyp`](import/fix-places.cyp) | Koordinaten der Ausstellungsorte in RI XIII berichtigt und ergänzt, bei jedem Start ([Details](datenqualitaet/koordinaten.md), #25) |
+| 5 | [`create-indexes.sh`](import/create-indexes.sh) | Volltextindizes für die unscharfe Suche, bei jedem Start ([unten](#indizes-constraint-und-statusknoten)) |
+| 6 | [`create-mcp-user.sh`](import/create-mcp-user.sh) | Benutzer `mcp` für den MCP-Server |
 
 Jeder weitere Start überspringt fertige Schritte. Feste Datenfassung, Verhalten bei Abbrüchen und Dauer stehen in [CONTRIBUTING.md, Abschnitt „Datenbank und einmaliger Import“](../CONTRIBUTING.md#datenbank-und-einmaliger-import).
 
