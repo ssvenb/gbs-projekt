@@ -32,10 +32,44 @@ services:
       - ri-data:/ri-data
       - ./db/import/fetch-import-script.sh:/fetch-import-script.sh:ro
 
+  # First start only (#51): downloads the dump of the checked instance (RI-alles,
+  # LLM extraction and its corrections) from the release asset, if db/neo4j-data
+  # has no database yet (db/import/fetch-dump.sh). Pin: change DUMP_URL and
+  # DUMP_SHA256 together (db/README.md, section Dump). It always exits
+  # successfully; without the network or with a wrong checksum setup imports
+  # as before.
+  fetch-dump:
+    image: curlimages/curl:8.11.1
+    user: root
+    command: sh /fetch-dump.sh /data /dump
+    environment:
+      DUMP_URL: ""
+      DUMP_SHA256: ""
+    volumes:
+      - ./db/neo4j-data:/data:ro
+      - dump:/dump
+      - ./db/import/fetch-dump.sh:/fetch-dump.sh:ro
+
+  # Loads that dump into the empty database folder before neo4j starts
+  # (db/import/restore-once.sh). setup then finds the import markers from the
+  # dump and skips the import. Does nothing once there is a database.
+  restore:
+    image: neo4j:5.26
+    depends_on:
+      fetch-dump:
+        condition: service_completed_successfully
+    command: bash /restore-once.sh /data /dump
+    volumes:
+      - ./db/neo4j-data:/data
+      - dump:/dump:ro
+      - ./db/import/restore-once.sh:/restore-once.sh:ro
+
   neo4j:
     image: neo4j:5.26
     depends_on:
       fetch:
+        condition: service_completed_successfully
+      restore:
         condition: service_completed_successfully
     ports:
       - "7474:7474"
@@ -142,3 +176,4 @@ volumes:
   plugins:
   scripts:
   ri-data:
+  dump:
