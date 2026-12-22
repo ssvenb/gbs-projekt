@@ -43,8 +43,8 @@ services:
     user: root
     command: sh /fetch-dump.sh /data /dump
     environment:
-      DUMP_URL: ""
-      DUMP_SHA256: ""
+      DUMP_URL: https://github.com/ssvenb/gbs-projekt/releases/download/dump-2026-12-22/neo4j-2026-12-22.dump
+      DUMP_SHA256: ab8c049c7f0af70369bc4fb6c3bee2ab3822559c3539838188287497a02fb2f4
     volumes:
       - ./db/neo4j-data:/data:ro
       - dump:/dump
