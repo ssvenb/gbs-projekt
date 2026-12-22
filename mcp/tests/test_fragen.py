@@ -425,8 +425,10 @@ async def test_search_chancery_notation():
     data = await call("search_regesta", text="Vngnad", fields=["chancery_notation"], heft="4", limit=100)
     item = next(i for i in data["items"] if i["identifier"] == "[RI XIII] H. 4 n. 23")
     assert item["matches"][0]["field"] == "chancery_notation" and "Vngnad" in item["matches"][0]["text"]
+    assert not data["fuzzy_fallback"]
+    # im Regestentext steht „Vngnad“ nie wörtlich; die unscharfe Rückfallsuche findet dort „Ungnad“ (#160)
     summary_only = await call("search_regesta", text="Vngnad", heft="4", limit=1)
-    assert summary_only["total"] < data["total"]
+    assert summary_only["fuzzy_fallback"] and summary_only["total"] > 0
 
 
 async def test_search_any_text():
@@ -460,3 +462,46 @@ async def test_co_recipients_all_roles():
 async def test_place_suggestions_skip_the_place_itself():
     data = await call("search_regesta", place="Frankfurt am Main", date_from="1441", date_to="1441")
     assert data["total"] == 0 and "Frankfurt am Main" not in data["place_suggestions"]
+
+
+# --- Unscharfe Suche (#160, MCP-062, MCP-063) -----------------------------------------------------
+
+
+async def test_fuzzy_finds_spelling_variant():
+    exact = await call("search_regesta", text="Nurenberg", limit=1)
+    fuzzy = await call("search_regesta", text="Nurenberg", fuzzy=True, limit=5)
+    assert fuzzy["query"]["fuzzy"] is True and not fuzzy["fuzzy_fallback"]
+    assert fuzzy["total"] > 10 * exact["total"]
+    regest = (await call("get_regest", identifier=fuzzy["items"][0]["identifier"]))["regest"]
+    assert "nürnberg" in regest["summary"].lower()
+
+
+async def test_fuzzy_fallback_without_exact_hits():
+    data = await call("search_regesta", text="Franckfurth", heft="4", limit=100)
+    assert data["fuzzy_fallback"] and data["query"]["fuzzy"] is True
+    assert "[RI XIII] H. 4 n. 1" in {i["identifier"] for i in data["items"]}
+    heft_4 = (await call("search_regesta", heft="4", limit=1))["total"]
+    assert 0 < data["total"] <= heft_4  # Heftfilter gilt weiter
+    alternatives = await call("search_regesta", any_text=["Lantfride", "zinss"], heft="4", limit=1)
+    assert alternatives["fuzzy_fallback"] and alternatives["total"] > 0
+
+
+async def test_no_fallback_with_exact_hits():
+    data = await call("search_regesta", text="Landfrieden", heft="4")
+    assert data["total"] == 7 and not data["fuzzy_fallback"] and data["query"]["fuzzy"] is False
+
+
+async def test_fuzzy_lucene_syntax_is_plain_text():  # MCP-055
+    for text in ['a+b:(c"~*', "nürnberg AND", "Wien~3 OR *"]:
+        assert "total" in await call("search_regesta", text=text, fuzzy=True, limit=1)
+        assert "total" in await call("find_entity", name=text, fuzzy=True, limit=1)
+
+
+async def test_find_entity_fuzzy_typo():
+    data = await call("find_entity", name="Franckfurth", type="Place", limit=100)
+    assert data["fuzzy_fallback"]
+    assert any(h["label"].startswith("Frankfurt (Hessen), Stadt") for h in data["items"])
+    typo = await call("find_entity", name="Kanzlr", type="Person", heft="4", limit=100)
+    assert typo["fuzzy_fallback"] and any(h["label"].startswith("Weltzli // Ulrich") for h in typo["items"])
+    exact = await call("find_entity", name="Frankfurt", type="Place", limit=1)
+    assert not exact["fuzzy_fallback"]

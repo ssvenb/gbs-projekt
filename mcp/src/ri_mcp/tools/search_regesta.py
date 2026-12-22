@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from ri_mcp import db
+from ri_mcp import db, fuzzy as fz
 from ri_mcp.models import SUMMARY_MAX, Page, RegestItem, clean_text, item, page_fields, page_rows, shorten
 from ri_mcp.scope import (
     ORDER_R, PAGE, PLACE_FILTER, SCOPE, TEXT_FILTER, date_range, none_if_blank, place_suggestions,
@@ -20,7 +20,8 @@ DESCRIPTION = (
     "Ausstellungsort; alle Filter optional und kombiniert. Liefert Signatur, Link, Datum, Ort und "
     "gekürzten Regestentext, nach Datum geordnet. text ist EINE Zeichenkette (ein Wort, kein Satz); "
     "Synonyme in any_text. Für Fragen wie „Welche Urkunden wurden 1471 in Regensburg ausgestellt?“ "
-    "oder „Regesten zum Landfrieden“. Beispiel: search_regesta(place=\"Regensburg\", "
+    "oder „Regesten zum Landfrieden“. Ohne Texttreffer: unscharfe Suche (fuzzy_fallback). "
+    "Beispiel: search_regesta(place=\"Regensburg\", "
     "date_from=\"1471\", date_to=\"1471\"), search_regesta(any_text=[\"steuer\", \"zins\"], heft=\"10\")"
 )
 
@@ -76,6 +77,7 @@ class SearchQuery(BaseModel):
     date_from: str | None
     date_to: str | None
     place: str | None
+    fuzzy: bool
     limit: int
     offset: int
 
@@ -83,6 +85,8 @@ class SearchQuery(BaseModel):
 class SearchResult(Page):
     query: SearchQuery
     items: list[SearchItem]
+    fuzzy_fallback: bool = False
+    """True, wenn die exakte Textsuche nichts fand und das Tool unscharf weitergesucht hat."""
     place_suggestions: list[str] | None = None
     """Nur wenn `place` nichts trifft: normierte Ausstellungsorte mit ähnlichem Namen."""
 
@@ -111,6 +115,14 @@ async def search_regesta(
     date_from: DateFrom = None,
     date_to: DateTo = None,
     place: Place = None,
+    fuzzy: Annotated[
+        bool,
+        Field(
+            description="Zusätzlich unscharf suchen: findet abweichende Schreibweisen und Tippfehler "
+            "(z. B. \"Nurenberg\" für Nürnberg) in Regestentext und Kommentar. Wörter unter 4 Zeichen "
+            "nur exakt. Ohne Treffer der exakten Suche geschieht das automatisch."
+        ),
+    ] = False,
     limit: Limit = 25,
     offset: Offset = 0,
 ) -> SearchResult:
@@ -121,11 +133,32 @@ async def search_regesta(
     labels = [FIELDS[f] for f in fields if f != "summary"]
     has_fields = labels if labels and not (text or terms) else None
     params = await scope_params(heft, start, end)
-    rows = await db.aread(
-        QUERY, text=text, any_text=terms, fields=[FIELDS[f] for f in fields], has_fields=has_fields,
-        place=place, limit=limit, offset=offset, **params,
-    )
+    fuzzy_labels = [FIELDS[f] for f in fields if FIELDS[f] in fz.TEXT_LABELS]
+
+    async def run(fuzzy_text: list[str] | None, fuzzy_any: list[str] | None) -> list[dict]:
+        return await db.aread(
+            QUERY, text=text, any_text=terms, fields=[FIELDS[f] for f in fields], has_fields=has_fields,
+            place=place, limit=limit, offset=offset, fuzzy_text=fuzzy_text, fuzzy_any=fuzzy_any, **params,
+        )
+
+    async def fuzzy_ids(lucene: str | None) -> list[str] | None:
+        if not lucene or not fuzzy_labels:
+            return None
+        rows = await db.aread(fz.TEXT_QUERY, lucene=lucene, fields=fuzzy_labels)
+        return rows[0]["uuids"] if rows else []
+
+    async def fuzzy_lists() -> tuple[list[str] | None, list[str] | None]:
+        return (await fuzzy_ids(fz.phrase(text)) if text else None,
+                await fuzzy_ids(fz.any_of(terms)) if terms else None)
+
+    fallback = False
+    rows = await run(*(await fuzzy_lists() if fuzzy else (None, None)))
     total, items = page_rows(rows)
+    if total == 0 and not fuzzy and (text or terms):
+        lists = await fuzzy_lists()
+        if any(lists):
+            fallback = True
+            total, items = page_rows(await run(*lists))
     found: dict[str, list[FieldMatch]] = {}
     if labels and items:
         names = {v: k for k, v in FIELDS.items()}
@@ -139,8 +172,9 @@ async def search_regesta(
     return SearchResult(
         query=SearchQuery(
             text=text, any_text=terms, fields=fields, heft=heft, date_from=start, date_to=end, place=place,
-            limit=limit, offset=offset,
+            fuzzy=fuzzy or fallback, limit=limit, offset=offset,
         ),
+        fuzzy_fallback=fallback,
         items=[
             SearchItem(**item(x["item"]).model_dump(), matches=found.get(x["item"]["uuid"]) if labels else None)
             for x in items
