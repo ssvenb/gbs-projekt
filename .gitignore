@@ -13,3 +13,5 @@ db/neo4j-data/
 logs/
 
 .vscode/
+# Dumps (db/dump/create-dump.sh, too large for git; published as release asset)
+db/dump/out/

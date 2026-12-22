@@ -13,7 +13,9 @@ Weiterführend:
 
 **Ganzer Stack mit Docker:** `backend/.env` aus `backend/.env.example` anlegen (`LLM_API_KEY` eintragen), dann im Repo-Root `docker compose up -d --build`. Compose startet Neo4j, importiert beim ersten Start die RI-Daten und die LLM-Ergänzung (`setup`) und startet danach MCP-Server (http://localhost:8001/mcp/), Backend (http://localhost:8000) und Frontend (http://localhost:5173). Neo4j-Browser: http://localhost:7474 (`neo4j` / `password`).
 
-Der erste Import dauert gut 35 Minuten (unter Windows siehe Hinweis unten). `RI_alles.csv` lädt `fetch-script` vorab und geprüft, die übrigen Quellen (Register, Orte) lädt das Importskript live von gitlab.rlp.net.
+**Erster Start mit Dump (#51):** Ist in `docker-compose.yml` ein Dump eingetragen (`DUMP_URL`, `DUMP_SHA256` beim Dienst `fetch-dump`), lädt der erste Start statt des Imports den Dump der geprüften Instanz: RI-alles, LLM-Ergänzung und Korrekturen. Der Download ist 1,45 GB groß. `fetch-dump` prüft die SHA-256, `restore` lädt den Dump mit `neo4j-admin` in den leeren Ordner `db/neo4j-data`, und danach überspringt `setup` den Import. Gemessen unter Windows mit dem Repo auf `C:\`: Download und Prüfung gut 3 Minuten, Laden 16 Minuten, Neo4j danach in knapp 2 Minuten bereit. Ohne Netz, ohne eingetragenen Dump oder bei falscher Prüfsumme läuft der Import wie bisher. Ablauf und neuen Dump veröffentlichen: [db/README.md, Abschnitt „Dump“](db/README.md#dump-51).
+
+Der erste Import ohne Dump dauert gut 35 Minuten (unter Windows siehe Hinweis unten). `RI_alles.csv` lädt `fetch-script` vorab und geprüft, die übrigen Quellen (Register, Orte) lädt das Importskript live von gitlab.rlp.net.
 
 **Einzelne Dienste für die Entwicklung** (Neo4j weiter über Compose, z. B. `docker compose up -d neo4j setup`):
 
@@ -68,6 +70,8 @@ Läuft der entsprechende Container schon, vorher stoppen (z. B. `docker compose 
   - `db/import/test_import_once.sh`: Importsteuerung gegen ein Wegwerf-Neo4j, etwa 3 Minuten
   - `db/import/test_fetch_import_script.sh`: Download und Pin mit lokalen Testdateien
   - `db/import/test_import_llm_once.sh`: Import der LLM-Ergänzung mit kleinen CSV-Dateien, etwa 2 Minuten
+  - `db/import/test_fetch_dump.sh`: Download des Dumps mit lokaler Testdatei, etwa 1 Minute
+  - `db/import/test_restore_once.sh`: kleinen Graphen dumpen, in einen leeren Ordner laden, danach überspringt `import-once.sh`; etwa 3 Minuten
   - Unter Git Bash auf Windows liegt `mktemp` in einem Ordner, den Docker nicht sieht. Dann `TMPDIR` auf einen Ordner unter `C:\Users\…` setzen, z. B. `TMPDIR="$HOME/tmp" MSYS_NO_PATHCONV=1 bash db/import/test_import_llm_once.sh`.
 
 ## 2. Issues und Board

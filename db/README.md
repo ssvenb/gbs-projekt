@@ -8,7 +8,7 @@ Wir ändern keine Daten von RI-alles. Neue Angaben kommen nur als eigene `Annota
 
 ## Ablauf beim ersten Start
 
-Der Dienst `setup` in [`docker-compose.yml`](../docker-compose.yml) führt vier Skripte aus [`import/`](import/) nacheinander aus:
+Vor Neo4j laden `fetch-dump` und `restore` den Dump der geprüften Instanz, falls `db/neo4j-data` noch keine Datenbank hat ([unten](#dump-51)). Danach führt der Dienst `setup` in [`docker-compose.yml`](../docker-compose.yml) vier Skripte aus [`import/`](import/) nacheinander aus. Nach dem Dump finden sie ihre Marker vor und überspringen sich:
 
 | Schritt | Skript | Ergebnis |
 |---|---|---|
@@ -18,6 +18,28 @@ Der Dienst `setup` in [`docker-compose.yml`](../docker-compose.yml) führt vier 
 | 4 | [`create-mcp-user.sh`](import/create-mcp-user.sh) | Benutzer `mcp` für den MCP-Server |
 
 Jeder weitere Start überspringt fertige Schritte. Feste Datenfassung, Verhalten bei Abbrüchen und Dauer stehen in [CONTRIBUTING.md, Abschnitt „Datenbank und einmaliger Import“](../CONTRIBUTING.md#datenbank-und-einmaliger-import).
+
+## Dump (#51)
+
+Statt des Imports kann der erste Start einen Dump der geprüften Instanz laden. Er liegt als Asset eines GitHub-Releases, weil er mit 1,45 GB nicht ins Repo passt.
+
+| Dienst | Skript | Ergebnis |
+|---|---|---|
+| `fetch-dump` (curl) | [`fetch-dump.sh`](import/fetch-dump.sh) | Lädt den Dump aus `DUMP_URL` in das Volume `dump` und prüft `DUMP_SHA256`. Nur ohne Datenbank in `db/neo4j-data`; eine gültige Kopie wird wiederverwendet. Endet immer erfolgreich, Fehler stehen in `fetch-error.txt`. |
+| `restore` (neo4j) | [`restore-once.sh`](import/restore-once.sh) | `neo4j-admin database load neo4j` in den leeren Ordner. Scheitert das Laden, entfernt es die halbe Datenbank und endet mit einem Fehler, dann startet Neo4j nicht. |
+
+- **Danach:** `setup` findet die Marker aus dem Dump und überspringt den Import. Neuere Versionen der Ergänzung oder der Korrekturen spielt es wie bisher nach. Den Benutzer `mcp` legt es neu an, weil die `system`-Datenbank nicht im Dump ist.
+- **Platz:** Das Volume `dump` behält den Dump (1,45 GB) für einen erneuten Neuaufbau. Wer den Platz braucht, löscht es nach dem ersten Start mit `docker volume rm gbs-projekt_dump`.
+- **Stand 22.12.2026:** `neo4j-2026-12-22.dump` mit RI-alles (`ri-import`), Ergänzung `v2` und Korrekturen `v2.1`, 214.290 Regesten, 85.936 LLM-Annotationen.
+
+**Neuen Dump veröffentlichen**
+
+1. Instanz auf den gewünschten Stand bringen (`docker compose run --rm setup`).
+2. `bash db/dump/create-dump.sh` im Projektordner ausführen. Das Skript prüft, dass alle Marker `complete` sind und keine Regest-uuid doppelt vorkommt, stoppt `neo4j` für den Dump und startet es wieder. Ergebnis: `db/dump/out/neo4j-<datum>.dump` mit `.sha256` (git-ignoriert).
+3. Den Dump als Asset an ein Release hängen: `gh release create dump-<datum> db/dump/out/neo4j-<datum>.dump --title "Datenbank-Dump <datum>"`.
+4. `DUMP_URL` (Download-Link des Assets) und `DUMP_SHA256` beim Dienst `fetch-dump` in `docker-compose.yml` zusammen ändern.
+
+Ein neuer Dump wirkt nur bei einer leeren Datenbank. Eine bestehende Instanz behält ihre Daten, `setup` ergänzt neue Versionen.
 
 ## LLM-Ergänzung
 
