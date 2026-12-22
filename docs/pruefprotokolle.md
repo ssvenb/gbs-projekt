@@ -126,7 +126,20 @@ Fragen 3 und 8 wurden für den Lauf um den Bezug ergänzt („der Stadt Frankfur
 
 Gegenüber dem Register allein: Für Frage 4 fand die Volltextsuche 68 Regesten mit „quittiert“ ohne Steuerjahr und Betrag. Für Frage 6 traf das Muster auf den Registereintrag auch Fürsten mit Kanzleiamt (z. B. den Mainzer Erzkanzler, 39) und sagte nicht, wer die Urkunde bearbeitet hat.
 
-**Fehler der Extraktion (xfail, gehen in den Goldstandard #40):**
+**Fehler der Extraktion (gehen in den Goldstandard #40; den ersten und dritten Punkt behebt seit #154 die Korrektur `v2.1`, seither 17 Relatoren):**
 - Frage 4: Nennt das Regest kein Steuerjahr, setzt die Extraktion trotzdem eins, z. B. n. 565 und 770 „1442“, n. 858 „1458“, n. 997 „1493“. Richtig wäre leer oder das Jahr des letzten Martinstags.
 - Frage 4: Frankfurt ist nur in 25 der 73 Quittungen als `payer` erfasst. Die Abfrage nutzt deshalb die Registerrolle `empfaenger`.
 - Frage 6: In n. 315 ist Friedrich III. aus dem Summary („K. F. schreibt an …“) als Relator erfasst; alle übrigen 145 Kanzleirollen stammen aus dem Kanzleivermerk (`VersoNote`).
+
+## Korrekturen v2.1 der LLM-Ergänzung (#154)
+
+21.12.2026, ganz RI XIII, Zählung mit Cypher vor und nach `fix-llm-once.sh`. Einzelheiten in [db/README.md](../db/README.md#korrekturen-v21-154).
+
+| Prüfung | `v2` | nach `v2.1` |
+|---|---|---|
+| Kanzleirollen nicht aus dem Kanzleivermerk | 128 von 3.495 | 0 (verworfen) |
+| Steuerjahre nicht in Regest oder Kanzleivermerk belegt | 89 von 244 | 0 (geleert) |
+| Regesten mit Quittung und Zahler | 453 von 776 | 685 von 776 |
+| H. 4: Relatoren | 18 | 17 |
+
+Stichprobe der neuen Zahler: H. 1 n. 106 und 113 Lindau, H. 4 n. 740 Frankfurt, H. 28 n. 67 Nürnberg, H. 31 n. 82 Lübeck, Chmel n. 404 Rothenburg ob der Tauber – jeweils die Stadt, die die Steuer zahlt. Tests: `db/import/test_fix_llm_once.sh` (Regeln, Import, Wiederaufnahme, Versionswechsel), `extraction/tests/test_payer.py`, `mcp/tests/test_legal_acts.py`.

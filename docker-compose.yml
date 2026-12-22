@@ -83,13 +83,16 @@ services:
       - ./db/import/import-once.sh:/import-once.sh:ro
       - ./db/import/import-llm-once.sh:/import-llm-once.sh:ro
       - ./db/import/import-llm.cyp:/import-llm.cyp:ro
+      - ./db/import/fix-llm-once.sh:/fix-llm-once.sh:ro
+      - ./db/import/fix-llm.cyp:/fix-llm.cyp:ro
       - ./db/import/create-mcp-user.sh:/create-mcp-user.sh:ro
     environment:
       MCP_NEO4J_USER: mcp
       MCP_NEO4J_PASSWORD: mcp-password
     # Second step: the checked LLM extraction, once per version (import-llm-once.sh).
-    # Third step: the Neo4j user of the MCP server (create-mcp-user.sh, on every start).
-    command: bash -c "bash /import-once.sh && bash /import-llm-once.sh && bash /create-mcp-user.sh"
+    # Third step: corrections of the LLM extraction, once per version (fix-llm-once.sh, #154).
+    # Fourth step: the Neo4j user of the MCP server (create-mcp-user.sh, on every start).
+    command: bash -c "bash /import-once.sh && bash /import-llm-once.sh && bash /fix-llm-once.sh && bash /create-mcp-user.sh"
 
   mcp:
     build: ./mcp

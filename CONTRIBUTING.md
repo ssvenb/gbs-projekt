@@ -39,8 +39,11 @@ Läuft der entsprechende Container schon, vorher stoppen (z. B. `docker compose 
 
     ```cypher
     MATCH (a:Annotation {source: 'llm'}) DETACH DELETE a;
-    MATCH (m:ImportStatus {name: 'llm-import'}) DELETE m;
+    MATCH (m:ImportStatus) WHERE m.name IN ['llm-import', 'llm-fixes'] DELETE m;
     ```
+- **Korrekturen der LLM-Ergänzung (#154):** Als dritten Schritt wendet `setup` Korrekturen auf die Ergänzung an ([fix-llm-once.sh](db/import/fix-llm-once.sh), [fix-llm.cyp](db/import/fix-llm.cyp)), einmal pro Version (`LLM_FIX_VERSION`, z. B. `v2.1`), Stand im Knoten `(:ImportStatus {name: 'llm-fixes'})`. Was korrigiert wird, steht in [db/README.md](db/README.md#korrekturen-v21-154).
+  - Die Regeln ändern nur noch nicht korrigierte Annotationen, der Import der nachgeprüften Zahler nutzt `MERGE`. Bricht der Schritt ab, setzt der nächste Start ihn fort.
+  - Eine neue Korrekturversion nimmt beim nächsten Start die alte zurück (`status_llm`, `year_ref_llm`) und wendet die neue an.
 - **Sauber neu importieren:**
 
   ```sh

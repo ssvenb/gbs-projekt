@@ -1,6 +1,6 @@
 # Extraktion – Regesta-Imperii-Chatbot
 
-**Stand:** 16.12.2026
+**Stand:** 21.12.2026
 
 Pipeline, die pro Heft von RI XIII die Regesten an ein Sprachmodell gibt und daraus **Rechtsakte** (`ri:legalAct`) und **zusätzliche Rollen** der Register-Entities (`ri:appearsIn`) erschließt. Das Modell und die Herkunftskennzeichnung sind in [Aufgabe 1](../docs/meilenstein1.md#aufgabe-1-testfragen-und-regionale-ergänzung) (Abschnitt 5) beschrieben, das Vokabular in [VOKABULAR.md](VOKABULAR.md).
 
@@ -120,6 +120,22 @@ uv run python -m extraction.cli export-csv   # ../db/import/llm/legal_acts_v2.cs
 - Stand 16.12.2026 (v2): 24.624 Regesten, 33.306 Rechtsakte, 52.390 Rollen, 8.247 verworfene Angaben, 33 Rollen aus Suppl. 1 ausgelassen.
 - Nach einem neuen Export die Tabellen in [VOKABULAR.md](VOKABULAR.md#vokabular-v2-vollständig) neu erzeugen: `uv run python -m extraction.cli vocab-doc --stand <datum> --update VOKABULAR.md` (Anzahl je Rechtsakt und Rolle aus den CSVs).
 - Den Import übernimmt `setup` in `docker-compose.yml` (siehe [CONTRIBUTING.md](../CONTRIBUTING.md), Abschnitt 1).
+
+## Nachprüfung der Zahler (#154)
+
+In 323 von 776 Regesten mit Quittung hatte `v2` keinen Zahler (`payer`). Ein kurzer Prompt fragt nur nach dem Zahler unter den Registereinträgen ([`payer.py`](src/extraction/payer.py)); die Antwort durchläuft dieselbe Prüfung wie die Extraktion (Beleg wörtlich, Eintrag gehört zum Regest).
+
+```bash
+uv run python -m extraction.cli --env-file ../backend/.env verify-payer --dry-run   # Kandidaten zählen
+uv run python -m extraction.cli --env-file ../backend/.env verify-payer             # out/payer_v2.1.jsonl, wiederaufnehmbar
+uv run python -m extraction.cli entity-ids
+uv run python -m extraction.cli export-payer                                        # ../db/import/llm/roles_v2.1.csv
+```
+
+- `--env-file` liest Modell, Endpunkt und Key aus einer anderen `.env` und überschreibt die Umgebung, hier die GWDG-Einstellungen des Backends.
+- `--rpm` (Standard 6) hält das GWDG-Limit von 400 Anfragen pro Stunde ein.
+- Lauf 21.12.2026 mit `deepseek-v4.1-flash-1017` über die GWDG: 322 Regesten in ca. 60 min, ein Regest im zweiten Anlauf. Das Modell nannte in 242 Regesten einen Zahler, 80-mal keinen (meist zahlt der König selbst). Export: 240 Zahler, 10 Angaben verworfen (Beleg nicht wörtlich oder Eintrag fremd).
+- Den Import übernimmt `setup` mit den übrigen Korrekturen `v2.1` ([db/README.md](../db/README.md#korrekturen-v21-154)).
 
 ## Hefte und Chmel-Dubletten
 
