@@ -149,6 +149,18 @@ services:
       MCP_HOST: 0.0.0.0
       MCP_PORT: "8001"
 
+  # Second MCP server from the same image: external data from Wikidata (#44).
+  wikidata:
+    build: ./mcp
+    command: ["uv", "run", "--no-sync", "wikidata-mcp"]
+    ports:
+      - "8002:8002"
+    environment:
+      MCP_HOST: 0.0.0.0
+      WIKIDATA_MCP_PORT: "8002"
+      # Optional, e.g. with a contact address: Wikimedia then allows more requests.
+      WIKIDATA_USER_AGENT: ${WIKIDATA_USER_AGENT:-}
+
   # LLM settings come from backend/.env (see backend/.env.example). An LLM
   # running on this machine is reached as http://host.docker.internal:<port>/v1.
   backend:

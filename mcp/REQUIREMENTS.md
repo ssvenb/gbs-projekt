@@ -21,6 +21,7 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
 | #24 Regeln gegen die Fallstricke | Abschnitt 4 |
 | #12 Read-only-Benutzer, Sicherheit | MCP-054–MCP-058 |
 | #43 `legal_acts` und `person_network` | MCP-064–MCP-067 |
+| #44 Wikidata-MCP-Server | MCP-068–MCP-071 |
 | Transparenz-Trace (Vorgabe vom 11.12.) | MCP-005–MCP-007 |
 
 ---
@@ -267,6 +268,19 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
   für Parameter mit fester Werteliste (`heft`, `type`, `role`, `source`, `group_by`) diese Liste
   als `enum`.
 
+## 5a. Wikidata-MCP-Server (#44)
+
+- **MCP-068** Der Wikidata-MCP-Server muss als eigener Dienst (Standard `http://127.0.0.1:8002/mcp/`) die
+  Tools `search_wikidata` und `wikidata_profile` anbieten. Jedes Ergebnis muss ein Feld `source` mit
+  `name: "Wikidata"`, `external: true`, Lizenz und Hinweis auf die externe Quelle enthalten.
+- **MCP-069** Das Tool `search_wikidata` muss zu einem Namen Personen (`kind: person`) oder Orte
+  (`kind: place`) mit `qid`, Beschreibung und Link liefern, bei Personen auch die Lebensdaten. Personen, die
+  zwischen 1440 und 1493 gelebt haben, müssen vor Personen ohne Lebensdaten und vor allen anderen stehen.
+- **MCP-070** Das Tool `wikidata_profile` muss zu einer `qid` die Angaben für den Steckbrief liefern.
+  Zeitangaben dürfen nicht genauer sein als in Wikidata. Gibt es den Eintrag nicht, muss `profile` `null` sein.
+- **MCP-071** Falls Wikidata nicht antwortet oder die Anfrage ablehnt, dann muss das Tool mit `isError: true`
+  und dem Fehlercode `wikidata_unavailable` antworten (Format nach MCP-021).
+
 ## 6. Sicherheit
 
 - **MCP-054** Der MCP-Server darf kein Tool anbieten, das vom Aufrufer übergebenes Cypher ausführt.
@@ -331,4 +345,4 @@ Diese Tools sind als Schema vorgemerkt und werden erst in W4 als Anforderungen a
 | Tool | Parameter | Zweck |
 |---|---|---|
 | `legal_acts`, `person_network` | – | in W4 umgesetzt, siehe MCP-064 bis MCP-067 (#43) |
-| Wikidata-MCP-Server | – | Steckbrief zu Personen und Orten, Ergebnisse als externe Quelle gekennzeichnet |
+| Wikidata-MCP-Server | – | in W4 umgesetzt, siehe MCP-068 bis MCP-071 (#44) |

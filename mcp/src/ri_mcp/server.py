@@ -40,9 +40,11 @@ INSTRUCTIONS = (
 class RiMCPServer(MCPServer):
     """MCPServer, der jeden Tool-Fehler als `isError` mit `{"error": {...}}` meldet (MCP-021)."""
 
+    tool_names: list[str] = TOOL_NAMES
+
     async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:
-        if name not in TOOL_NAMES:
-            return error_result(unknown_tool(name, TOOL_NAMES))
+        if name not in self.tool_names:
+            return error_result(unknown_tool(name, self.tool_names))
         try:
             return await super().call_tool(name, arguments, context)
         except ToolError as exc:

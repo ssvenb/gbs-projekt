@@ -1,6 +1,6 @@
 # Architektur der Anwendung – Regesta-Imperii-Chatbot
 
-**Stand:** 19.12.2026
+**Stand:** 22.12.2026
 
 Beschreibt das System, wie es heute auf `main` läuft. Der Entwurf aus Meilenstein 1 steht in [Aufgabe 3](meilenstein1.md#aufgabe-3-systemarchitektur). Einzelheiten stehen in den Dokus der Bereiche, auf die jeder Abschnitt verweist.
 
@@ -15,10 +15,12 @@ flowchart LR
         frontend["frontend<br/>React, Vite"] -->|"/api, HTTP :8000<br/>JSON und SSE"| backend
         backend["backend<br/>FastAPI, Agent"] -->|"MCP, Streamable HTTP<br/>:8001/mcp/"| mcp
         mcp["mcp<br/>Neo4j-MCP-Server"] -->|"Bolt :7687<br/>Benutzer mcp, nur Lesen"| neo4j[("neo4j<br/>RI-alles + LLM-Ergänzung")]
+        wikidata["wikidata<br/>Wikidata-MCP-Server<br/>:8002/mcp/"]
         setup["setup<br/>einmaliger Import"] -->|Bolt| neo4j
         fetch["fetch<br/>atag-Plugin"] -.-> neo4j
         fetchscript["fetch-script<br/>Importskript, RI_alles.csv"] -.-> setup
     end
+    wikidata -->|"HTTPS, nur Lesen"| wdapi["Wikidata-API<br/>externe Quelle"]
     backend -->|"OpenAI-kompatible API<br/>LLM_BASE_URL"| llm["LLM-Dienst<br/>z. B. THM-Server, Qwen"]
 ```
 
@@ -28,6 +30,7 @@ flowchart LR
 | `neo4j` | Neo4j 5.26 mit RI-alles und der LLM-Ergänzung, Daten in `db/neo4j-data/` | [db/README.md](../db/README.md) |
 | `setup` | importiert RI-alles und die LLM-Ergänzung genau einmal und legt den Benutzer `mcp` an; startet danach nichts mehr | [db/README.md](../db/README.md#ablauf-beim-ersten-start) |
 | `mcp` | bietet sieben feste Tools über MCP an; einzige Komponente, die Neo4j abfragt | [mcp/README.md](../mcp/README.md#schnittstelle), [mcp/ARCHITECTURE.md](../mcp/ARCHITECTURE.md) |
+| `wikidata` | zweiter MCP-Server mit externen Angaben zu Personen und Orten aus Wikidata (#44); der Chat nutzt ihn erst mit #45 | [mcp/README.md](../mcp/README.md#wikidata-mcp-server-44) |
 | `backend` | Agent mit Tool-Schleife, LLM-Client, MCP-Client, Quellenprüfung, Sitzungsprotokoll | [backend/README.md](../backend/README.md) |
 | `frontend` | Chat, Quellen, Karte, Zeitleiste, Token-Anzeige; leitet `/api` an das Backend weiter | [frontend/README.md](../frontend/README.md) |
 | LLM-Dienst | außerhalb von Docker, über `LLM_BASE_URL`, `LLM_MODEL` und `LLM_API_KEY` in `backend/.env` austauschbar | [backend/README.md](../backend/README.md#konfiguration) |

@@ -12,6 +12,7 @@ INVALID_PARAMETER = "invalid_parameter"
 DB_UNAVAILABLE = "db_unavailable"
 TIMEOUT = "timeout"
 INTERNAL_ERROR = "internal_error"
+WIKIDATA_UNAVAILABLE = "wikidata_unavailable"
 
 HEFTE = ["Chmel", *[str(n) for n in range(1, 41)], "Suppl. 1"]
 ROLES = [
@@ -47,6 +48,9 @@ ALLOWED: dict[str, str] = {
     "source": "Liste aus " + ", ".join(SOURCES),
     "group_by": ", ".join(GROUP_BY) + " (role nur zusammen mit entity_uuid)",
     "include_subentries": "true oder false",
+    "kind": "person, place",
+    "max_results": "ganze Zahl von 1 bis 10",
+    "qid": "Wikidata-Nummer, z. B. \"Q1735093\"",
     "act": "Liste aus " + ", ".join(LEGAL_ACTS),
 }
 

@@ -33,6 +33,7 @@ class Settings:
     neo4j_password: str | None
     host: str
     port: int
+    wikidata_port: int = 8002
 
 
 def load_settings(env: dict[str, str] | None = None, env_file: Path | None = ENV_FILE) -> Settings:
@@ -44,4 +45,5 @@ def load_settings(env: dict[str, str] | None = None, env_file: Path | None = ENV
         neo4j_password=values.get("NEO4J_PASSWORD") or None,
         host=values.get("MCP_HOST") or "127.0.0.1",
         port=int(values.get("MCP_PORT") or 8001),
+        wikidata_port=int(values.get("WIKIDATA_MCP_PORT") or 8002),
     )

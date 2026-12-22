@@ -7,7 +7,7 @@ Projekt im Modul Graphbasierte Systeme. Im Repository liegen ein React-Frontend 
 | Ordner | Inhalt |
 | --- | --- |
 | [`db/`](db/) | Import von RI-alles und der LLM-Ergänzung, Abfragen und Datenqualität; [Übersicht](db/README.md) über alles, was zu RI-alles dazukommt |
-| [`mcp/`](mcp/) | Projektspezifischer Neo4j-MCP-Server mit seinen Tools |
+| [`mcp/`](mcp/) | Projektspezifischer Neo4j-MCP-Server mit seinen Tools und Wikidata-MCP-Server |
 | [`backend/`](backend/) | FastAPI, Agent, LLM-Client und MCP-Client |
 | [`frontend/`](frontend/) | React-Chat mit Quellen, Karte der Ausstellungsorte und Zeitleiste |
 | [`docs/`](docs/) | Einstieg in die Projektdokumentation, [Architektur der Anwendung](docs/architektur.md), Ergebnisse der Meilensteine |
@@ -21,7 +21,7 @@ cp backend/.env.example backend/.env   # LLM_API_KEY aus dem Kurs-Pad eintragen
 docker compose up -d --build
 ```
 
-Das Frontend läuft unter http://localhost:5173, das Backend unter http://localhost:8000 und der MCP-Server unter http://localhost:8001/mcp/. Der erste Start importiert einmalig die RI-Daten und danach die LLM-Ergänzung aus [`db/import/llm/`](db/import/llm/). Das dauert gut 35 Minuten, unter Docker Desktop für Windows mit dem Repo auf `C:\` deutlich länger. MCP-Server, Backend und Frontend starten erst nach dem Import. Jeder weitere Start überspringt ihn. Details, Neuimport und Fehlerfälle: [CONTRIBUTING.md](CONTRIBUTING.md#datenbank-und-einmaliger-import).
+Das Frontend läuft unter http://localhost:5173, das Backend unter http://localhost:8000, der MCP-Server unter http://localhost:8001/mcp/ und der Wikidata-MCP-Server unter http://localhost:8002/mcp/. Der erste Start importiert einmalig die RI-Daten und danach die LLM-Ergänzung aus [`db/import/llm/`](db/import/llm/). Das dauert gut 35 Minuten, unter Docker Desktop für Windows mit dem Repo auf `C:\` deutlich länger. MCP-Server, Backend und Frontend starten erst nach dem Import. Jeder weitere Start überspringt ihn. Details, Neuimport und Fehlerfälle: [CONTRIBUTING.md](CONTRIBUTING.md#datenbank-und-einmaliger-import).
 
 ## Einstieg
 
