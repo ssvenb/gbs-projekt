@@ -8,14 +8,15 @@ Wir ändern keine Daten von RI-alles. Neue Angaben kommen nur als eigene `Annota
 
 ## Ablauf beim ersten Start
 
-Vor Neo4j laden `fetch-dump` und `restore` den Dump der geprüften Instanz, falls `db/neo4j-data` noch keine Datenbank hat ([unten](#dump-51)). Danach führt der Dienst `setup` in [`docker-compose.yml`](../docker-compose.yml) vier Skripte aus [`import/`](import/) nacheinander aus. Nach dem Dump finden sie ihre Marker vor und überspringen sich:
+Vor Neo4j laden `fetch-dump` und `restore` den Dump der geprüften Instanz, falls `db/neo4j-data` noch keine Datenbank hat ([unten](#dump-51)). Danach führt der Dienst `setup` in [`docker-compose.yml`](../docker-compose.yml) fünf Skripte aus [`import/`](import/) nacheinander aus. Nach dem Dump finden sie ihre Marker vor und überspringen sich:
 
 | Schritt | Skript | Ergebnis |
 |---|---|---|
 | 1 | [`import-once.sh`](import/import-once.sh) | RI-alles in fester Fassung, genau einmal und nur in eine leere Datenbank |
 | 2 | [`import-llm-once.sh`](import/import-llm-once.sh) mit [`import-llm.cyp`](import/import-llm.cyp) | LLM-Ergänzung aus [`import/llm/`](import/llm/), wiederaufnehmbar |
 | 3 | [`fix-llm-once.sh`](import/fix-llm-once.sh) mit [`fix-llm.cyp`](import/fix-llm.cyp) | Korrekturen der LLM-Ergänzung, einmal pro Version ([unten](#korrekturen-v21-154)) |
-| 4 | [`create-mcp-user.sh`](import/create-mcp-user.sh) | Benutzer `mcp` für den MCP-Server |
+| 4 | [`create-indexes.sh`](import/create-indexes.sh) | Volltextindizes für die unscharfe Suche, bei jedem Start ([unten](#indizes-constraint-und-statusknoten)) |
+| 5 | [`create-mcp-user.sh`](import/create-mcp-user.sh) | Benutzer `mcp` für den MCP-Server |
 
 Jeder weitere Start überspringt fertige Schritte. Feste Datenfassung, Verhalten bei Abbrüchen und Dauer stehen in [CONTRIBUTING.md, Abschnitt „Datenbank und einmaliger Import“](../CONTRIBUTING.md#datenbank-und-einmaliger-import).
 
@@ -133,6 +134,10 @@ Zusätzlich zu den Constraints aus dem RAMEN-Skript legen unsere Skripte an:
 | `annotation_import_key_rindex` | `Annotation.importKey` | `import-llm.cyp` | `MERGE` beim LLM-Import |
 | `annotation_value_index` | `Annotation.value` | `import-llm.cyp` | Entity über die Register-ID finden |
 | `regesta_uuid_index` | `Regesta.uuid` | `import-llm.cyp` | Regest über die uuid finden |
+| `regesta_text_de` (Volltext, Analyzer `german`) | `Summary.text`, `Commentary.text` | `create-indexes.sh` | unscharfe Suche in `search_regesta` (#160) |
+| `entity_label_de` (Volltext, Analyzer `german`) | `label` von `Entity`, `Person`, `Place`, `Thing`, `Event` | `create-indexes.sh` | unscharfe Suche in `find_entity` (#160) |
+
+Die Volltextindizes des RAMEN-Skripts (`summary_search`, `entity_search` …) nutzen den Analyzer `standard-no-stop-words`, der keine Umlaute faltet: `nurenberg~` findet dort 43 Regesten von RI XIII, in `regesta_text_de` 2.124. Neo4j lehnt einen zweiten Volltextindex auf genau `Entity.label` als gleichwertig ab, auch mit anderem Analyzer. Deshalb deckt `entity_label_de` alle fünf Labels ab; es sind dieselben Knoten. `create-indexes.sh` läuft bei jedem Start (`IF NOT EXISTS`), also auch bei bestehenden Instanzen und nach dem Dump. Der erste Aufbau dauert auf der vollen Datenbank etwa 4 Minuten. Test: `bash db/import/test_create_indexes.sh` (Docker, etwa 2 Minuten).
 
 Statusknoten `(:ImportStatus)`, abfragbar mit `MATCH (m:ImportStatus) RETURN m`:
 
