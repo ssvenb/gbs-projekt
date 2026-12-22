@@ -23,6 +23,8 @@ LLM_MODEL=Qwen3.6-35B-A3B-GGUF-UD-Q8_K_XL
 LLM_API_KEY=<Token aus dem Kurs-Pad>
 
 MCP_NEO4J_URL=http://127.0.0.1:8001/mcp/
+# Optional: Wikidata-MCP-Server, siehe Abschnitt Externe Angaben
+# MCP_WIKIDATA_URL=http://127.0.0.1:8002/mcp/
 
 # Sitzungsprotokoll, siehe Abschnitt Sitzungsprotokoll
 SESSION_LOG=false
@@ -88,7 +90,7 @@ event: sources
 data: {"sources":[]}
 
 event: visualization
-data: {"visualization":{"map":[],"timeline":[]}}
+data: {"visualization":{"map":[],"timeline":[],"profile":[]}}
 
 event: usage
 data: {"input_tokens":null,"output_tokens":null,"llm_calls":1}
@@ -114,7 +116,7 @@ Weitere unterstützte Events:
 
 ### Kartendaten und Zeitreihen
 
-`visualization` hat die Form `{"map": [], "timeline": []}` mit einer Liste von Ergebnissen je Ansicht. Jedes Ergebnis entspricht einer nutzbaren Seite eines erfolgreichen Tool-Aufrufs. Werkzeugreihenfolge, Zeilenreihenfolge, Filter in `query` sowie `total`, `limit`, `offset` und `truncated` bleiben erhalten. Unbrauchbare oder fehlgeschlagene Ergebnisse liefern keine Seite. Bei einer verworfenen Antwort oder vorzeitigem Abbruch bleiben beide Listen leer.
+`visualization` hat die Form `{"map": [], "timeline": [], "profile": []}` mit einer Liste von Ergebnissen je Ansicht. Jedes Ergebnis entspricht einer nutzbaren Seite eines erfolgreichen Tool-Aufrufs. Werkzeugreihenfolge, Zeilenreihenfolge, Filter in `query` sowie `total`, `limit`, `offset` und `truncated` bleiben erhalten. Unbrauchbare oder fehlgeschlagene Ergebnisse liefern keine Seite. Bei einer verworfenen Antwort oder vorzeitigem Abbruch bleiben alle Listen leer. `profile` beschreibt der Abschnitt [Externe Angaben](#externe-angaben-aus-wikidata-45).
 
 | Feld | Inhalt |
 | --- | --- |
@@ -194,6 +196,26 @@ Fachliche Fehler liefern `detail.code` und `detail.message`. Bei ungültigen Ein
 
 Pro Abfrage gelten höchstens **2.000 Kandidaten**, **100 Kandidaten je MCP-Seite** und **30 Sekunden** Zeitlimit. Für jede Regestenseite wird der ursprüngliche Kandidatenbereich erneut durchsucht. Ein eigenes MCP-Werkzeug für Zeitgruppen könnte die exakte Auswahl und Paginierung auf Datenbankseite durchführen und zusätzliche Filter wie Registereinträge und Unterlemmata unterstützen.
 
+### Externe Angaben aus Wikidata (#45)
+
+Ist `MCP_WIKIDATA_URL` gesetzt, bietet der Agent dem LLM zusätzlich `search_wikidata` und `wikidata_profile` an ([Wikidata-MCP-Server](../mcp/README.md#wikidata-mcp-server-44)). Fehlt die Adresse oder antwortet der Server nicht, läuft der Chat ohne diese Tools weiter.
+
+`visualization.profile` enthält die abgerufenen Steckbriefe, jeden Eintrag einmal:
+
+```json
+{
+  "source": {"name": "Wikidata", "external": true, "url": "https://www.wikidata.org/", "license": "CC0 1.0", "note": "…"},
+  "profile": {"qid": "Q1735093", "kind": "person", "label": "Kaspar Schlick", "birth": "1396", "death": "1449-07-19", "url": "https://www.wikidata.org/wiki/Q1735093"}
+}
+```
+
+Das Beispiel ist gekürzt; alle Felder stehen in `external.py`.
+
+- **Kennzeichnung:** Ergebnisse ohne `external: true` oder mit Links, die nicht auf Wikidata, Wikipedia oder Wikimedia Commons führen, werden verworfen.
+- **Kein Beleg:** Wikidata-Ergebnisse erscheinen nie in `sources` und belegen keine Signatur.
+- **Nur Wikidata:** Hat eine Antwort außer Wikidata keine Daten, stellt das Backend ihr den Hinweis „Externe Quelle: Diese Antwort stützt sich nur auf Wikidata, nicht auf die Regesta Imperii.“ voran.
+- **Gemischte Antworten:** Der Systemprompt verlangt für Wikidata einen eigenen Absatz „Externe Quelle: Wikidata“. Das Backend prüft diesen Absatz nicht.
+
 ### Quellenprüfung
 
 Die Prüfung vergleicht Signaturen aus der sichtbaren Markdown-Antwort mit den Signaturen der abgerufenen Regesten. Bei einer unbelegten Signatur wird die gesamte Antwort verworfen. Abgerufene Regesten bleiben ohne Zitatkennzeichnung verfügbar. Eine Antwort ohne Regest-Signaturen wird durch diese Prüfung akzeptiert.
@@ -240,7 +262,7 @@ Messungen, Live-Prüfungen und frühere Testläufe stehen in den [Prüfprotokoll
 
 Mit `SESSION_LOG=true` in `backend/.env` schreibt das Backend jede Chat-Sitzung in eine JSON-Datei (#116). Das Frontend erzeugt beim Laden der Seite eine Sitzungs-ID und schickt sie als `session_id` mit jeder Frage an `/api/chat` und `/api/chat/stream`. Anfragen ohne `session_id` werden nicht protokolliert, eine ungültige ID (erlaubt: Buchstaben, Ziffern, `-`, 8–64 Zeichen) beantwortet das Backend mit 422.
 
-Die Datei liegt unter `logs/sessions/<datum>/<sitzungs-id>.json` (Verzeichnis über `SESSION_LOG_DIR`, in Docker als Volume `./logs/sessions` im Projektordner). Sie enthält alle Fragen der Sitzung in Reihenfolge, jeweils mit Zeitpunkt, Dauer, Modus, Modell, Frage, Antwort bzw. Fehlermeldung, Reasoning des Modells (sofern es `reasoning_content` oder `reasoning` liefert, sonst `null`), Ausgang (`completed`, `rejected`, `round_limit`, `failed`, `cancelled`), Tool-Aufrufen mit Argumenten, Status und Rückgabe (so, wie das Modell sie bekommen hat), Quellen (Signatur, Link, zitiert), Zahl der Karten und Zeitleisten und Tokenverbrauch. Zugangsdaten stehen nicht darin. Kann die Datei nicht geschrieben werden, steht eine Warnung im Log, die Antwort bleibt unberührt.
+Die Datei liegt unter `logs/sessions/<datum>/<sitzungs-id>.json` (Verzeichnis über `SESSION_LOG_DIR`, in Docker als Volume `./logs/sessions` im Projektordner). Sie enthält alle Fragen der Sitzung in Reihenfolge, jeweils mit Zeitpunkt, Dauer, Modus, Modell, Frage, Antwort bzw. Fehlermeldung, Reasoning des Modells (sofern es `reasoning_content` oder `reasoning` liefert, sonst `null`), Ausgang (`completed`, `rejected`, `round_limit`, `failed`, `cancelled`), Tool-Aufrufen mit Argumenten, Status und Rückgabe (so, wie das Modell sie bekommen hat), Quellen (Signatur, Link, zitiert), Zahl der Karten, Zeitleisten und Steckbriefe und Tokenverbrauch. Zugangsdaten stehen nicht darin. Kann die Datei nicht geschrieben werden, steht eine Warnung im Log, die Antwort bleibt unberührt.
 
 Standard ist `SESSION_LOG=false`. In der Unterrichtsstunde bleibt das Protokoll aus, solange nicht mit Lehrkraft bzw. Schule geklärt ist, ob die Fragen der Schüler gespeichert werden dürfen.
 
@@ -280,6 +302,7 @@ backend/
 │   ├── agent.py          # Agent-Orchestrierung und Tool Calling
 │   ├── sources.py        # Regestendaten und Signaturprüfung
 │   ├── visualization.py  # Kartendaten und Zeitreihen aus MCP-Ergebnissen
+│   ├── external.py       # Steckbriefe aus Wikidata, als extern gekennzeichnet
 │   ├── timeline_lookup.py # Regesten zu einer Zeitgruppe ermitteln
 │   └── stream_events.py  # SSE-Event-Modelle und Formatierung
 ├── .env.example          # Beispielkonfiguration
@@ -303,6 +326,7 @@ Bereits implementiert:
 - JSON-Antworten und Streaming-Endpunkt für das Frontend
 - Strukturierte Quellen und deterministische Signaturprüfung für beide Chat-Endpunkte
 - Kartendaten und Zeitreihen aus MCP-Ergebnissen in JSON und SSE
+- Wikidata-Tools und Steckbrief-Daten, als externe Quelle gekennzeichnet
 - Paginierte Regestenliste für eine gewählte Zeitgruppe
 - Token-Verbrauch in den Backend-Protokollen pro LLM-Aufruf und Chat-Anfrage
 
@@ -310,8 +334,7 @@ Beide Chat-Endpunkte wurden mit simulierten Modellantworten gegen den projektspe
 
 **Noch ausstehend:**
 
-- Anbindung der Wikidata-Tools
-- Aufbereitung von Steckbrief- und Netzwerkdaten
+- Aufbereitung von Netzwerkdaten und Registerdaten für den Steckbrief
 - Erweiterte Tests und Absicherung der Agent-Orchestrierung
 - Unterstützung weiterer modellabhängiger Reasoning-Formate
 

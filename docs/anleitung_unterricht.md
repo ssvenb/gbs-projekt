@@ -105,6 +105,7 @@ Die App hat keine Konten und keine Anmeldung. Sie verarbeitet keine personenbezo
 |---|---|---|
 | Fragetext, Systemprompt, Ergebnisse der Datenbankabfragen | an den LLM-Dienst aus `backend/.env` (z. B. THM-Server) | nach den Regeln des Dienstes; die App selbst speichert davon nichts |
 | Fragetext | an das Backend auf dem eigenen Rechner | nur für die Dauer der Antwort, außer das Sitzungsprotokoll ist an |
+| Namen von Personen und Orten aus der Frage, wenn der Chat dazu Wikidata abfragt | an die Wikidata-API (Wikimedia Foundation) | nach den Regeln von Wikimedia |
 | Sitzungsprotokoll | Datei auf dem eigenen Rechner, nur bei `SESSION_LOG=true` | bis zum Löschen |
 | Einstellung „Token-Verbrauch anzeigen“ | `localStorage` des Browsers (`regesta-chatbot.show-token-usage`) | bis zum Löschen der Browserdaten |
 | Chatverlauf | nur in der geöffneten Seite | bis zum Neuladen |
