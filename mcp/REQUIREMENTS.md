@@ -132,6 +132,14 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
   normierter Ausstellungsort genau `place` heißt, ohne Rücksicht auf Groß- und Kleinschreibung
   (Frage 1: `place: "Frankfurt am Main"`, `heft: "4"`, `date_from/date_to: 1442` ergibt
   `total: 19`).
+- **MCP-062** Wenn `search_regesta` mit `fuzzy: true` aufgerufen wird, muss es zusätzlich zu den
+  Treffern nach MCP-035 die Regesten liefern, deren Regestentext oder Kommentar `text` unscharf
+  enthält: Jedes Wort ab 4 Zeichen darf um 1 (bis 6 Zeichen) bzw. 2 Zeichen abweichen, Umlaute
+  sind gefaltet (Volltextindex `regesta_text_de`, #160). Bei `any_text` gilt das für jede
+  Alternative. Findet die Textsuche ohne `fuzzy` nichts, muss das Tool unscharf weitersuchen und
+  `fuzzy_fallback: true` setzen. Heft, Zeitraum, Ort und Chmel-Dubletten wirken wie ohne
+  `fuzzy`. Lucene-Syntax in der Eingabe gilt als Text (MCP-055). „Nurenberg“ findet Regesten zu
+  Nürnberg, „Franckfurth“ in Heft 4 `[RI XIII] H. 4 n. 1`.
 
 ### `get_regest`
 
@@ -155,6 +163,9 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
   liefert unter anderem „Frankfurt (Hessen), Stadt“).
 - **MCP-041** Falls `type` einen anderen Wert hat als `Person`, `Place`, `Thing` oder `Event`, dann
   muss `find_entity` mit dem Fehlercode `invalid_parameter` antworten.
+- **MCP-063** Für `find_entity` gilt MCP-062 entsprechend mit dem Parameter `fuzzy`, dem Label der
+  Registereinträge und dem Volltextindex `entity_label_de`: „Franckfurth“ findet „Frankfurt
+  (Hessen), Stadt“, „Kanzlr“ in Heft 4 „Weltzli // Ulrich …“.
 
 ### `regesta_by_entity`
 

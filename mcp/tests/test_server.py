@@ -188,7 +188,7 @@ async def test_query_echo_with_defaults(server, fake_db):  # MCP-007
         count = payload(await client.call_tool("count_regesta", {"group_by": "decade", "heft": "4"}))
     assert search["query"] == {
         "text": None, "any_text": None, "fields": ["summary"], "heft": None, "date_from": "1442-01-01", "date_to": None, "place": None,
-        "limit": 25, "offset": 0,
+        "fuzzy": False, "limit": 25, "offset": 0,
     }
     assert by_entity["query"] == {
         "entity_uuid": "u", "role": None, "heft": None, "date_from": None, "date_to": None,
@@ -276,7 +276,7 @@ async def test_find_entity_without_name_counts_from_scope(server, fake_db):  # f
     assert query.lstrip().startswith("MATCH (:Department")  # Einstieg über die Regesten im Umfang
     assert (params["name"], params["type"], params["heft"], params["role"]) == (None, "Person", "10", "nennung")
     assert data["query"] == {
-        "name": None, "type": "Person", "heft": "10", "role": "nennung", "limit": 25, "offset": 0,
+        "name": None, "type": "Person", "heft": "10", "role": "nennung", "fuzzy": False, "limit": 25, "offset": 0,
     }
     assert data["items"] == [{"uuid": "p", "label": "Weltzli // Ulrich", "type": "Person", "regesta": 7}]
 
@@ -285,7 +285,7 @@ async def test_find_entity_with_name_filters_heft_and_role(server, fake_db):
     _, calls = fake_db
     async with Client(server) as client:
         data = payload(await client.call_tool("find_entity", {"name": " Kloster ", "heft": "7"}))
-    query, params = calls[-1]
+    query, params = next(c for c in calls if c[0].lstrip().startswith("MATCH (e:Entity)"))
     assert query.lstrip().startswith("MATCH (e:Entity)")
     assert "$role IS NULL OR a.role = $role" in query and "v.label = $heft" in query
     assert "regesta > 0 OR ($heft IS NULL AND $role IS NULL)" in query  # ohne Treffer im Heft weggelassen

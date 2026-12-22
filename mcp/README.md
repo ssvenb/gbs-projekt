@@ -46,9 +46,9 @@ Der Server ist dann unter `http://127.0.0.1:8001/mcp/` erreichbar. Das ist der S
 
 | Tool | Zweck |
 |---|---|
-| `search_regesta` | Regesten nach Text, Heft, Zeitraum und Ausstellungsort filtern |
+| `search_regesta` | Regesten nach Text, Heft, Zeitraum und Ausstellungsort filtern; Text auf Wunsch oder ohne Treffer unscharf (#160) |
 | `get_regest` | ein Regest vollständig, mit Registereinträgen und Chmel-Dubletten |
-| `find_entity` | Registereinträge suchen, mit Zahl der Regesten |
+| `find_entity` | Registereinträge suchen, mit Zahl der Regesten; auf Wunsch oder ohne Treffer unscharf (#160) |
 | `regesta_by_entity` | Regesten zu einem Registereintrag, mit Rollen und Herkunft |
 | `itinerary` | Zahl der Regesten je Ausstellungsort, optional nur mit einem Registereintrag in einer Rolle (z. B. Empfänger) |
 | `count_regesta` | Zahl der Regesten je Jahr, Jahrzehnt, Ort oder Rolle |

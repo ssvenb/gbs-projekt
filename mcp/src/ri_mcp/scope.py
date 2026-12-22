@@ -43,11 +43,12 @@ ENTITY_FILTER: LiteralString = """
 # $fields: Labels der durchsuchten Textknoten (Standard nur Summary); $any_text: kleingeschriebene
 # Alternativen, von denen mindestens eine vorkommen muss; $has_fields: ohne Suchtext nur Regesten,
 # die eines dieser Textfelder haben.
+# $fuzzy_text / $fuzzy_any: Regest-uuids aus der unscharfen Suche (fuzzy.py), sonst null.
 TEXT_FILTER: LiteralString = """
-  AND ($text IS NULL OR EXISTS {
+  AND ($text IS NULL OR r.uuid IN coalesce($fuzzy_text, []) OR EXISTS {
     MATCH (r)<-[:PART_OF]-(s:Content)
     WHERE any(l IN labels(s) WHERE l IN $fields) AND toLower(s.text) CONTAINS toLower($text) })
-  AND ($any_text IS NULL OR EXISTS {
+  AND ($any_text IS NULL OR r.uuid IN coalesce($fuzzy_any, []) OR EXISTS {
     MATCH (r)<-[:PART_OF]-(s:Content)
     WHERE any(l IN labels(s) WHERE l IN $fields) AND any(t IN $any_text WHERE toLower(s.text) CONTAINS t) })
   AND ($has_fields IS NULL OR EXISTS {
