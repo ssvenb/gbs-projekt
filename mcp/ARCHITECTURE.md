@@ -41,6 +41,7 @@ mcp/
     chmel.py       # Chmel-Dubletten (Regel wie in extraction/)
     models.py      # Pydantic-Modelle der Ergebnisse (Regest-Eintrag, Liste)
     tools/         # ein Modul je Tool, mit seiner Abfrage aus den Bausteinen von scope.py
+    wikidata/      # zweiter Server: client.py (API), tools.py, server.py (Start: wikidata-mcp)
   tests/
 ```
 
@@ -55,6 +56,13 @@ Abfrage schreibt und jede Rollenabfrage `rejected` ausfiltert. **Offen:** mit de
 abzustimmen, der die Abfragen mitpflegen soll. Falls DB eigene Dateien braucht, lassen sich die
 zusammengesetzten Abfragen aus den Tool-Modulen erzeugen.
 
+**Entscheidung: eigener Wikidata-MCP-Server (22.12.2026, #44).** Er läuft als eigener Prozess, damit
+externe Angaben nie neben Regesten im selben Server stehen und der Neo4j-Server ohne Internet auskommt.
+Paket und Docker-Image teilen sich beide, ebenso die Fehlerabbildung (`RiMCPServer`, `errors.py`). Der
+offizielle Server `wd-mcp.wmcloud.org` wurde geprüft und nicht genommen: Er liefert nur Text ohne
+Kennzeichnung und bietet dem LLM freie SPARQL-Abfragen an. Abgefragt wird die Wikidata-API mit der
+Standardbibliothek, ohne neue Abhängigkeit.
+
 ## Konfiguration
 
 | Variable | Standard | Bedeutung |
@@ -64,6 +72,7 @@ zusammengesetzten Abfragen aus den Tool-Modulen erzeugen.
 | `NEO4J_PASSWORD` | – | Passwort, nur in `.env` (nicht im Repo) |
 | `MCP_HOST` | `127.0.0.1` | Adresse, auf der der Server lauscht |
 | `MCP_PORT` | `8001` | Port; Pfad ist `/mcp/` |
+| `WIKIDATA_MCP_PORT` | `8002` | Port des Wikidata-MCP-Servers |
 
 ## Gemeinsame Regeln an einer Stelle
 
@@ -88,7 +97,7 @@ sondern als gemeinsame Bausteine in `scope.py` (und `chmel.py`):
 ## Fehler
 
 Tool-Fehler werden im Tool als eigene Ausnahme mit Code (`invalid_parameter`, `db_unavailable`,
-`timeout`) ausgelöst und zentral in ein Ergebnis mit `isError: true` und
+`timeout`, `wikidata_unavailable`) ausgelöst und zentral in ein Ergebnis mit `isError: true` und
 `{"error": {"code", "message", "parameter"}}` umgesetzt. Kein Treffer ist kein Fehler.
 
 ## Tests

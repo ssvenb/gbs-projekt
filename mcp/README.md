@@ -29,6 +29,7 @@ Die `.env` gehört nicht ins Repository.
 | `NEO4J_PASSWORD` | – | Passwort, nur in `.env` |
 | `MCP_HOST` | `127.0.0.1` | Adresse, auf der der Server lauscht |
 | `MCP_PORT` | `8001` | Port; der Pfad ist `/mcp/` |
+| `WIKIDATA_MCP_PORT` | `8002` | Port des Wikidata-MCP-Servers; der Pfad ist `/mcp/` |
 
 ## Start
 
@@ -69,6 +70,32 @@ Chmel-Dubletten aus.
   beide ohne Datenbank, `tests/test_fragen.py` das Ergebnis mit
   `extraction/data/chmel_dubletten.csv`.
 
+## Wikidata-MCP-Server (#44)
+
+Zweiter Server im selben Projekt, eigener Prozess auf Port 8002, ohne Datenbank und ohne Zugangsdaten:
+
+```bash
+uv run wikidata-mcp
+```
+
+Mit Docker Compose läuft er als Dienst `wikidata` (http://localhost:8002/mcp/).
+
+| Tool | Zweck |
+|---|---|
+| `search_wikidata` | Kandidaten für eine Person oder einen Ort mit `qid`, Beschreibung und Lebensdaten; Zeitgenossen Friedrichs III. stehen vorn |
+| `wikidata_profile` | Steckbrief zu einer `qid`: Lebensdaten, Ämter, Familie bzw. Staat, Verwaltungseinheit, Koordinaten; dazu GND, Bild und Wikipedia-Artikel |
+
+- **Externe Quelle:** Jedes Ergebnis enthält `source` mit `name: "Wikidata"`, `external: true`, Lizenz und Hinweis.
+- **Zuordnung:** Die Personen aus dem Register von RI XIII haben keine Wikidata-Nummer. Der Treffer ist ein
+  Vorschlag nach dem Namen und muss mit Amt und Daten verglichen werden.
+- **Datenschutz:** An Wikidata geht nur der Suchname bzw. die `qid`, nicht die Frage aus dem Chat.
+- **Zwischenspeicher:** Die letzten 64 Antworten bleiben bis zum Neustart im Speicher.
+- **Anfragegrenze:** Bei zu vielen Anfragen antwortet Wikidata mit 429. Kurze Sperren (bis 5 s) wartet der
+  Server ab, bei längeren meldet er `wikidata_unavailable` mit der Wartezeit und fragt so lange nicht weiter.
+  Wikimedia lässt mehr Anfragen zu, wenn der User-Agent eine Kontaktadresse nennt; er lässt sich mit
+  `WIKIDATA_USER_AGENT` setzen (Standard `ri-chatbot/1.0`).
+- Der Chat nutzt den Server erst mit #45.
+
 ## Tests
 
 ```bash
@@ -79,4 +106,5 @@ Die Tests in `tests/test_fragen.py` und ein Teil von `tests/test_http.py` laufen
 Neo4j und prüfen die geprüften Zahlen aus Aufgabe 1 (Fragen 1, 2, 5, 8, 9). Zugang wie oben über
 `NEO4J_*`; ohne `NEO4J_USER` nehmen die Tests `neo4j`/`password` aus `docker-compose.yml`. Ist
 die Datenbank nicht erreichbar, werden diese Tests übersprungen. Alle übrigen Tests brauchen
-keine Datenbank.
+keine Datenbank. `test_live` in `tests/test_wikidata.py` fragt die echte Wikidata-API ab und wird ohne Netz
+übersprungen.
