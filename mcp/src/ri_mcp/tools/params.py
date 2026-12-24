@@ -6,10 +6,11 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from ri_mcp.errors import ENTITY_TYPES, GROUP_BY, HEFTE, ROLES, SOURCES
+from ri_mcp.errors import ENTITY_TYPES, GROUP_BY, HEFTE, NETWORK_ROLES, ROLES, SOURCES
 
 HeftName = Literal[tuple(HEFTE)]  # type: ignore[valid-type]
 RoleName = Literal[tuple(ROLES)]  # type: ignore[valid-type]
+NetworkRoleName = Literal[tuple(NETWORK_ROLES)]  # type: ignore[valid-type]
 EntityTypeName = Literal[tuple(ENTITY_TYPES)]  # type: ignore[valid-type]
 SourceName = Literal[tuple(SOURCES)]  # type: ignore[valid-type]
 GroupByName = Literal[tuple(GROUP_BY)]  # type: ignore[valid-type]

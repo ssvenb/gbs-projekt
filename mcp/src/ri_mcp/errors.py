@@ -20,6 +20,8 @@ ROLES = [
     "adressat", "aussteller", "beneficiary", "commissioned", "affected", "petitioner", "payer",
     "relator", "registrator",
 ]
+# Rollen im Personennetz: dazu die Kanzleirolle der LLM-Ergänzung, die in ROLES fehlt (#43).
+NETWORK_ROLES = [*ROLES, "chancery"]
 ENTITY_TYPES = ["Person", "Place", "Thing", "Event"]
 SOURCES = ["register", "llm", "manual"]
 GROUP_BY = ["year", "decade", "place", "role"]
@@ -45,6 +47,8 @@ ALLOWED: dict[str, str] = {
     "type": ", ".join(ENTITY_TYPES),
     "entity_uuid": "uuid eines Registereintrags aus find_entity",
     "role": ", ".join(ROLES),
+    "roles": "nicht leere Liste aus " + ", ".join(NETWORK_ROLES),
+    "min_weight": "ganze Zahl ab 1",
     "source": "Liste aus " + ", ".join(SOURCES),
     "group_by": ", ".join(GROUP_BY) + " (role nur zusammen mit entity_uuid)",
     "include_subentries": "true oder false",
