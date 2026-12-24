@@ -154,11 +154,13 @@ Neo4j startet mit dem Plugin Graph Data Science (Community, 2.13) neben APOC (`N
 
 | Schritt | Inhalt |
 |---|---|
-| Projektion | Personen (`:Person`), die in denselben Regesten vorkommen (`ri:appearsIn`, jede Rolle oder nur die aus `roles`); ungerichtete Kante mit `weight` = Zahl der gemeinsamen Regesten, mindestens `min_weight`. Personen ohne gemeinsames Regest fehlen. |
-| PageRank | gewichtet, `concurrency: 1` |
+| Projektion | Personen (`:Person`), die in denselben Regesten vorkommen (`ri:appearsIn`, jede Rolle oder nur die aus `roles`); ungerichtete Kante mit `weight` = Zahl der gemeinsamen Regesten, mindestens `min_weight`, und `share` = Summe von 1/(n-1) über diese Regesten (n = Zahl der Personen, die im Regest zählen). Personen ohne gemeinsames Regest fehlen. |
+| PageRank | gewichtet mit `share`, `concurrency: 1` |
 | Degree | Zahl der Personen, mit denen jemand gemeinsam vorkommt |
-| Louvain | gewichtet, `concurrency: 1`; die Community-Nummern sind nur innerhalb einer Anfrage vergleichbar |
+| Louvain | gewichtet mit `share`, `concurrency: 1`; die Community-Nummern sind nur innerhalb einer Anfrage vergleichbar |
 | Ergebnis | die `limit` Personen mit dem höchsten PageRank mit Kennzahlen und Community, ihre Kanten untereinander mit bis zu drei Beleg-Regesten und den häufigsten Rollenpaaren (MCP-072), je Community Größe und bis zu drei Mitglieder mit dem höchsten PageRank, Zahl der Personen, Paare und Communities im ganzen Netz |
+
+Warum `share`: Ein Regest mit 146 Personen ergibt über 10.000 Paare. Zählte jedes davon so viel wie ein Paar aus einem Regest mit zwei Personen, würden lange Namenslisten PageRank und Communities bestimmen. Mit 1/(n-1) trägt jedes Regest je Person zusammen genau 1 bei. Ausgegeben wird nur `weight`, die Zahl der gemeinsamen Regesten.
 
 Die Projektion liegt nur im GDS-Katalog und wird nach der Anfrage gelöscht. `concurrency: 1` macht PageRank und Louvain reproduzierbar und ist schneller: Louvain brauchte mit 4 Threads 16–28 s, mit einem 2 s.
 
