@@ -167,6 +167,7 @@ services:
     build: ./backend
     depends_on:
       - mcp
+      - wikidata
     ports:
       - "8000:8000"
     env_file:
@@ -174,6 +175,7 @@ services:
         required: false
     environment:
       MCP_NEO4J_URL: http://mcp:8001/mcp/
+      MCP_WIKIDATA_URL: http://wikidata:8002/mcp/
     # Session logs (SESSION_LOG=true in backend/.env, #116), kept in the project folder.
     volumes:
       - ./logs/sessions:/app/logs/sessions

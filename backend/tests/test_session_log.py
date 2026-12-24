@@ -65,7 +65,7 @@ class SessionEntryTest(unittest.TestCase):
         self.assertEqual(data["sources"], [
             {"identifier": SOURCE.identifier, "url": SOURCE.url, "cited": True},
         ])
-        self.assertEqual(data["visualization"], {"map": 1, "timeline": 0})
+        self.assertEqual(data["visualization"], {"map": 1, "timeline": 0, "profile": 0})
         self.assertEqual(data["usage"], {"input_tokens": 120, "output_tokens": 30, "llm_calls": 2})
         self.assertEqual((data["question"], data["mode"], data["model"], data["outcome"]),
                          ("Was regelte der Landfrieden?", "streaming", "test-model", "completed"))

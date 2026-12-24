@@ -190,7 +190,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
     def assert_answer(self, streaming, response, answer, sources=None, visualization=None):
         expected_sources = [source.model_dump() for source in sources or []]
-        expected_visualization = visualization or {"map": [], "timeline": []}
+        expected_visualization = visualization or {"map": [], "timeline": [], "profile": []}
         if streaming:
             self.assertEqual(
                 "".join(data["text"] for event, data in response if event == "answer_delta"),
@@ -384,7 +384,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 if streaming:
                     self.assertEqual(response, [
                         ("error", {"message": INVALID_TOOL_CALL_MESSAGE}),
-                        ("visualization", {"visualization": {"map": [], "timeline": []}}),
+                        ("visualization", {"visualization": {"map": [], "timeline": [], "profile": []}}),
                         ("done", {}),
                     ])
                 else:
@@ -947,11 +947,11 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     event, data = response[-3]
                     self.assertEqual(event, "error")
                     answer = data["message"]
-                    self.assertEqual(response[-2], ("visualization", {"visualization": {"map": [], "timeline": []}}))
+                    self.assertEqual(response[-2], ("visualization", {"visualization": {"map": [], "timeline": [], "profile": []}}))
                 else:
                     answer = response["answer"]
                     self.assertEqual(response["sources"], [])
-                    self.assertEqual(response["visualization"], {"map": [], "timeline": []})
+                    self.assertEqual(response["visualization"], {"map": [], "timeline": [], "profile": []})
                     self.assert_public_usage(False, response, 5 * calls, calls, calls)
                 self.assertIn("erlaubten Tool-Runden", answer)
                 self.assertIn(UNVERIFIED_ANSWER, answer)
@@ -996,6 +996,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     {**decade_counts["items"][0], "start_year": 1440, "end_year": 1449, "uncertain": False},
                 ]},
             ],
+            "profile": [],
         }
         for streaming in (False, True):
             with self.subTest(streaming=streaming):
@@ -1111,7 +1112,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(streaming=streaming):
                 self.mcp.call_tool.return_value = CallToolResult(content=[], structured_content=result)
                 response, _ = await self.request_chat(streaming, reply)
-                self.assert_answer(streaming, response, answer, visualization={"map": [], "timeline": [result]})
+                self.assert_answer(streaming, response, answer, visualization={"map": [], "timeline": [result], "profile": []})
 
     async def test_session_log_records_both_endpoints_in_one_file(self):
         session = "3f2b8c1e-5d6a-4e7f-9a0b-1c2d3e4f5a6b"

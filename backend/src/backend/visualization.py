@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, FiniteFloat, NonNegativeInt, ValidationError
 
+from backend.external import ExternalProfile, collect_profile
+
 logger = logging.getLogger(__name__)
 
 
@@ -86,9 +88,14 @@ class TimelineResult(Page):
 class Visualization(BaseModel):
     map: list[ItineraryResult] = Field(default_factory=list)
     timeline: list[TimelineResult] = Field(default_factory=list)
+    # External data, not from the Regesta Imperii; every entry carries source.external.
+    profile: list[ExternalProfile] = Field(default_factory=list)
 
 
 def collect_visualization(visualization: Visualization, tool_name: str, data: object) -> None:
+    if tool_name == "wikidata_profile":
+        collect_profile(visualization.profile, data)
+        return
     if tool_name not in ("itinerary", "count_regesta"):
         return
 

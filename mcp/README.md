@@ -94,7 +94,7 @@ Mit Docker Compose läuft er als Dienst `wikidata` (http://localhost:8002/mcp/).
   Server ab, bei längeren meldet er `wikidata_unavailable` mit der Wartezeit und fragt so lange nicht weiter.
   Wikimedia lässt mehr Anfragen zu, wenn der User-Agent eine Kontaktadresse nennt; er lässt sich mit
   `WIKIDATA_USER_AGENT` setzen (Standard `ri-chatbot/1.0`).
-- Der Chat nutzt den Server erst mit #45.
+- Der Chat nutzt den Server über `MCP_WIKIDATA_URL` ([backend/README.md](../backend/README.md#externe-angaben-aus-wikidata-45)).
 
 ## Tests
 
