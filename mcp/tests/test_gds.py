@@ -115,6 +115,132 @@ async def test_empty_scope_gives_empty_network():
     assert net.stats.persons == 0 and net.stats.pairs == 0 and net.stats.communities == 0
 
 
+INDEPENDENT_ROLES = """
+MATCH (:Department {label: 'RI13'})<-[:PART_OF]-(:Volume {label: $heft})<-[:PART_OF]-(r:Regesta)
+WHERE $entity IS NULL OR EXISTS {
+  (r)<-[:REFERS_TO]-(:Annotation {type: 'ri:appearsIn'})<-[:HAS_ANNOTATION]-(:Entity {uuid: $entity}) }
+MATCH (r)<-[:REFERS_TO]-(a:Annotation {type: 'ri:appearsIn'})<-[:HAS_ANNOTATION]-(p:Person)
+WHERE ($with_rejected OR coalesce(a.status, '') <> 'rejected') AND ($roles IS NULL OR a.role IN $roles)
+WITH r, p, collect(DISTINCT [a.role, CASE a.source WHEN 'llm' THEN 'llm' ELSE 'register' END]) AS found
+WITH r, p.uuid AS person, CASE WHEN any(f IN found WHERE f[1] = 'llm')
+     THEN [f IN found WHERE f[1] = 'llm'] ELSE found END AS found
+WITH r, collect({person: person, found: found}) AS ps
+UNWIND ps AS a
+UNWIND ps AS b
+WITH r, a, b WHERE a.person < b.person
+RETURN a.person AS p1, b.person AS p2, count(*) AS weight, collect(r.identifier) AS regesta,
+       collect([a.found, b.found]) AS found
+"""
+
+
+def independent_roles(
+    heft: str, roles: list[str] | None = None, min_weight: int = 1, entity: str | None = None,
+    with_rejected: bool = False,
+) -> dict[tuple[str, str], dict[str, Any]]:
+    """Kanten mit Gewicht, Regesten und Zahl je Rollenpaar, ohne GDS und ohne den Code des Tools."""
+    rows = db.read(
+        INDEPENDENT_ROLES, heft=heft, roles=roles, entity=entity, with_rejected=with_rejected
+    )
+    edges: dict[tuple[str, str], dict[str, Any]] = {}
+    for r in rows:
+        if r["weight"] < min_weight:
+            continue
+        counts: dict[tuple, int] = {}
+        for first, second in r["found"]:
+            for a in first:
+                for b in second:
+                    counts[(*a, *b)] = counts.get((*a, *b), 0) + 1
+        edges[r["p1"], r["p2"]] = {"weight": r["weight"], "regesta": set(r["regesta"]), "roles": counts}
+    return edges
+
+
+def assert_network_matches(net: gds.PersonNetwork, expected: dict[tuple[str, str], dict[str, Any]]) -> None:
+    persons = {p for pair in expected for p in pair}
+    assert (net.stats.persons, net.stats.pairs) == (len(persons), len(expected))
+    shown = {n.uuid for n in net.nodes}
+    for node in net.nodes:
+        assert node.degree == sum(1 for pair in expected if node.uuid in pair)
+    assert {edge_key(e) for e in net.edges} == {k for k in expected if k[0] in shown and k[1] in shown}
+    for edge in net.edges:
+        want = expected[edge_key(edge)]
+        assert edge.weight == want["weight"]
+        assert len(edge.regesta) == min(3, edge.weight)
+        assert {r.identifier for r in edge.regesta} <= want["regesta"]
+        counts = want["roles"]
+        if edge.source > edge.target:
+            counts = {(c, d, a, b): n for (a, b, c, d), n in counts.items()}
+        ranked = sorted(counts.items(), key=lambda c: (-c[1], c[0]))[:3]
+        assert [
+            ((r.source_role, r.source_origin, r.target_role, r.target_origin), r.count) for r in edge.roles
+        ] == ranked
+
+
+async def test_role_pairs_match_independent_query():
+    net = await gds.person_network(heft="14", limit=40)
+    assert_network_matches(net, independent_roles("14"))
+    pairs = [r for e in net.edges for r in e.roles]
+    assert {r.source_origin for r in pairs} == {"llm", "register"}
+    # Mehrere Rollen einer Person in einem Regest: die Paare ergeben zusammen mehr als das Gewicht.
+    assert any(sum(r.count for r in e.roles) > e.weight for e in net.edges)
+
+
+async def test_rejected_annotations_do_not_count():  # Heft 23: Friedrich III. fälschlich als Relator (#154)
+    for roles in (None, ["relator", "beneficiary"]):
+        expected = independent_roles("23", roles)
+        assert expected != independent_roles("23", roles, with_rejected=True)
+        assert_network_matches(await gds.person_network(heft="23", roles=roles, limit=100), expected)
+
+
+async def test_roles_filter():
+    roles = ["nennung", "registrator"]
+    net = await gds.person_network(heft="14", roles=roles, limit=40)
+    assert_network_matches(net, independent_roles("14", roles))
+    assert {r.source_role for e in net.edges for r in e.roles} <= set(roles)
+    # Der Filter gilt vor dem Vorrang der LLM-Rollen: Mit `nennung` allein zählen auch Personen, die im
+    # selben Regest eine LLM-Rolle haben.
+    only = await gds.person_network(heft="14", roles=["nennung"], limit=40)
+    assert_network_matches(only, independent_roles("14", ["nennung"]))
+    assert {r.source_origin for e in only.edges for r in e.roles} == {"register"}
+
+
+async def test_min_weight():
+    net = await gds.person_network(heft="14", min_weight=3, limit=40)
+    assert_network_matches(net, independent_roles("14", min_weight=3))
+    assert net.edges and all(e.weight >= 3 for e in net.edges)
+    assert net.stats.persons < (await gds.person_network(heft="14", limit=1)).stats.persons
+
+
+async def test_roles_and_min_weight_combined():
+    roles = ["petitioner", "beneficiary", "nennung"]
+    expected = independent_roles("14", roles, min_weight=2)
+    assert expected
+    assert_network_matches(await gds.person_network(heft="14", roles=roles, min_weight=2, limit=40), expected)
+
+
+async def test_entity_selects_regesta_in_any_role():
+    rows = db.read("MATCH (p:Place) WHERE p.label STARTS WITH 'Frankfurt (Hessen), Stadt' RETURN p.uuid AS uuid LIMIT 1")
+    roles = ["relator", "registrator", "chancery"]
+    expected = independent_roles("4", roles, entity=rows[0]["uuid"])
+    assert expected
+    net = await gds.person_network(
+        heft="4", entity_uuid=rows[0]["uuid"], include_subentries=False, roles=roles, limit=100
+    )
+    assert_network_matches(net, expected)
+
+
+async def test_filters_that_leave_nothing_give_the_empty_network():
+    for kwargs in ({"min_weight": 100_000}, {"roles": ["austOrt"]}):
+        assert await gds.person_network(heft="14", **kwargs) == gds.EMPTY
+
+
+async def test_results_without_new_parameters_are_unchanged():
+    """Werte vom Stand vor `roles` und `min_weight` (Commit f580bfc)."""
+    net = await gds.person_network(heft="14", limit=30)
+    assert net.stats.model_dump() == {"persons": 799, "pairs": 17569, "communities": 12}
+    assert len(net.edges) == 348 and net.edges[0].weight == 25
+    assert [(n.degree, n.community, round(n.pagerank, 6)) for n in net.nodes[:3]] == [(233, 78, 11.24278), (145, 78, 9.207026), (154, 78, 8.554113)]
+
+
 async def test_projection_is_dropped_afterwards():
     await gds.person_network(heft="4", limit=5)
     rows = db.read("CALL gds.graph.list() YIELD graphName RETURN collect(graphName) AS names")

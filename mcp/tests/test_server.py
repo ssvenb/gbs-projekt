@@ -21,7 +21,7 @@ TOOLS = {
     "search_regesta", "get_regest", "find_entity", "regesta_by_entity", "itinerary", "count_regesta",
     "co_recipients", "legal_acts", "person_network",
 }
-ENUM_PARAMS = {"heft", "type", "role", "source", "group_by", "act"}
+ENUM_PARAMS = {"heft", "type", "role", "source", "group_by", "act", "roles"}
 
 
 @pytest.fixture
@@ -147,6 +147,9 @@ async def test_enum_values(server):  # MCP-024, MCP-041, MCP-043, MCP-044, MCP-0
         ("legal_acts", {"limit": 101}, "limit"),
         ("person_network", {"limit": 0}, "limit"),
         ("person_network", {"date_from": "1442-13"}, "date_from"),
+        ("person_network", {"roles": ["kaeufer"]}, "roles"),
+        ("person_network", {"roles": []}, "roles"),
+        ("person_network", {"min_weight": 0}, "min_weight"),
     ],
 )
 async def test_invalid_parameters(server, fake_db, tool, args, parameter):  # MCP-016, MCP-019, MCP-021
@@ -435,6 +438,42 @@ async def test_person_network_unknown_entity_is_empty(server, fake_db):  # MCP-0
         data = payload(await client.call_tool("person_network", {"entity_uuid": "unbekannt", "heft": "7"}))
     assert data["query"] == {
         "heft": "7", "date_from": None, "date_to": None, "entity_uuid": "unbekannt",
-        "include_subentries": True, "limit": 30,
+        "include_subentries": True, "roles": None, "min_weight": 1, "limit": 30,
     }
     assert data["nodes"] == [] and data["edges"] == [] and data["stats"]["persons"] == 0
+
+
+async def test_person_network_roles_enum(server):  # MCP-053, MCP-073
+    async with Client(server) as client:
+        tools = {t.name: t.input_schema for t in (await client.list_tools()).tools}
+    roles = enum_values(tools["person_network"]["properties"]["roles"])
+    assert set(enum_values(tools["regesta_by_entity"]["properties"]["role"])) | {"chancery"} == set(roles)
+
+
+async def test_person_network_filters_in_query_and_cache_key(server, monkeypatch):  # MCP-067, MCP-073
+    from ri_mcp import gds
+    from ri_mcp.tools import person_network
+
+    calls: list[tuple[Any, int]] = []
+
+    async def compute(**kwargs: Any) -> gds.PersonNetwork:
+        calls.append((kwargs["roles"], kwargs["min_weight"]))
+        return gds.EMPTY
+
+    monkeypatch.setattr(gds, "person_network", compute)
+    person_network.reset_cache()
+    async with Client(server) as client:
+        async def query(**args: Any) -> dict[str, Any]:
+            return payload(await client.call_tool("person_network", {"heft": "7", **args}))["query"]
+
+        first = await query(roles=["relator", "nennung", "relator"], min_weight=2)
+        assert first["roles"] == ["relator", "nennung"] and first["min_weight"] == 2
+        second = await query(roles=["nennung", "relator"], min_weight=2)
+        assert second["roles"] == ["nennung", "relator"]
+        assert len(calls) == 1  # Reihenfolge und Wiederholung ändern den Schlüssel nicht
+        await query(roles=["nennung"], min_weight=2)
+        await query(roles=["nennung", "relator"])
+        await query()
+        await query(min_weight=1)
+    person_network.reset_cache()
+    assert calls == [(["relator", "nennung"], 2), (["nennung"], 2), (["nennung", "relator"], 1), (None, 1)]

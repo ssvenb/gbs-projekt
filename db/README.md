@@ -154,11 +154,11 @@ Neo4j startet mit dem Plugin Graph Data Science (Community, 2.13) neben APOC (`N
 
 | Schritt | Inhalt |
 |---|---|
-| Projektion | Personen (`:Person`), die in denselben Regesten vorkommen (`ri:appearsIn`, jede Rolle); ungerichtete Kante mit `weight` = Zahl der gemeinsamen Regesten. Personen ohne gemeinsames Regest fehlen. |
+| Projektion | Personen (`:Person`), die in denselben Regesten vorkommen (`ri:appearsIn`, jede Rolle oder nur die aus `roles`); ungerichtete Kante mit `weight` = Zahl der gemeinsamen Regesten, mindestens `min_weight`. Personen ohne gemeinsames Regest fehlen. |
 | PageRank | gewichtet, `concurrency: 1` |
 | Degree | Zahl der Personen, mit denen jemand gemeinsam vorkommt |
 | Louvain | gewichtet, `concurrency: 1`; die Community-Nummern sind nur innerhalb einer Anfrage vergleichbar |
-| Ergebnis | die `limit` Personen mit dem höchsten PageRank mit Kennzahlen und Community, ihre Kanten untereinander, je Community Größe und bis zu drei Mitglieder mit dem höchsten PageRank, Zahl der Personen, Paare und Communities im ganzen Netz |
+| Ergebnis | die `limit` Personen mit dem höchsten PageRank mit Kennzahlen und Community, ihre Kanten untereinander mit bis zu drei Beleg-Regesten und den häufigsten Rollenpaaren (MCP-072), je Community Größe und bis zu drei Mitglieder mit dem höchsten PageRank, Zahl der Personen, Paare und Communities im ganzen Netz |
 
 Die Projektion liegt nur im GDS-Katalog und wird nach der Anfrage gelöscht. `concurrency: 1` macht PageRank und Louvain reproduzierbar und ist schneller: Louvain brauchte mit 4 Threads 16–28 s, mit einem 2 s.
 
