@@ -123,7 +123,7 @@ Jede LLM-Annotation startet mit `status: 'unreviewed'`. Nach einer Prüfung wird
 - `verified`: bestätigt, `reviewed_by` und `reviewed_at` gesetzt, oder
 - `rejected`: falsch. Sie bleibt für die Auswertung gespeichert, der MCP-Server gibt sie aber in keinem Tool aus (MCP-032 in [`mcp/REQUIREMENTS.md`](../mcp/REQUIREMENTS.md)).
 
-Eine inhaltliche Korrektur ist eine neue Annotation mit `source: 'manual'`; die alte wird `rejected`. Bisher ist keine Annotation geprüft, alle 85.696 sind `unreviewed`. Die Bewertung einer Stichprobe ist mit #40 für W4 geplant ([Prüfliste aus dem Pilot](../ri13_h4_llm_annotationen/README.md)).
+Eine inhaltliche Korrektur ist eine neue Annotation mit `source: 'manual'`; die alte wird `rejected`. Bisher ist keine Annotation von Hand geprüft. Von 85.936 sind 128 durch die [Korrekturen v2.1](#korrekturen-v21-154) `rejected`, die übrigen `unreviewed`. Die Stichprobe für den Goldstandard (#40, 150 Regesten aus fünf Heften) mit Anleitung liegt in [`goldstandard/`](goldstandard/README.md).
 
 ## Indizes, Constraint und Statusknoten
 
