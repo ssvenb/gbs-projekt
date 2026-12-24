@@ -6,12 +6,15 @@ gegengeprüft; ohne erreichbare Datenbank werden die Tests übersprungen (MCP-06
 
 from __future__ import annotations
 
+from itertools import combinations
 from typing import Any
+from uuid import uuid4
 
 import pytest
 
 from ri_mcp import chmel, db, gds
 from ri_mcp.config import Settings
+from ri_mcp.scope import scope_params
 
 from conftest import db_settings
 
@@ -233,12 +236,133 @@ async def test_filters_that_leave_nothing_give_the_empty_network():
         assert await gds.person_network(heft="14", **kwargs) == gds.EMPTY
 
 
-async def test_results_without_new_parameters_are_unchanged():
-    """Werte vom Stand vor `roles` und `min_weight` (Commit f580bfc)."""
+def persons_per_regest(
+    heft: str, roles: list[str] | None = None, with_rejected: bool = False
+) -> list[list[str]]:
+    """Die Personen, die je Regest zählen, sortiert; nur Regesten mit mindestens zwei."""
+    rows = db.read(
+        """
+MATCH (:Department {label: 'RI13'})<-[:PART_OF]-(:Volume {label: $heft})<-[:PART_OF]-(r:Regesta)
+MATCH (r)<-[:REFERS_TO]-(a:Annotation {type: 'ri:appearsIn'})<-[:HAS_ANNOTATION]-(p:Person)
+WHERE ($with_rejected OR coalesce(a.status, '') <> 'rejected') AND ($roles IS NULL OR a.role IN $roles)
+RETURN r.uuid AS regest, collect(DISTINCT p.uuid) AS persons
+""",
+        heft=heft, roles=roles, with_rejected=with_rejected,
+    )
+    return [sorted(r["persons"]) for r in rows if len(r["persons"]) > 1]
+
+
+def expected_weights(regesta: list[list[str]], min_weight: int = 1) -> dict[tuple[str, str], tuple[int, float]]:
+    """Je Paar die Zahl der gemeinsamen Regesten und die Summe von 1/(n-1)."""
+    pairs: dict[tuple[str, str], tuple[int, float]] = {}
+    for persons in regesta:
+        for pair in combinations(persons, 2):
+            weight, share = pairs.get(pair, (0, 0.0))
+            pairs[pair] = (weight + 1, share + 1 / (len(persons) - 1))
+    return {pair: v for pair, v in pairs.items() if v[0] >= min_weight}
+
+
+async def projected_weights(
+    heft: str, roles: list[str] | None = None, min_weight: int = 1
+) -> dict[tuple[str, str], tuple[int, float]]:
+    """`weight` und `share` je Paar, wie PROJECT sie in den GDS-Katalog schreibt."""
+    graph = gds.GRAPH_PREFIX + "test-" + str(uuid4())
+    params = {
+        **await scope_params(heft, None, None),
+        "ents": None, "role": None, "roles": roles, "min_weight": min_weight, "graph": graph,
+    }
+
+    def work(tx: Any) -> dict[tuple[str, str], tuple[int, float]]:
+        tx.run(gds.PROJECT, params).consume()
+        try:
+            pairs: dict[tuple[str, str], dict[str, float]] = {}
+            for r in tx.run(
+                """
+CALL gds.graph.relationshipProperties.stream($graph, ['weight', 'share'])
+YIELD sourceNodeId, targetNodeId, relationshipProperty, propertyValue
+WITH gds.util.asNode(sourceNodeId).uuid AS p1, gds.util.asNode(targetNodeId).uuid AS p2,
+     relationshipProperty AS name, propertyValue AS value
+WHERE p1 < p2
+RETURN p1, p2, name, value
+""",
+                graph=graph,
+            ):
+                pairs.setdefault((r["p1"], r["p2"]), {})[r["name"]] = r["value"]
+            return {pair: (int(v["weight"]), v["share"]) for pair, v in pairs.items()}
+        finally:
+            tx.run(gds.DROP, graph=graph).consume()
+
+    return db.read_tx(work)
+
+
+def assert_weights(
+    actual: dict[tuple[str, str], tuple[int, float]], expected: dict[tuple[str, str], tuple[int, float]]
+) -> None:
+    assert expected and actual.keys() == expected.keys()
+    assert {k: v[0] for k, v in actual.items()} == {k: v[0] for k, v in expected.items()}
+    assert {k: v[1] for k, v in actual.items()} == pytest.approx({k: v[1] for k, v in expected.items()})
+
+
+async def test_long_list_contributes_less_than_a_small_regest():  # MCP-066
+    regesta = persons_per_regest("4")
+    actual = await projected_weights("4")
+    assert_weights(actual, expected_weights(regesta))
+    # Paare mit genau einem gemeinsamen Regest: gleiches `weight`, aber der Anteil hängt an dessen Länge.
+    once = {pair for pair, (weight, _) in actual.items() if weight == 1}
+    longest = max(regesta, key=len)
+    from_long = [actual[p][1] for p in combinations(longest, 2) if p in once]
+    from_small = [actual[p][1] for r in regesta if len(r) == 2 for p in combinations(r, 2) if p in once]
+    assert len(longest) > 100 and from_long and from_small
+    assert from_long == pytest.approx([1 / (len(longest) - 1)] * len(from_long))
+    assert from_small == pytest.approx([1] * len(from_small))
+
+
+async def test_share_counts_persons_after_roles_filter():  # MCP-066, MCP-073
+    roles = ["nennung"]
+    expected = expected_weights(persons_per_regest("14", roles))
+    assert_weights(await projected_weights("14", roles), expected)
+    unfiltered = expected_weights(persons_per_regest("14"))
+    assert any(expected[p][0] == unfiltered[p][0] and expected[p][1] > unfiltered[p][1] + 1e-6 for p in expected)
+
+
+async def test_share_does_not_count_rejected_annotations():  # MCP-032, Heft 23 (#154)
+    roles = ["relator", "beneficiary"]
+    expected = expected_weights(persons_per_regest("23", roles))
+    assert_weights(await projected_weights("23", roles), expected)
+    # Paare mit denselben Regesten, in denen mit abgelehnten Annotationen mehr Personen zählen würden.
+    rejected = expected_weights(persons_per_regest("23", roles, with_rejected=True))
+    assert any(expected[p][0] == rejected[p][0] and expected[p][1] > rejected[p][1] + 1e-6 for p in expected)
+
+
+async def test_min_weight_filters_by_number_of_regesta_not_by_share():  # MCP-066, MCP-073
+    expected = expected_weights(persons_per_regest("14"), min_weight=3)
+    assert any(share < 3 for _, share in expected.values())
+    assert_weights(await projected_weights("14", min_weight=3), expected)
+
+
+async def test_pagerank_uses_share():  # MCP-066
+    """PageRank unabhängig nachgerechnet (Dämpfung 0,85 und 20 Schritte wie die Vorgaben von GDS)."""
+    neighbours: dict[str, dict[str, float]] = {}
+    for (a, b), (_, share) in expected_weights(persons_per_regest("14")).items():
+        neighbours.setdefault(a, {})[b] = share
+        neighbours.setdefault(b, {})[a] = share
+    total = {p: sum(n.values()) for p, n in neighbours.items()}
+    rank = dict.fromkeys(neighbours, 0.15)
+    for _ in range(19):
+        rank = {p: 0.15 + 0.85 * sum(rank[q] * w / total[q] for q, w in n.items()) for p, n in neighbours.items()}
     net = await gds.person_network(heft="14", limit=30)
-    assert net.stats.model_dump() == {"persons": 799, "pairs": 17569, "communities": 12}
-    assert len(net.edges) == 348 and net.edges[0].weight == 25
-    assert [(n.degree, n.community, round(n.pagerank, 6)) for n in net.nodes[:3]] == [(233, 78, 11.24278), (145, 78, 9.207026), (154, 78, 8.554113)]
+    assert {n.uuid: n.pagerank for n in net.nodes} == pytest.approx({n.uuid: rank[n.uuid] for n in net.nodes}, rel=1e-3)
+
+
+async def test_fixed_values_for_heft_14():
+    """Personen, Paare, höchstes Gewicht und `degree` wie vor der Gewichtung mit 1/(n-1); Kantenzahl,
+    Communities und PageRank gelten mit ihr (vorher 348 Kanten, 12 Communities)."""
+    net = await gds.person_network(heft="14", limit=30)
+    assert net.stats.model_dump() == {"persons": 799, "pairs": 17569, "communities": 19}
+    assert len(net.edges) == 259 and net.edges[0].weight == 25
+    assert [(n.degree, n.community, round(n.pagerank, 6)) for n in net.nodes[:3]] == [
+        (233, 6, 20.1405), (145, 78, 16.956004), (154, 78, 12.965152)
+    ]
 
 
 async def test_projection_is_dropped_afterwards():

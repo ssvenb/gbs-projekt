@@ -55,7 +55,7 @@ Der Server ist dann unter `http://127.0.0.1:8001/mcp/` erreichbar. Das ist der S
 | `count_regesta` | Zahl der Regesten je Jahr, Jahrzehnt, Ort oder Rolle |
 | `co_recipients` | andere Empfänger derselben Regesten |
 | `legal_acts` | Regesten nach Rechtsakt aus der LLM-Ergänzung (Privileg, Befehl, Quittung …), mit Beleg; ungeprüft (#43) |
-| `person_network` | Personennetzwerk mit PageRank, Degree und Communities (GDS), je Kante bis zu drei Beleg-Regesten und Rollenpaare; Filter `roles`, `min_weight` (#43) |
+| `person_network` | Personennetzwerk mit PageRank, Degree und Communities (GDS), je Kante bis zu drei Beleg-Regesten und Rollenpaare; Filter `roles`, `min_weight`; Regesten mit vielen Personen zählen für PageRank und Communities weniger (#43) |
 
 Parameter, Ergebnisformat und Fehlercodes stehen in [REQUIREMENTS.md](REQUIREMENTS.md); die
 Schemas liefert der Server selbst (`tools/list`). Ohne `heft` werten die Tools ganz RI XIII ohne
