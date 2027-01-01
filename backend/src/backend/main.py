@@ -6,7 +6,8 @@ from backend.agent import RegestaAgent
 from backend.chat_usage import ChatUsage
 from backend.mcp_client import MCPClient
 from backend.timeline_lookup import TimelineLookupRequest, TimelineLookupResponse, lookup_timeline
-from fastapi import FastAPI
+from backend.llm_errors import LLMUnavailableError, LLM_FAILURE_MESSAGE
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from starlette.types import Receive, Scope, Send
 
@@ -49,7 +50,10 @@ async def health():
 
 @app.post("/api/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
-    return await agent.chat_response(request.message, session_id=request.session_id)
+    try:
+        return await agent.chat_response(request.message, session_id=request.session_id)
+    except LLMUnavailableError:
+        raise HTTPException(status_code=503, detail=LLM_FAILURE_MESSAGE) from None
 
 @app.post("/api/chat/stream")
 async def chat_stream(request: ChatRequest):
