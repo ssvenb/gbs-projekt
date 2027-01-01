@@ -434,7 +434,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 ])
                 if streaming:
                     self.assertEqual([event for event, _ in response], [
-                        "tool_start", "tool_end", "tool_start", "tool_end", "answer_delta", "sources",
+                        "round_start", "tool_start", "tool_end", "round_start", "tool_start", "tool_end", "round_start", "answer_delta", "sources",
                         "visualization", "usage", "metadata", "done",
                     ])
 
@@ -489,6 +489,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 self.assert_usage(logs.records, streaming, [(30, 5, 35, attempts)], (30, 5, 35), outcome="failed")
                 if streaming:
                     self.assertEqual(response, [
+                        ("round_start", {"round": 1}),
                         ("error", {"message": INVALID_TOOL_CALL_MESSAGE}),
                         ("visualization", {"visualization": {"map": [], "timeline": []}}),
                         ("metadata", response[-2][1]),
@@ -621,8 +622,9 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs(USAGE_LOGGER, level="INFO") as logs, self.assertLogs("backend.agent", level="ERROR"):
             events, _ = await self.request_chat(True, reply)
 
-        self.assertEqual(events[0], ("error", {"message": "Der KI-Dienst ist derzeit nicht verfügbar. Bitte versuche es später erneut."}))
-        self.assertEqual([event for event, _ in events], ["error", "visualization", "metadata", "done"])
+        self.assertEqual(events[0], ("round_start", {"round": 1}))
+        self.assertEqual(events[1], ("error", {"message": "Der KI-Dienst ist derzeit nicht verfügbar. Bitte versuche es später erneut."}))
+        self.assertEqual([event for event, _ in events], ["round_start", "error", "visualization", "metadata", "done"])
         self.assert_usage(logs.records, True, [(13, "unknown", "unknown", 1)],
                           (13, "unknown", "unknown"), outcome="failed")
 
@@ -1096,6 +1098,14 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     "call-error", "call-count",
                 ])
                 self.assertEqual(json.loads(tool_messages[-1]["content"]), count)
+                if streaming:
+                    self.assertEqual([(event, data) for event, data in response if event == "round_start"], [
+                        ("round_start", {"round": 1}), ("round_start", {"round": 2}),
+                    ])
+                    first_round = response.index(("round_start", {"round": 1}))
+                    second_round = response.index(("round_start", {"round": 2}))
+                    self.assertEqual([data["id"] for event, data in response[first_round:second_round] if event == "tool_start"],
+                                     ["call-error", "call-count"])
 
     async def test_round_limit_terminates_without_a_partial_answer(self):
         def reply(messages):

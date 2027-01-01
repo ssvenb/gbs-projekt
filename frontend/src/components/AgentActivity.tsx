@@ -1,5 +1,5 @@
-
 import type { AgentActivity as Activity } from '../types/agent'
+import type { AgentStep } from '../types/chat'
 
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faChevronDown } from '@fortawesome/free-solid-svg-icons'
@@ -7,6 +7,7 @@ import { faChevronDown } from '@fortawesome/free-solid-svg-icons'
 type AgentActivityProps = {
   reasoning?: string
   activities?: Activity[]
+  steps?: AgentStep[]
   isStreaming?: boolean
 }
 
@@ -23,87 +24,59 @@ function details(value: unknown): string | null {
   try { return JSON.stringify(value, null, 2) } catch { return null }
 }
 
-export function AgentActivity({
-  reasoning = '',
-  activities = [],
-  isStreaming = false,
-}: AgentActivityProps) {
-  const hasContent = Boolean(reasoning || activities.length)
+function ToolRow({ activity, previous }: { activity: Activity; previous: Activity[] }) {
+  const fingerprint = normalized(activity.arguments)
+  const repeated = fingerprint !== null && previous.some((prior) =>
+    prior.toolName === activity.toolName && normalized(prior.arguments) === fingerprint)
+  return (
+    <li className="agent-tool-item">
+      <details className="agent-tool-details">
+        <summary>
+          <span className="agent-tool-name">{activity.toolName}</span>
+          {repeated && <span className="agent-tool-repeat">Wiederholt</span>}
+          <span className={`agent-tool-status ${activity.status}`}>
+            {activity.status === 'running' ? 'Läuft...' : activity.status === 'success' ? 'Erfolgreich' : 'Fehler'}
+          </span>
+        </summary>
+        <div className="agent-tool-content">
+          <div><strong>Argumente</strong><pre>{details(activity.arguments) ?? 'Nicht verfügbar'}</pre></div>
+          <div><strong>Ergebnis</strong><pre>{details(activity.summary) ?? 'Nicht verfügbar'}</pre></div>
+        </div>
+      </details>
+    </li>
+  )
+}
 
-  if (!hasContent && !isStreaming) {
-    return null
-  }
+export function AgentActivity({ reasoning = '', activities = [], steps, isStreaming = false }: AgentActivityProps) {
+  const displaySteps = steps?.length ? steps : (reasoning || activities.length
+    ? [{ round: 1, reasoning, activities }] : [])
+  if (!displaySteps.length && !isStreaming) return null
 
   return (
     <details className="agent-activity" open>
       <summary className="agent-activity-header">
-        <span className="agent-activity-title">
-            <span aria-hidden="true">◈</span>
-            Reasoning & Agent-Aktivitäten
-        </span>
-
+        <span className="agent-activity-title"><span aria-hidden="true">◈</span> Gedankengang und Tool-Aufrufe</span>
         <span className="agent-activity-header-right">
-            {isStreaming && (
-            <span className="agent-activity-live">
-                Wird verarbeitet...
-            </span>
-            )}
-
-            <FontAwesomeIcon
-            icon={faChevronDown}
-            className="agent-activity-chevron"
-            />
+          {isStreaming && <span className="agent-activity-live">Wird verarbeitet...</span>}
+          <FontAwesomeIcon icon={faChevronDown} className="agent-activity-chevron" />
         </span>
       </summary>
-
       <div className="agent-activity-body">
-        {(reasoning || (isStreaming && !activities.length)) && (
-          <section className="agent-reasoning">
-            <h4>Reasoning</h4>
-
-            <div className="agent-reasoning-content">
-              {reasoning || 'Warte auf Modellausgabe...'}
-              {isStreaming && (
-                <span className="streaming-cursor">▍</span>
-              )}
-            </div>
-          </section>
-        )}
-
-        {activities.length > 0 && (
-          <section className="agent-tools">
-            <h4>Tool-Aktivitäten</h4>
-
-            <ul className="agent-tool-list">
-              {activities.map((activity, index) => {
-                const argumentsText = details(activity.arguments)
-                const summaryText = details(activity.summary)
-                const fingerprint = normalized(activity.arguments)
-                const repeated = fingerprint !== null && activities.slice(0, index).some((prior) =>
-                  prior.toolName === activity.toolName && normalized(prior.arguments) === fingerprint)
-                return (
-                <li
-                  key={activity.id}
-                  className="agent-tool-item"
-                >
-                  <details className="agent-tool-details">
-                    <summary>
-                      <span className="agent-tool-name">{activity.toolName}</span>
-                      {repeated && <span className="agent-tool-repeat">Wiederholt</span>}
-                      <span className={`agent-tool-status ${activity.status}`}>
-                        {activity.status === 'running' ? 'Läuft...' : activity.status === 'success' ? 'Erfolgreich' : 'Fehler'}
-                      </span>
-                    </summary>
-                    <div className="agent-tool-content">
-                      <div><strong>Argumente</strong><pre>{argumentsText ?? 'Nicht verfügbar'}</pre></div>
-                      <div><strong>Ergebnis</strong><pre>{summaryText ?? 'Nicht verfügbar'}</pre></div>
-                    </div>
-                  </details>
-                </li>
-              )})}
-            </ul>
-          </section>
-        )}
+        {displaySteps.map((step, index) => {
+          const before = displaySteps.slice(0, index).flatMap((earlier) => earlier.activities)
+          return (
+            <details key={index} className="agent-step" open={isStreaming && index === displaySteps.length - 1}>
+              <summary>Schritt {step.round}{isStreaming && index === displaySteps.length - 1 ? ' · Läuft...' : ''}</summary>
+              {step.reasoning && <div className="agent-reasoning-content">{step.reasoning}</div>}
+              {step.activities.length > 0 && <ul className="agent-tool-list">
+                {step.activities.map((activity, toolIndex) =>
+                  <ToolRow key={activity.id} activity={activity} previous={[...before, ...step.activities.slice(0, toolIndex)]} />)}
+              </ul>}
+              {!step.reasoning && !step.activities.length && isStreaming && <p>Warte auf Modellausgabe...</p>}
+            </details>
+          )
+        })}
+        {!displaySteps.length && isStreaming && <p>Warte auf Modellausgabe...</p>}
       </div>
     </details>
   )

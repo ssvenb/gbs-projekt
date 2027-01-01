@@ -28,6 +28,7 @@ const initialMessages: Message[] = [
 const BOTTOM_THRESHOLD_PX = 50
 
 const TOKEN_USAGE_PREFERENCE_KEY = 'regesta-chatbot.show-token-usage'
+const AGENT_ACTIVITY_PREFERENCE_KEY = 'regesta-chatbot.show-agent-activity'
 
 function readTokenUsagePreference() {
   try {
@@ -53,6 +54,10 @@ function App() {
   useChatPersistence({ version: 1, chats, activeId: activeChat.id }, restored.disabled, setStorageWarning)
   const { messages, isLoading } = activeChat
   const [showTokenUsage, setShowTokenUsage] = useState(readTokenUsagePreference)
+  const [showAgentActivity, setShowAgentActivity] = useState(() => {
+    try { return window.localStorage.getItem(AGENT_ACTIVITY_PREFERENCE_KEY) !== 'false' }
+    catch { return true }
+  })
   const [activeModel, setActiveModel] = useState<string | null>(null)
   const [activeView, setActiveView] = useState<VisualizationView>('map')
   const [sourceSelection, setSourceSelection] = useState<SourceSelection | null>(null)
@@ -108,6 +113,12 @@ function App() {
     } catch {
       // Keep the preference in memory when storage is unavailable.
     }
+  }
+
+  function changeAgentActivityVisibility(visible: boolean) {
+    setShowAgentActivity(visible)
+    try { window.localStorage.setItem(AGENT_ACTIVITY_PREFERENCE_KEY, String(visible)) }
+    catch { /* Keep the setting in memory when storage is unavailable. */ }
   }
 
   const chatMessagesRef = useRef<HTMLElement | null>(null)
@@ -236,11 +247,19 @@ function App() {
           }
 
           switch (event.event) {
+            case 'round_start':
+              if (!Number.isSafeInteger(event.data.round) || event.data.round < 1) return message
+              return { ...message, steps: [...(message.steps ?? []),
+                { round: event.data.round, reasoning: '', activities: [] }] }
+
             case 'reasoning_delta':
               return {
                 ...message,
                 reasoning:
                   (message.reasoning ?? '') + event.data.text,
+                steps: (message.steps?.length ? message.steps : [{ round: 1, reasoning: '', activities: [] }])
+                  .map((step, index, steps) => index === steps.length - 1
+                    ? { ...step, reasoning: step.reasoning + event.data.text } : step),
               }
 
             case 'answer_delta':
@@ -250,17 +269,18 @@ function App() {
               }
 
             case 'tool_start':
+              {
+              const activity = {
+                id: event.data.id, toolName: event.data.name, arguments: event.data.arguments,
+                status: 'running' as const,
+              }
               return {
                 ...message,
-                activities: [
-                  ...(message.activities ?? []),
-                  {
-                    id: event.data.id,
-                    toolName: event.data.name,
-                    arguments: event.data.arguments,
-                    status: 'running' as const,
-                  },
-                ],
+                activities: [...(message.activities ?? []), activity],
+                steps: (message.steps?.length ? message.steps : [{ round: 1, reasoning: '', activities: [] }])
+                  .map((step, index, steps) => index === steps.length - 1
+                    ? { ...step, activities: [...step.activities, activity] } : step),
+              }
               }
 
             case 'tool_end':
@@ -276,6 +296,8 @@ function App() {
                         }
                       : activity
                 ),
+                steps: message.steps?.map((step) => ({ ...step, activities: step.activities.map((activity) =>
+                  activity.id === event.data.id ? { ...activity, status: event.data.status, summary: event.data.summary } : activity) })),
               }
 
             case 'sources':
@@ -370,7 +392,8 @@ function App() {
               <p>Historische Fragen anhand der Regesten erkunden</p>
               <p className="active-model">Aktives Modell: {activeModel ?? 'nicht verfügbar'}</p>
             </div>
-            <ChatSettings showTokenUsage={showTokenUsage} onShowTokenUsageChange={changeTokenUsageVisibility} />
+            <ChatSettings showTokenUsage={showTokenUsage} onShowTokenUsageChange={changeTokenUsageVisibility}
+              showAgentActivity={showAgentActivity} onShowAgentActivityChange={changeAgentActivityVisibility} />
           </header>
 
           {storageWarning && <p role="status" className="storage-warning">{storageWarning}</p>}
@@ -381,6 +404,7 @@ function App() {
                 key={message.id}
                 message={message}
                 showTokenUsage={showTokenUsage}
+                showAgentActivity={showAgentActivity}
                 onSelectSource={(identifier) => selectSource(message.id, identifier)}
                 onSelectMap={() => {
                   setMapMessageId(message.id)

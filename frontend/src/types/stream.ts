@@ -5,6 +5,10 @@ import type { TokenUsage } from './chat';
 
 export type StreamEvent =
   | {
+      event: 'round_start';
+      data: { round: number };
+    }
+  | {
       event: 'reasoning_delta';
       data: { text: string };
     }

@@ -1,4 +1,4 @@
-import type { ChatSession } from '../types/chat'
+import type { ChatSession, AgentStep } from '../types/chat'
 
 export const CHAT_STORAGE_KEY = 'regesta-chatbot.chats.v1'
 export const STORAGE_WARNING = 'Chats können derzeit nicht gespeichert werden. Du kannst weiterchatten; Änderungen gehen beim Neuladen verloren.'
@@ -41,12 +41,14 @@ const visualization = object({
     items: array(object({ group: text, regesta: count, source: nullable(text), start_year: nullable(number),
       end_year: nullable(number), uncertain: nullable(bool) })) })),
 })
+const activity = object({ id: text, toolName: text, description: optional(text), status: choices('running', 'success', 'error') })
+const step = object({ round: count, reasoning: text, activities: array(activity) })
 const message = object({
   id: text, role: choices('user', 'assistant'), content: text, reasoning: optional(text),
   model: optional(text), durationSeconds: optional((v) => number(v) && (v as number) >= 0),
   isStreaming: optional(bool), completionStatus: optional(choices('completed', 'failed')),
   sources: optional(array(source)), visualization: optional(visualization),
-  activities: optional(array(object({ id: text, toolName: text, description: optional(text), status: choices('running', 'success', 'error') }))),
+  activities: optional(array(activity)), steps: optional(array(step)),
   usage: optional(object({ input_tokens: nullable(count), output_tokens: nullable(count), llm_calls: count })),
 })
 const chat = object({ id, sessionId: id, title: text, titleOrigin: optional(choices('provisional', 'automatic', 'manual')), createdAt: date, updatedAt: date, messages: array(message), isLoading: bool })
@@ -70,13 +72,16 @@ export function restoreChats(): { snapshot: ChatSnapshot | null; warning: string
     snapshot.chats = snapshot.chats.map((c) => ({ ...c, isLoading: false, messages: c.messages.map((m, index) => {
       const interrupted = m.role === 'assistant' && (m.isStreaming || m.activities?.some((a) => a.status === 'running') ||
         (c.isLoading && index === c.messages.length - 1))
-      const clean = { ...m, activities: m.activities?.map((a) => ({ ...a,
+      const cleanActivity = (a: NonNullable<typeof m.activities>[number]) => ({ ...a,
         arguments: a.arguments && typeof a.arguments === 'object' && !Array.isArray(a.arguments) ? a.arguments : undefined,
         summary: a.summary && typeof a.summary === 'object' && !Array.isArray(a.summary) ? a.summary : undefined,
-      })) }
+      })
+      const clean = { ...m, activities: m.activities?.map(cleanActivity),
+        steps: m.steps?.map((step: AgentStep) => ({ ...step, activities: step.activities.map(cleanActivity) })) }
       return interrupted ? { ...clean, isStreaming: false, completionStatus: 'failed' as const,
         content: [m.content, INTERRUPTED_MESSAGE].filter(Boolean).join('\n\n'),
-        activities: clean.activities?.map((a) => a.status === 'running' ? { ...a, status: 'error' as const } : a) } : clean
+        activities: clean.activities?.map((a) => a.status === 'running' ? { ...a, status: 'error' as const } : a),
+        steps: clean.steps?.map((step) => ({ ...step, activities: step.activities.map((a) => a.status === 'running' ? { ...a, status: 'error' as const } : a) })) } : clean
     }) }))
     return { snapshot, warning: null, disabled: false }
   } catch {

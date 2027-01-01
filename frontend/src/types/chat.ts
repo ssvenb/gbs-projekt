@@ -9,6 +9,12 @@ export interface TokenUsage {
   llm_calls: number
 }
 
+export type AgentStep = {
+  round: number
+  reasoning: string
+  activities: AgentActivity[]
+}
+
 export type Message = {
   id: string
   role: 'user' | 'assistant'
@@ -16,6 +22,7 @@ export type Message = {
   sources?: Source[]
   reasoning?: string
   activities?: AgentActivity[]
+  steps?: AgentStep[]
   visualization?: Visualization
   isStreaming?: boolean
   completionStatus?: 'completed' | 'failed'
