@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { ChatMessage } from './components/ChatMessage'
 import { ChatInput } from './components/ChatInput'
+import { ChatManagement } from './components/ChatManagement'
 import { ChatSettings } from './components/ChatSettings'
 import { VisualizationPanel } from './components/visualizations/VisualizationPanel'
 import type { ChatSession, Message } from './types/chat'
@@ -11,7 +12,7 @@ import type { VisualizationView } from './types/view'
 import { streamChatMessage } from './services/chatApi'
 import { restoreChats } from './services/chatStorage'
 import { useChatPersistence } from './services/useChatPersistence'
-import { automaticChatTitle, normalizeChatTitle, MAX_CHAT_TITLE_LENGTH } from './services/chatTitles'
+import { automaticChatTitle, normalizeChatTitle } from './services/chatTitles'
 import { exportChat } from './services/chatExport'
 import './App.css'
 
@@ -47,9 +48,6 @@ function App() {
   const [chats, setChats] = useState<ChatSession[]>(() => restored.snapshot?.chats ?? [createChat()])
   const [selectedId, setSelectedId] = useState<string | null>(restored.snapshot?.activeId ?? null)
   const [storageWarning, setStorageWarning] = useState(restored.warning)
-  const [renamingId, setRenamingId] = useState<string | null>(null)
-  const [titleDraft, setTitleDraft] = useState('')
-  const [titleError, setTitleError] = useState('')
   const [exportError, setExportError] = useState('')
   const activeChat = chats.find((chat) => chat.id === selectedId) ?? chats[0]
   useChatPersistence({ version: 1, chats, activeId: activeChat.id }, restored.disabled, setStorageWarning)
@@ -145,13 +143,9 @@ function App() {
     selectChat(chat.id)
   }
 
-  function renameChat(id: string) {
-    const title = normalizeChatTitle(titleDraft)
-    if (!title) { setTitleError('Bitte gib einen Titel ein.'); return }
+  function renameChat(id: string, title: string) {
     setChats((previous) => previous.map((chat) => chat.id === id
       ? { ...chat, title, titleOrigin: 'manual', updatedAt: new Date().toISOString() } : chat))
-    setRenamingId(null)
-    setTitleError('')
   }
 
   function downloadChat(chat: ChatSession) {
@@ -161,7 +155,7 @@ function App() {
 
   function deleteChat(id: string) {
     const chat = chats.find((item) => item.id === id)
-    if (!chat || !window.confirm(`Chat „${chat.title}“ wirklich löschen?`)) return
+    if (!chat) return
     const remaining = chats.filter((item) => item.id !== id)
     if (!remaining.length) remaining.push(createChat())
     setChats(remaining)
@@ -340,45 +334,8 @@ function App() {
 
   return (
     <div className="app">
-      <aside className="sidebar">
-        <h2>Regesta Chatbot</h2>
-
-        <button type="button" className="nav-item" onClick={newChat}>Neuer Chat</button>
-        <nav aria-label="Chats">
-          {chats.map((chat) => (
-            <div key={chat.id} className="chat-list-entry">
-            <div className="chat-list-row">
-            <button type="button" className={`nav-item${chat.id === activeChat.id ? ' active' : ''}`}
-              aria-current={chat.id === activeChat.id ? 'page' : undefined}
-              onClick={() => selectChat(chat.id)}>
-              {chat.title}{chat.isLoading ? ' …' : ''}
-            </button>
-            <button type="button" className="nav-item chat-delete" aria-label={`Chat löschen: ${chat.title}`}
-              onClick={() => deleteChat(chat.id)}>Löschen</button>
-            </div>
-            <div className="chat-list-row">
-              <button type="button" className="nav-item chat-delete" aria-label={`Chat umbenennen: ${chat.title}`}
-                onClick={() => { setRenamingId(chat.id); setTitleDraft(chat.title); setTitleError('') }}>Umbenennen</button>
-              <button type="button" className="nav-item chat-delete" aria-label={`Chat exportieren: ${chat.title}`}
-                onClick={() => downloadChat(chat)}>JSON exportieren</button>
-            </div>
-            {renamingId === chat.id && (
-              <form className="chat-rename" onSubmit={(event) => { event.preventDefault(); renameChat(chat.id) }}
-                onKeyDown={(event) => { if (event.key === 'Escape') setRenamingId(null) }}>
-                <label htmlFor={`title-${chat.id}`}>Chat-Titel</label>
-                <input autoFocus id={`title-${chat.id}`} value={titleDraft} maxLength={MAX_CHAT_TITLE_LENGTH}
-                  aria-invalid={Boolean(titleError)} aria-describedby={titleError ? 'title-error' : undefined}
-                  onChange={(event) => { setTitleDraft(event.target.value); setTitleError('') }} />
-                {titleError && <p id="title-error" role="alert">{titleError}</p>}
-                <button type="submit">Speichern</button>
-                <button type="button" onClick={() => setRenamingId(null)}>Abbrechen</button>
-              </form>
-            )}
-            </div>
-          ))}
-        </nav>
-        {exportError && <p role="status">{exportError}</p>}
-      </aside>
+      <ChatManagement chats={chats} activeId={activeChat.id} exportError={exportError}
+        onNew={newChat} onSelect={selectChat} onRename={renameChat} onDelete={deleteChat} onExport={downloadChat} />
 
       <main className="workspace">
         <section className="chat-container" aria-labelledby="chat-title">

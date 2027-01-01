@@ -257,11 +257,12 @@ an die ursprüngliche Chat-ID und Assistant-Nachrichten-ID, einschließlich Fehl
 Abschluss. Pro Chat läuft höchstens ein Request; andere Chats bleiben benutzbar.
 Quellen, Visualisierungen, Tool-Aktivitäten und Token-Verbrauch bleiben Teil der jeweiligen
 Nachricht. Beim Wechsel wird die Detailauswahl zurückgesetzt; der Eingabeentwurf wird verworfen.
-„Löschen“ verlangt eine Bestätigung. Beim Löschen des aktiven Chats wird ein vorhandener
+Das Drei-Punkte-Menü jeder Chatzeile enthält „Umbenennen“, „JSON exportieren“ und „Löschen“. Es lässt sich mit Pfeiltasten bedienen und mit Escape schließen, ohne den aktiven Chat zu wechseln.
+„Löschen“ öffnet einen Bestätigungsdialog mit dem Chatnamen und dem Hinweis, dass die Aktion nicht rückgängig gemacht werden kann. Der Fokus liegt zunächst auf „Abbrechen“; ein Klick auf den Hintergrund löscht nichts. Beim Löschen des aktiven Chats wird ein vorhandener
 Chat gewählt oder ein neuer leerer Chat angelegt. Bereits gestartete Requests können noch
 enden; ihre Updates können gelöschte Chats nicht wiederherstellen.
-„Umbenennen“ öffnet ein beschriftetes Formular. Enter speichert, Escape oder „Abbrechen“
-verwirft die Eingabe. Leere Titel sind ungültig; Leerraum wird normalisiert. Manuelle Titel
+„Umbenennen“ öffnet einen modalen Dialog mit beschriftetem, vorausgefülltem Eingabefeld. Enter speichert, Escape oder „Abbrechen“
+verwirft die Eingabe. Beim Schließen kehrt der Fokus zum auslösenden Menütaster zurück; nach dem Löschen zum aktiven Chat. Leere Titel sind ungültig; Leerraum wird normalisiert. Manuelle Titel
 werden sofort angezeigt und gespeichert und niemals automatisch überschrieben. Ältere
 Snapshots ohne Titelherkunft bleiben lesbar.
 
