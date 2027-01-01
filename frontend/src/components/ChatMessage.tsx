@@ -4,6 +4,7 @@ import Markdown from 'react-markdown'
 import type { Message, TokenUsage } from '../types/chat'
 import { Sources } from './Sources'
 import { AgentActivity } from './AgentActivity'
+import { inlineCitations } from './inlineCitations'
 
 type ChatMessageProps = {
   message: Message
@@ -73,10 +74,17 @@ export function ChatMessage({ message, showTokenUsage, showAgentActivity, onSele
             <Markdown
               skipHtml
               disallowedElements={['img']}
+              remarkPlugins={[[inlineCitations, message.sources ?? []]]}
               components={{
-                a: ({ href, children }) => message.sources?.some((source) => source.url === href)
-                  ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
-                  : <>{children}</>,
+                a: ({ href, children }) => {
+                  const source = message.sources?.find((item) => href === `#source-citation-${encodeURIComponent(item.identifier)}`)
+                  if (source) {
+                    return <button type="button" className="source-link" onClick={() => onSelectSource(source.identifier)} aria-label={`${source.identifier} in Quellenansicht anzeigen`}>{children}</button>
+                  }
+                  return message.sources?.some((source) => source.url === href)
+                    ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
+                    : <>{children}</>
+                },
               }}
             >
               {message.content}
