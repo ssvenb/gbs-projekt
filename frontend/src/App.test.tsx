@@ -111,6 +111,184 @@ describe('chat', () => {
     vi.mocked(ChatMessage).mockClear()
   })
 
+  describe('persisted chats', () => {
+    const storageKey = 'regesta-chatbot.chats.v1'
+    function savedChat(id: string, title: string) {
+      return { id, sessionId: `session-${id}`, title, createdAt: '2027-01-01T10:00:00Z',
+        updatedAt: '2027-01-01T11:00:00Z', isLoading: false,
+        messages: [{ id: `${id}-user`, role: 'user', content: title }, {
+          id: `${id}-answer`, role: 'assistant', content: `Antwort ${title}`, completionStatus: 'completed',
+          reasoning: 'Gedanken', sources: [source(FIRST, { cited: true })],
+          activities: [{ id: 'tool-1', toolName: 'search_regesta', status: 'success' }],
+          usage: { input_tokens: 10, output_tokens: 4, llm_calls: 1 },
+          visualization: { map: [{ total: 1, offset: 0, limit: 25, truncated: false, without_place: 0,
+            query: { heft: '4', date_from: null, date_to: null, limit: 25, offset: 0 },
+            items: [{ place: 'Mainz', regesta: 1, inferred: 0, first_date: null, last_date: null, latitude: null, longitude: null }] }],
+            timeline: [{ total: 1, offset: 0, limit: 25, truncated: false, total_regesta: 1,
+              query: { heft: '4', date_from: null, date_to: null, limit: 25, offset: 0, group_by: 'year', place: null, entity_uuid: null, include_subentries: false },
+              items: [{ group: '1442', regesta: 1, source: null, start_year: 1442, end_year: 1442, uncertain: false }] }] },
+        }] }
+    }
+    function seed() {
+      const chats = [savedChat('chat-0001', 'Erster Chat'), savedChat('chat-0002', 'Zweiter Chat')]
+      localStorage.setItem(storageKey, JSON.stringify({ version: 1, chats, activeId: chats[1].id }))
+      return chats
+    }
+    function snapshot() { return JSON.parse(localStorage.getItem(storageKey)!) }
+    afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
+
+    it('restores complete messages, active selection and IDs across reloads', async () => {
+      const chats = seed()
+      let view = render(<App />)
+      expect(screen.getByRole('button', { name: 'Zweiter Chat' }).getAttribute('aria-current')).toBe('page')
+      expect(screen.getByText('Antwort Zweiter Chat')).toBeTruthy()
+      const restored = vi.mocked(ChatMessage).mock.calls.map(([p]) => p.message).findLast((m) => m.id === 'chat-0002-answer')
+      expect(restored).toEqual(chats[1].messages[1])
+      fireEvent.click(screen.getByRole('button', { name: 'Erster Chat' }))
+      await waitFor(() => expect(snapshot().activeId).toBe('chat-0001'))
+      view.unmount()
+      view = render(<App />)
+      expect(screen.getByText('Antwort Erster Chat')).toBeTruthy()
+      const fetch = stubChat(stream('Neue Antwort', []))
+      send('Weiter')
+      await screen.findByText('Neue Antwort')
+      expect(JSON.parse(fetch.mock.calls[0][1].body).session_id).toBe(chats[0].sessionId)
+      await waitFor(() => expect(snapshot().chats[0].isLoading).toBe(false))
+      expect(snapshot().chats[0].messages[1]).toEqual(chats[0].messages[1])
+      expect(snapshot().chats[0].createdAt).toBe(chats[0].createdAt)
+      view.unmount()
+    })
+
+    it('restores pending responses and running activities as failed', () => {
+      const chats = seed()
+      const pending = { ...chats[1], isLoading: true, messages: [chats[1].messages[0], {
+        ...chats[1].messages[1], isStreaming: true, completionStatus: undefined,
+        activities: [{ id: 'pending', toolName: 'search_regesta', status: 'running' }],
+      }] }
+      localStorage.setItem(storageKey, JSON.stringify({ version: 1, chats: [pending], activeId: pending.id }))
+      render(<App />)
+      expect(screen.getByText(/Die Anfrage wurde durch das Neuladen unterbrochen/)).toBeTruthy()
+      expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false)
+      const restored = vi.mocked(ChatMessage).mock.calls.map(([p]) => p.message).findLast((m) => m.id === 'chat-0002-answer')!
+      expect(restored.completionStatus).toBe('failed')
+      expect(restored.isStreaming).toBe(false)
+      expect(restored.activities?.[0].status).toBe('error')
+    })
+
+    it('confirms deletion, preserves cancellation, and selects a replacement', async () => {
+      seed()
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+      render(<App />)
+      fireEvent.click(screen.getByRole('button', { name: 'Chat löschen: Erster Chat' }))
+      expect(confirm).toHaveBeenCalledOnce()
+      expect(screen.getByRole('button', { name: 'Erster Chat' })).toBeTruthy()
+      confirm.mockReturnValue(true)
+      fireEvent.click(screen.getByRole('button', { name: 'Chat löschen: Erster Chat' }))
+      expect(screen.getByText('Antwort Zweiter Chat')).toBeTruthy()
+      await waitFor(() => expect(snapshot().chats).toHaveLength(1))
+      fireEvent.click(screen.getByRole('button', { name: 'Chat löschen: Zweiter Chat' }))
+      expect(screen.queryByText('Antwort Zweiter Chat')).toBeNull()
+      expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false)
+      await waitFor(() => expect(snapshot().chats[0].title).toBe('Neuer Chat'))
+      expect(snapshot().activeId).toBe(snapshot().chats[0].id)
+    })
+
+    it('selects another existing chat when deleting the active chat', () => {
+      seed()
+      vi.spyOn(window, 'confirm').mockReturnValue(true)
+      render(<App />)
+      fireEvent.click(screen.getByRole('button', { name: 'Chat löschen: Zweiter Chat' }))
+      expect(screen.getByText('Antwort Erster Chat')).toBeTruthy()
+    })
+
+    it('does not recreate a deleted chat when its stream delivers late events', async () => {
+      let controller!: ReadableStreamDefaultController<Uint8Array>
+      stubChat(new Response(new ReadableStream({ start(c) { controller = c } })))
+      vi.spyOn(window, 'confirm').mockReturnValue(true)
+      render(<App />)
+      send('Laufender Chat')
+      fireEvent.click(screen.getByRole('button', { name: 'Chat löschen: Laufender Chat' }))
+      await act(async () => {
+        controller.enqueue(new TextEncoder().encode(sseFrame('answer_delta', { text: 'Zu spät' }) + sseFrame('done', {})))
+        controller.close()
+      })
+      expect(screen.queryByText('Zu spät')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Laufender Chat' })).toBeNull()
+      await waitFor(() => expect(snapshot().chats).toHaveLength(1))
+      expect(snapshot().chats[0].title).toBe('Neuer Chat')
+    })
+
+    it('rejects malformed nested message data without rendering it or overwriting storage', () => {
+      const chats = seed()
+      const raw = JSON.stringify({ version: 1, activeId: chats[0].id,
+        chats: [{ ...chats[0], messages: [{ ...chats[0].messages[1], sources: [{ identifier: FIRST, entities: null }] }] }] })
+      localStorage.setItem(storageKey, raw)
+      render(<App />)
+      expect(screen.getByRole('status').textContent).toContain('konnten nicht geladen')
+      expect(screen.queryByText('Antwort Erster Chat')).toBeNull()
+      expect(localStorage.getItem(storageKey)).toBe(raw)
+    })
+
+    it('flushes error states before reload', async () => {
+      stubChat(new Response(sseFrame('error', { message: 'Dienst nicht verfügbar.' }) + sseFrame('done', {})))
+      const view = render(<App />)
+      send('Fehlerfrage')
+      await screen.findByText('Dienst nicht verfügbar.')
+      await waitFor(() => expect(snapshot().chats[0].messages.at(-1).completionStatus).toBe('failed'))
+      view.unmount()
+      render(<App />)
+      expect(screen.getByText('Dienst nicht verfügbar.')).toBeTruthy()
+      expect(screen.queryByText(/durch das Neuladen unterbrochen/)).toBeNull()
+    })
+
+    it.each(['{broken', '{"version":0,"chats":[]}', '{"version":1,"chats":[null],"activeId":"x"}'])('handles malformed or outdated storage: %s', async (raw) => {
+      localStorage.setItem(storageKey, raw)
+      stubChat(stream('Antwort ohne Speicher', []))
+      render(<App />)
+      expect(screen.getByRole('status').textContent).toContain('konnten nicht geladen')
+      send('Trotzdem fragen')
+      expect(await screen.findByText('Antwort ohne Speicher')).toBeTruthy()
+      expect(localStorage.getItem(storageKey)).toBe(raw)
+    })
+
+    it.each(['SecurityError', 'QuotaExceededError'])('keeps chatting after %s without repeated write attempts', async (name) => {
+      if (name === 'SecurityError') vi.mocked(localStorage.getItem).mockImplementation(() => { throw new DOMException('blocked', name) })
+      vi.mocked(localStorage.setItem).mockImplementation(() => { throw new DOMException('blocked', name) })
+      stubChat(stream('Erste Antwort ohne Speicher', []), stream('Zweite Antwort ohne Speicher', []))
+      render(<App />)
+      await waitFor(() => expect(screen.getByRole('status').textContent).toContain('nicht gespeichert'))
+      send('Eins')
+      await screen.findByText('Erste Antwort ohne Speicher')
+      await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false))
+      send('Zwei')
+      await screen.findByText('Zweite Antwort ohne Speicher')
+      expect(localStorage.setItem).toHaveBeenCalledTimes(name === 'SecurityError' ? 0 : 1)
+    })
+
+    it('bounds streaming writes and flushes completion', async () => {
+      vi.useFakeTimers()
+      let controller!: ReadableStreamDefaultController<Uint8Array>
+      stubChat(new Response(new ReadableStream({ start(c) { controller = c } })))
+      render(<App />)
+      send('Viele Tokens')
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      const writes = vi.mocked(localStorage.setItem).mock.calls.length
+      for (let i = 0; i < 20; i++) {
+        await act(async () => { controller.enqueue(new TextEncoder().encode(sseFrame('answer_delta', { text: 'a' }))) })
+      }
+      expect(localStorage.setItem).toHaveBeenCalledTimes(writes)
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+      expect(localStorage.setItem).toHaveBeenCalledTimes(writes + 1)
+      await act(async () => {
+        controller.enqueue(new TextEncoder().encode(sseFrame('done', {})))
+        controller.close()
+      })
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      expect(snapshot().chats[0].messages.at(-1).completionStatus).toBe('completed')
+      expect(snapshot().chats[0].isLoading).toBe(false)
+    })
+  })
+
   describe('scrolling while streaming', () => {
     function openStream() {
       let controller!: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>

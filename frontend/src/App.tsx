@@ -9,6 +9,8 @@ import type { SourceSelection } from './types/source'
 import type { StreamEvent } from './types/stream'
 import type { VisualizationView } from './types/view'
 import { streamChatMessage } from './services/chatApi'
+import { restoreChats } from './services/chatStorage'
+import { useChatPersistence } from './services/useChatPersistence'
 import './App.css'
 
 const initialMessages: Message[] = [
@@ -39,9 +41,12 @@ function createChat(): ChatSession {
 }
 
 function App() {
-  const [chats, setChats] = useState<ChatSession[]>(() => [createChat()])
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [restored] = useState(restoreChats)
+  const [chats, setChats] = useState<ChatSession[]>(() => restored.snapshot?.chats ?? [createChat()])
+  const [selectedId, setSelectedId] = useState<string | null>(restored.snapshot?.activeId ?? null)
+  const [storageWarning, setStorageWarning] = useState(restored.warning)
   const activeChat = chats.find((chat) => chat.id === selectedId) ?? chats[0]
+  useChatPersistence({ version: 1, chats, activeId: activeChat.id }, restored.disabled, setStorageWarning)
   const { messages, isLoading } = activeChat
   const [showTokenUsage, setShowTokenUsage] = useState(readTokenUsagePreference)
   const [activeView, setActiveView] = useState<VisualizationView>('map')
@@ -132,6 +137,16 @@ function App() {
     const chat = createChat()
     setChats((previous) => [...previous, chat])
     selectChat(chat.id)
+  }
+
+  function deleteChat(id: string) {
+    const chat = chats.find((item) => item.id === id)
+    if (!chat || !window.confirm(`Chat „${chat.title}“ wirklich löschen?`)) return
+    const remaining = chats.filter((item) => item.id !== id)
+    if (!remaining.length) remaining.push(createChat())
+    setChats(remaining)
+    if (activeChat.id === id) selectChat(remaining[0].id)
+    // In-flight callbacks only map existing IDs; a deleted chat can never be reinserted.
   }
 
   async function handleSend(question: string) {
@@ -305,11 +320,15 @@ function App() {
         <button type="button" className="nav-item" onClick={newChat}>Neuer Chat</button>
         <nav aria-label="Chats">
           {chats.map((chat) => (
-            <button key={chat.id} type="button" className={`nav-item${chat.id === activeChat.id ? ' active' : ''}`}
+            <div key={chat.id} className="chat-list-row">
+            <button type="button" className={`nav-item${chat.id === activeChat.id ? ' active' : ''}`}
               aria-current={chat.id === activeChat.id ? 'page' : undefined}
               onClick={() => selectChat(chat.id)}>
               {chat.title}{chat.isLoading ? ' …' : ''}
             </button>
+            <button type="button" className="nav-item chat-delete" aria-label={`Chat löschen: ${chat.title}`}
+              onClick={() => deleteChat(chat.id)}>Löschen</button>
+            </div>
           ))}
         </nav>
       </aside>
@@ -323,6 +342,8 @@ function App() {
             </div>
             <ChatSettings showTokenUsage={showTokenUsage} onShowTokenUsageChange={changeTokenUsageVisibility} />
           </header>
+
+          {storageWarning && <p role="status" className="storage-warning">{storageWarning}</p>}
 
           <section className="chat-messages" ref={chatMessagesRef} onScroll={handleChatScroll}>
             {messages.map((message) => (

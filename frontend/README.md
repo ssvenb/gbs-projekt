@@ -54,7 +54,7 @@ Der bisherige Endpunkt `POST /api/chat` bleibt im Backend verfügbar. Sein typis
 
 Während der lokalen Entwicklung leitet der Vite-Proxy Anfragen mit dem Präfix `/api` an `http://127.0.0.1:8000` weiter.
 
-Beide Chat-Endpunkte erhalten `{ "message": …, "session_id": … }`. Die Sitzungs-ID entsteht einmal pro Seitenaufruf mit `crypto.randomUUID()` (`src/services/chatApi.ts`) und bleibt für alle Fragen gleich, bis die Seite neu geladen wird. Das Backend nutzt sie nur für das Sitzungsprotokoll (`SESSION_LOG`, siehe [Backend](../backend/README.md#sitzungsprotokoll), #116); ohne eingeschaltetes Protokoll wird sie nicht gespeichert.
+Beide Chat-Endpunkte erhalten `{ "message": …, "session_id": … }`. Jeder Chat erhält eine eigene Sitzungs-ID mit `crypto.randomUUID()`; sie bleibt für alle Fragen und nach dem Wiederherstellen aus Local Storage gleich. Das Backend nutzt sie nur für das Sitzungsprotokoll (`SESSION_LOG`, siehe [Backend](../backend/README.md#sitzungsprotokoll), #116); ohne eingeschaltetes Protokoll wird sie nicht gespeichert.
 
 Unterstützte SSE-Events:
 
@@ -228,16 +228,37 @@ Die einzelnen Visualisierungen werden als eigenständige React-Komponenten imple
 
 Leaflet und React Leaflet sind für die Karte integriert, Recharts für die Zeitleiste. Cytoscape.js ist für das Personennetzwerk vorgesehen.
 
-### Chat-Sitzungen (Issue #143, Stage 1)
+### Chat-Sitzungen (Issue #143, Stage 1 und 2)
 
 „Neuer Chat“ legt eine Unterhaltung mit eigenen IDs, Zeitstempeln und Nachrichten an.
 Der Titel stammt aus der ersten Frage. Die `session_id` bleibt für alle Requests dieser
 Unterhaltung gleich; unterschiedliche Chats verwenden unterschiedliche IDs.
-Chats bleiben ausschließlich im Arbeitsspeicher und gehen beim Neuladen verloren.
+Chats und die aktive Chat-ID werden als versionierter Snapshot unter
+`regesta-chatbot.chats.v1` im Local Storage des Browsers gespeichert. Das ist unabhängig
+vom optionalen Backend-Protokoll `SESSION_LOG`: Lokales Löschen entfernt keine Backend-Logs.
+IDs, Titel, Zeitstempel und vollständige Nachrichten einschließlich Quellen, Zitatmarkierungen,
+Visualisierungen, Reasoning, Aktivitäten, Token-Verbrauch und Fehlerstatus bleiben erhalten.
+
+Während Streams laufen, wird höchstens einmal pro Sekunde ein Zwischenstand serialisiert.
+Erstellung, Auswahl, Löschen und Statuswechsel einer Anfrage lösen zusätzlich eine Speicherung
+im nächsten Event-Loop-Durchlauf aus. `pagehide` und das Aushängen der App speichern noch offene
+Änderungen. Bei einem abrupten Browserabbruch kann der letzte Zwischenstand fehlen.
+Nach dem Neuladen werden laufende Antworten als fehlgeschlagen und laufende Aktivitäten als
+fehlerhaft markiert; eine deutsche Meldung kennzeichnet die unterbrochene Anfrage.
+
+Die Wiederherstellung prüft Version, IDs und verschachtelte Datenstrukturen. Ungültige oder
+unbekannte Formate werden nicht geladen und nicht überschrieben; die App startet mit einem
+neuen Chat im Speicher und zeigt einen Hinweis. Bei blockiertem oder vollem Local Storage
+erscheint ebenfalls ein nicht blockierender Hinweis. Weitere Schreibversuche werden bis zum
+Neuladen ausgesetzt. Die Token-Anzeigeeinstellung behält ihren separaten Speicherschlüssel.
 
 Streams laufen beim Wechsel im Hintergrund weiter. Jeder Request bindet seine Updates
 an die ursprüngliche Chat-ID und Assistant-Nachrichten-ID, einschließlich Fehlern und
 Abschluss. Pro Chat läuft höchstens ein Request; andere Chats bleiben benutzbar.
 Quellen, Visualisierungen, Tool-Aktivitäten und Token-Verbrauch bleiben Teil der jeweiligen
 Nachricht. Beim Wechsel wird die Detailauswahl zurückgesetzt; der Eingabeentwurf wird verworfen.
-Löschen, Titelbearbeitung, Persistenz und JSON-Export sind nicht Teil dieser Stufe.
+„Löschen“ verlangt eine Bestätigung. Beim Löschen des aktiven Chats wird ein vorhandener
+Chat gewählt oder ein neuer leerer Chat angelegt. Bereits gestartete Requests können noch
+enden; ihre Updates können gelöschte Chats nicht wiederherstellen.
+Titelbearbeitung und JSON-Export gehören erst zu Stage 3. Eine Synchronisierung zwischen
+mehreren geöffneten Browser-Tabs ist nicht implementiert; der letzte Schreibvorgang gewinnt.
