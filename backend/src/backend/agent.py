@@ -29,6 +29,13 @@ from backend.stream_events import (
 from backend.visualization import Visualization, collect_visualization
 from backend.visualization_sources import load_visualization_sources, merge_sources
 
+MCP_FAILURE_MESSAGE = "Der Regestendienst ist derzeit nicht verfügbar. Bitte versuche es später erneut."
+
+
+class MCPUnavailableError(Exception):
+    pass
+
+
 logger = logging.getLogger(__name__)
 
 # Maximum number of LLM-tool interaction rounds per chat request.
@@ -180,7 +187,12 @@ class RegestaAgent:
             available_tools = await self.mcp.list_tools()
         except Exception:
             logger.exception("MCP tool discovery failed")
-            return {}
+            raise MCPUnavailableError() from None
+
+        if not available_tools:
+            # Discovery succeeded, but this service cannot answer without MCP tools.
+            logger.error("MCP discovery succeeded but returned no tools")
+            raise MCPUnavailableError()
 
         return {
             tool.name: {
@@ -199,7 +211,7 @@ class RegestaAgent:
         name: str,
         raw_arguments: str,
         tools: dict[str, ChatCompletionToolParam],
-    ) -> tuple[str, object, Literal["success", "error"]]:
+    ) -> tuple[str, object, Literal["success", "error", "unavailable"]]:
         try:
             if name not in tools:
                 raise ValueError("Unknown MCP tool")
@@ -208,9 +220,11 @@ class RegestaAgent:
             if not isinstance(arguments, dict):
                 raise ValueError("Invalid tool arguments")
 
+        except (ValueError, TypeError):
+            return json.dumps({"error": {"code": "invalid_parameter", "message": "Ungültiger Tool-Name oder ungültige Argumente.", "parameter": None}}), None, "error"
+
+        try:
             result = await self.mcp.call_tool(name, arguments)
-            if result.is_error:
-                raise RuntimeError("MCP tool returned an error")
 
             if result.structured_content is not None:
                 data = result.structured_content
@@ -220,9 +234,21 @@ class RegestaAgent:
                 content = "\n".join(text_blocks)
                 data = [_tool_text_data(text) for text in text_blocks]
 
+            if result.is_error:
+                errors = data if isinstance(data, list) else [data]
+                unavailable = any(
+                    isinstance(item, dict) and isinstance(item.get("error"), dict)
+                    and item["error"].get("code") in {
+                        "db_unavailable", "timeout", "internal_error", "wikidata_unavailable",
+                    }
+                    for item in errors
+                )
+                logger.error("MCP tool returned an error: %s", name)
+                return content, None, "unavailable" if unavailable else "error"
+
         except Exception:
             logger.exception("MCP tool execution failed: %s", name)
-            return "Der Tool-Aufruf ist fehlgeschlagen und liefert keinen Beleg.", None, "error"
+            return MCP_FAILURE_MESSAGE, None, "unavailable"
 
         if not _has_tool_data(data):
             return (
@@ -246,7 +272,12 @@ class RegestaAgent:
         with ChatUsage(
             "non_streaming", getattr(self.llm, "model", None), session_id=session_id, question=question,
         ) as usage:
-            response = await self._chat_response(question, usage)
+            try:
+                response = await self._chat_response(question, usage)
+            except MCPUnavailableError:
+                if usage.session is not None:
+                    usage.session.error = MCP_FAILURE_MESSAGE
+                raise
             if usage.session is not None:
                 usage.session.record_response(response)
             return response
@@ -261,8 +292,6 @@ class RegestaAgent:
         has_evidence = False
 
         available_tools = await self._discover_tools()
-        if not available_tools:
-            return ChatResponse(answer=UNVERIFIED_ANSWER, sources=[], usage=usage.public_usage())
 
         tools = list(available_tools.values())
         corrected = False
@@ -324,7 +353,9 @@ class RegestaAgent:
                         available_tools,
                     )
                     if usage.session is not None:
-                        usage.session.record_tool(call.function.name, call.function.arguments, status, content)
+                        usage.session.record_tool(call.function.name, call.function.arguments, "error" if status == "unavailable" else status, content, call.id)
+                    if status == "unavailable":
+                        raise MCPUnavailableError()
                     if data is not None:
                         has_evidence = True
                         sources.add(data)
@@ -346,11 +377,19 @@ class RegestaAgent:
         if usage is None:
             usage = ChatUsage("streaming", getattr(self.llm, "model", None))
         with usage:
-            async with aclosing(self._stream_chat(question, usage)) as events:
-                async for event in events:
-                    if usage.session is not None:
-                        usage.session.observe_event(event)
-                    yield event
+            try:
+                async with aclosing(self._stream_chat(question, usage)) as events:
+                    async for event in events:
+                        if usage.session is not None:
+                            usage.session.observe_event(event)
+                        yield event
+            except MCPUnavailableError:
+                usage.outcome = "failed"
+                if usage.session is not None:
+                    usage.session.error = MCP_FAILURE_MESSAGE
+                yield format_sse("error", ErrorData(message=MCP_FAILURE_MESSAGE))
+                yield format_sse("visualization", VisualizationData())
+                yield format_sse("done", DoneData())
 
     async def _stream_chat(self, question: str, usage: ChatUsage) -> AsyncGenerator[str]:
         messages: list[ChatCompletionMessageParam] = [
@@ -359,13 +398,6 @@ class RegestaAgent:
         ]
 
         available_tools = await self._discover_tools()
-        if not available_tools:
-            yield format_sse("answer_delta", TextDelta(text=UNVERIFIED_ANSWER))
-            yield format_sse("sources", SourcesData())
-            yield format_sse("visualization", VisualizationData())
-            yield format_sse("usage", usage.public_usage())
-            yield format_sse("done", DoneData())
-            return
 
         tools = list(available_tools.values())
         has_evidence = False
@@ -506,7 +538,7 @@ class RegestaAgent:
                     available_tools,
                 )
                 if usage.session is not None:
-                    usage.session.record_tool(name, call["arguments"], status, content)
+                    usage.session.record_tool(name, call["arguments"], "error" if status == "unavailable" else status, content, call_id)
                 if data is not None:
                     has_evidence = True
                     sources.add(data)
@@ -514,8 +546,11 @@ class RegestaAgent:
 
                 yield format_sse(
                     "tool_end",
-                    ToolEnd(id=call_id, status=status),
+                    ToolEnd(id=call_id, status="error" if status == "unavailable" else status),
                 )
+
+                if status == "unavailable":
+                    raise MCPUnavailableError()
 
                 messages.append({
                     "role": "tool",

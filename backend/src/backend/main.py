@@ -2,7 +2,7 @@ from collections.abc import AsyncGenerator
 from contextlib import aclosing
 
 from backend.models import ChatRequest, ChatResponse
-from backend.agent import RegestaAgent
+from backend.agent import RegestaAgent, MCPUnavailableError, MCP_FAILURE_MESSAGE
 from backend.chat_usage import ChatUsage
 from backend.mcp_client import MCPClient
 from backend.timeline_lookup import TimelineLookupRequest, TimelineLookupResponse, lookup_timeline
@@ -52,6 +52,8 @@ async def health():
 async def chat(request: ChatRequest):
     try:
         return await agent.chat_response(request.message, session_id=request.session_id)
+    except MCPUnavailableError:
+        raise HTTPException(status_code=503, detail=MCP_FAILURE_MESSAGE) from None
     except LLMUnavailableError:
         raise HTTPException(status_code=503, detail=LLM_FAILURE_MESSAGE) from None
 
