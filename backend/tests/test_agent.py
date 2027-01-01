@@ -175,7 +175,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                             self.assertEqual(response.status_code, 503)
                             self.assertEqual(response.json(), {"detail": LLM_FAILURE_MESSAGE})
 
-    async def request_chat(self, streaming, reply, *, usage_by_round=(), fallback_first_round=False, session_id=None):
+    async def request_chat(self, streaming, reply, *, usage_by_round=(), fallback_first_round=False, session_id=None, expected_status=200):
         requests = []
 
         def respond(request):
@@ -205,7 +205,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     payload = {"message": QUESTION} | ({"session_id": session_id} if session_id else {})
                     response = await client.post(path, json=payload)
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, expected_status)
         self.mcp.list_tools.assert_awaited_once()
         if not streaming:
             return response.json(), requests
@@ -894,30 +894,69 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 response, _ = await self.request_chat(streaming, reply)
                 self.assert_answer(streaming, response, REJECTED_ANSWER)
 
-    async def test_error_result_and_exception_are_not_evidence(self):
-        def reply(messages):
-            if len(messages) == 2:
-                return tool_turn(tool_call("call-error", "load_records", {}))
-            return {"content": UNSUPPORTED_TEXT}
-
-        failures = [
-            CallToolResult(content=[], structured_content={"items": [UNSUPPORTED_TEXT]}, is_error=True),
-            ConnectionError("test transport failure"),
-        ]
+    async def test_recoverable_error_is_corrected_and_traced(self):
         for streaming in (False, True):
-            for failure in failures:
-                with self.subTest(streaming=streaming, failure=type(failure).__name__):
-                    self.mcp.call_tool.side_effect = [failure]
-                    with self.assertLogs("backend.agent", level="ERROR"):
-                        response, requests = await self.request_chat(streaming, reply)
-                    self.assert_answer(streaming, response, UNVERIFIED_ANSWER)
-                    message = requests[-1]["messages"][-1]
-                    self.assertEqual(message["role"], "tool")
-                    self.assertEqual(message["tool_call_id"], "call-error")
-                    self.assertIn("fehlgeschlagen", message["content"])
-                    self.assertNotIn(UNSUPPORTED_TEXT, message["content"])
-                    if streaming:
-                        self.assertIn(("tool_end", {"id": "call-error", "status": "error"}), response)
+            for parameter in ("date_from", "heft"):
+                error = {"error": {"code": "invalid_parameter", "message": "Ungültiger Wert", "parameter": parameter}}
+                def reply(messages):
+                    if len(messages) == 2:
+                        return tool_turn(tool_call("bad", "load_records", {parameter: "bad"}))
+                    if len(messages) == 4:
+                        self.assertEqual(messages[-1]["tool_call_id"], "bad")
+                        self.assertEqual(json.loads(messages[-1]["content"]), error)
+                        return tool_turn(tool_call("fixed", "load_records", {}))
+                    return {"content": "Die Abfrage ergab null Regesten."}
+                self.mcp.call_tool.side_effect = [
+                    CallToolResult(content=[TextContent(type="text", text=json.dumps(error))],
+                                   structured_content=error if parameter == "heft" else None, is_error=True),
+                    CallToolResult(content=[], structured_content={"total": 0}),
+                ]
+                with tempfile.TemporaryDirectory() as tmp, patch.object(settings, "session_log", True), patch.object(settings, "session_log_dir", tmp):
+                    response, requests = await self.request_chat(streaming, reply, session_id="error-test")
+                    entry = json.loads(next(Path(tmp).rglob("*.json")).read_text())["questions"][0]
+                self.assertEqual(len(requests), 3)
+                self.assertEqual([c["id"] for c in entry["tool_calls"]], ["bad", "fixed"])
+                self.assertEqual(entry["tool_calls"][0]["result"], error)
+                self.assertEqual(entry["tool_calls"][0]["status"], "error")
+                self.assert_answer(streaming, response, "Die Abfrage ergab null Regesten.")
+
+    async def test_mcp_discovery_failure_is_user_facing(self):
+        from backend.agent import MCP_FAILURE_MESSAGE
+        self.mcp.list_tools.side_effect = ConnectionError("private-secret")
+        with patch.object(agent, "mcp", self.mcp), patch.object(agent.llm, "complete", new_callable=AsyncMock) as complete:
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://backend.test") as client:
+                for path in ("/api/chat", "/api/chat/stream"):
+                    response = await client.post(path, json={"message": QUESTION})
+                    self.assertNotIn("private-secret", response.text)
+                    if path.endswith("stream"):
+                        self.assertIn(("error", {"message": MCP_FAILURE_MESSAGE}), self.parse_stream(response))
+                    else:
+                        self.assertEqual(response.status_code, 503)
+                        self.assertEqual(response.json(), {"detail": MCP_FAILURE_MESSAGE})
+            complete.assert_not_awaited()
+
+    async def test_mcp_infrastructure_failure_stops_and_is_traced(self):
+        from backend.agent import MCP_FAILURE_MESSAGE
+        for streaming in (False, True):
+            for failure in (ConnectionError("private-url-secret"), CallToolResult(content=[], is_error=True,
+                    structured_content={"error": {"code": "db_unavailable", "message": "Datenbank nicht verfügbar", "parameter": None}})):
+                self.mcp.call_tool.side_effect = [failure]
+                def reply(messages):
+                    self.assertEqual(len(messages), 2)
+                    return tool_turn(tool_call("failed", "load_records", {}))
+                with tempfile.TemporaryDirectory() as tmp, patch.object(settings, "session_log", True), patch.object(settings, "session_log_dir", tmp):
+                    response, requests = await self.request_chat(streaming, reply, session_id="infra-test", expected_status=200 if streaming else 503)
+                    entry = json.loads(next(Path(tmp).rglob("*.json")).read_text())["questions"][0]
+                self.assertEqual(len(requests), 1)
+                self.assertEqual(entry["outcome"], "failed")
+                self.assertEqual(entry["tool_calls"][0]["id"], "failed")
+                self.assertEqual(entry["tool_calls"][0]["status"], "error")
+                self.assertNotIn("private-url-secret", json.dumps(entry))
+                if streaming:
+                    self.assertIn(("tool_end", {"id": "failed", "status": "error"}), response)
+                    self.assertIn(("error", {"message": MCP_FAILURE_MESSAGE}), response)
+                else:
+                    self.assertEqual(response, {"detail": MCP_FAILURE_MESSAGE})
 
     async def test_error_does_not_skip_other_calls_in_the_round(self):
         answer = "Die Abfrage ergab null Regesten."
@@ -1175,7 +1214,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(question["outcome"], "completed")
             self.assertEqual(question["tool_calls"], [
                 {"name": "load_records", "arguments": {"heft": "4"}, "status": "success",
-                 "result": {"items": [source]}},
+                 "result": {"items": [source]}, "id": "records"},
             ])
             self.assertEqual(question["sources"], [{**source, "cited": True}])
             self.assertEqual(question["usage"]["llm_calls"], 2)

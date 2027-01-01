@@ -53,11 +53,12 @@ class SessionEntry:
         self.sources: list[dict[str, Any]] = []
         self.visualization = {"map": 0, "timeline": 0}
 
-    def record_tool(self, name: str, raw_arguments: str, status: str, result: str) -> None:
+    def record_tool(self, name: str, raw_arguments: str, status: str, result: str, tool_call_id: str | None = None) -> None:
         """result is the tool answer as the LLM got it."""
         self.tool_calls.append({
             "name": name, "arguments": _json_or_text(raw_arguments), "status": status,
             "result": _json_or_text(result),
+            **({"id": tool_call_id} if tool_call_id is not None else {}),
         })
 
     def record_reasoning(self, text: str) -> None:
