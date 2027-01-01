@@ -39,6 +39,10 @@ export type StreamEvent =
       data: TokenUsage;
     }
   | {
+      event: 'metadata';
+      data: { model: string; duration_seconds: number };
+    }
+  | {
       event: 'error';
       data: { message: string };
     }

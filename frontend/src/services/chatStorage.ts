@@ -43,6 +43,7 @@ const visualization = object({
 })
 const message = object({
   id: text, role: choices('user', 'assistant'), content: text, reasoning: optional(text),
+  model: optional(text), durationSeconds: optional((v) => number(v) && (v as number) >= 0),
   isStreaming: optional(bool), completionStatus: optional(choices('completed', 'failed')),
   sources: optional(array(source)), visualization: optional(visualization),
   activities: optional(array(object({ id: text, toolName: text, description: optional(text), status: choices('running', 'success', 'error') }))),

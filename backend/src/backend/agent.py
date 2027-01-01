@@ -278,9 +278,13 @@ class RegestaAgent:
                 if usage.session is not None:
                     usage.session.error = MCP_FAILURE_MESSAGE
                 raise
+            except LLMUnavailableError:
+                if usage.session is not None:
+                    usage.session.error = LLM_FAILURE_MESSAGE
+                raise
             if usage.session is not None:
                 usage.session.record_response(response)
-            return response
+            return response.model_copy(update=usage.metadata().model_dump())
 
     async def _chat_response(self, question: str, usage: ChatUsage) -> ChatResponse:
         messages: list[ChatCompletionMessageParam] = [
@@ -382,6 +386,8 @@ class RegestaAgent:
                     async for event in events:
                         if usage.session is not None:
                             usage.session.observe_event(event)
+                        if event.startswith("event: done\n"):
+                            yield format_sse("metadata", usage.metadata())
                         yield event
             except MCPUnavailableError:
                 usage.outcome = "failed"
@@ -389,6 +395,7 @@ class RegestaAgent:
                     usage.session.error = MCP_FAILURE_MESSAGE
                 yield format_sse("error", ErrorData(message=MCP_FAILURE_MESSAGE))
                 yield format_sse("visualization", VisualizationData())
+                yield format_sse("metadata", usage.metadata())
                 yield format_sse("done", DoneData())
 
     async def _stream_chat(self, question: str, usage: ChatUsage) -> AsyncGenerator[str]:

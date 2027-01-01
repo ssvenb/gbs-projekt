@@ -132,6 +132,12 @@
   color: #64748b;
 }
 
+.chat-header .active-model {
+  font-size: 12px;
+  color: #64748b;
+  overflow-wrap: anywhere;
+}
+
 .chat-settings {
   position: relative;
   margin-inline-start: auto;

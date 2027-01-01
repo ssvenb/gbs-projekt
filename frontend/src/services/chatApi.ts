@@ -8,6 +8,8 @@ export type ChatResponse = {
     sources: Source[]
     visualization: Visualization
     usage?: TokenUsage
+    model?: string
+    duration_seconds?: number
 }
 
 function isTokenCount(value: unknown): value is number {
@@ -106,7 +108,19 @@ export async function streamChatMessage(
             return
         }
 
-        const data = JSON.parse(payload)
+        let data: unknown
+        try { data = JSON.parse(payload) } catch {
+            if (eventName === 'metadata') return
+            throw new Error('Invalid SSE payload')
+        }
+        if (eventName === 'metadata') {
+            if (data === null || typeof data !== 'object' ||
+                !('model' in data) || typeof data.model !== 'string' || !data.model.trim() ||
+                !('duration_seconds' in data) || typeof data.duration_seconds !== 'number' ||
+                !Number.isFinite(data.duration_seconds) || data.duration_seconds < 0) return
+            onEvent({ event: 'metadata', data: { model: data.model, duration_seconds: data.duration_seconds } })
+            return
+        }
 
         const event = {
             event: eventName,

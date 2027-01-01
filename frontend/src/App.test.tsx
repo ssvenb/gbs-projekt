@@ -86,7 +86,8 @@ function sourcesPanel() {
 function stubChat(...responses: Response[]) {
   const fetch = vi.fn()
   for (const response of responses) fetch.mockResolvedValueOnce(response)
-  vi.stubGlobal('fetch', fetch)
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => url === '/api/model'
+    ? Promise.resolve(Response.json({ model: 'configured-model' })) : fetch(url, init))
   return fetch
 }
 
@@ -122,6 +123,34 @@ describe('chat', () => {
     vi.unstubAllGlobals()
     vi.mocked(ChatMessage).mockClear()
     vi.restoreAllMocks()
+  })
+
+  it('shows the configured model in the header before a question and falls back safely', async () => {
+    stubChat()
+    const view = render(<App />)
+    expect(await screen.findByText('Aktives Modell: configured-model')).toBeTruthy()
+    expect(screen.getAllByText(/Aktives Modell:/)).toHaveLength(1)
+    view.unmount()
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+    render(<App />)
+    expect(screen.getByText('Aktives Modell: nicht verfügbar')).toBeTruthy()
+  })
+
+  it('combines duration and optional token usage on one muted line', async () => {
+    stubChat(new Response(sseFrame('answer_delta', { text: 'Antwort' }) +
+      sseFrame('usage', { input_tokens: 98793, output_tokens: 3592, llm_calls: 5 }) +
+      sseFrame('metadata', { model: 'historical-model', duration_seconds: 34.1 }) + sseFrame('done', {})))
+    render(<App />)
+    send('Frage')
+    expect(await screen.findByText('34,1 s')).toBeTruthy()
+    expect(screen.queryByText('historical-model')).toBeNull()
+    fireEvent.click(screen.getByText('Einstellungen'))
+    const checkbox = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Token-Verbrauch anzeigen' })
+    fireEvent.click(checkbox)
+    expect(screen.getByText('34,1 s · 98.793 Input-Tokens · 3.592 Output-Tokens · 5 LLM-Aufrufe')).toBeTruthy()
+    expect(screen.queryByText('34,1 s')).toBeNull()
+    fireEvent.click(checkbox)
+    expect(screen.getByText('34,1 s')).toBeTruthy()
   })
 
   describe('persisted chats', () => {
@@ -340,6 +369,31 @@ describe('chat', () => {
       expect(screen.getByRole('status').textContent).toContain('konnte nicht exportiert')
       expect(screen.queryByText('private-detail')).toBeNull()
       expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false)
+    })
+
+    it('restores and exports model and duration for an older chat', async () => {
+      const chats = seed()
+      const saved = { ...chats[0], messages: chats[0].messages.map((message, index) => index === 1
+        ? { ...message, model: 'configured-model', durationSeconds: 12.4 } : message) }
+      chats[0] = saved
+      localStorage.setItem(storageKey, JSON.stringify({ version: 1, chats, activeId: chats[0].id }))
+      const view = render(<App />)
+      expect(screen.getByText('12,4 s')).toBeTruthy()
+      expect(screen.queryByText(/configured-model ·/)).toBeNull()
+      view.unmount()
+      render(<App />)
+      expect(screen.getByText('12,4 s')).toBeTruthy()
+      const create = vi.fn((_blob: Blob) => { void _blob; return 'blob:metadata' })
+      vi.stubGlobal('URL', class extends globalThis.URL { static createObjectURL = create; static revokeObjectURL = vi.fn() })
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+      chatAction('Erster Chat', 'JSON exportieren')
+      const blob = create.mock.calls[0][0]
+      const json = await new Promise<string>((resolve) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result as string)
+        reader.readAsText(blob, 'UTF-8')
+      })
+      expect(JSON.parse(json).chat.messages[1]).toMatchObject({ model: 'configured-model', durationSeconds: 12.4 })
     })
 
     it('restores complete messages, active selection and IDs across reloads', async () => {
@@ -628,6 +682,41 @@ describe('chat', () => {
         abort: () => controller.error(new DOMException('Aborted', 'AbortError')),
       }
     }
+
+    it('keeps metadata on its originating chat and shows elapsed failure time', async () => {
+      let first!: ReadableStreamDefaultController<Uint8Array>
+      let second!: ReadableStreamDefaultController<Uint8Array>
+      stubChat(new Response(new ReadableStream({ start(c) { first = c } })),
+        new Response(new ReadableStream({ start(c) { second = c } })))
+      render(<App />)
+      send('Erste Frage')
+      fireEvent.click(screen.getByRole('button', { name: 'Neuer Chat' }))
+      send('Zweite Frage')
+      await act(async () => {
+        first.enqueue(new TextEncoder().encode(sseFrame('answer_delta', { text: 'Erste Antwort' }) +
+          sseFrame('metadata', { model: 'model-a', duration_seconds: 12.4 }) + sseFrame('done', {})))
+        first.close()
+      })
+      expect(screen.queryByText('12,4 s')).toBeNull()
+      await act(async () => {
+        second.enqueue(new TextEncoder().encode(sseFrame('error', { message: 'Dienstfehler' }) +
+          sseFrame('metadata', { model: 'model-b', duration_seconds: 2.5 }) + sseFrame('done', {})))
+        second.close()
+      })
+      expect(await screen.findByText('2,5 s')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Erste Frage' }))
+      expect(await screen.findByText('12,4 s')).toBeTruthy()
+      expect(screen.queryByText('2,5 s')).toBeNull()
+    })
+
+    it('ignores malformed metadata and hides interrupted duration', async () => {
+      stubChat(new Response(sseFrame('metadata', { model: '', duration_seconds: -1 }) +
+        'event: metadata\ndata: broken\n\n' + sseFrame('error', { message: 'Fehler' }) + sseFrame('done', {})))
+      render(<App />)
+      send('Frage')
+      expect(await screen.findByText('Fehler')).toBeTruthy()
+      expect(screen.queryByText(/ · .* s$/)).toBeNull()
+    })
 
     it('isolates concurrent chats and keeps stable backend session IDs', async () => {
       const first = pendingStream()

@@ -278,3 +278,13 @@ Local Storage und Backend-`SESSION_LOG` werden durch den Export nicht verändert
 
 Eine Synchronisierung zwischen
 mehreren geöffneten Browser-Tabs ist nicht implementiert; der letzte Schreibvorgang gewinnt.
+
+### Modell und Anfragedauer
+
+Der Chatkopf zeigt das aktuell konfigurierte Modell über `GET /api/model`. Der Endpunkt
+liefert ausschließlich die Modell-ID; bei Nichterreichbarkeit erscheint „nicht verfügbar“.
+Die Anzeige ist informativ und ändert kein Modell. Jede Assistentenantwort speichert ihr
+tatsächlich verwendetes Modell weiterhin in Chat-Daten und JSON-Export. Unter der Antwort
+erscheint die gesamte serverseitig gemessene Anfragedauer in Sekunden. Ist die Einstellung
+„Token-Verbrauch anzeigen“ aktiv, stehen Dauer und Token-Zahlen in derselben dezent
+formatierten Zeile. Bei fehlender Dauer erscheint kein geschätzter Wert.

@@ -33,6 +33,11 @@ class ErrorData(BaseModel):
     message: str
 
 
+class RequestMetadata(BaseModel):
+    model: str
+    duration_seconds: float
+
+
 class DoneData(BaseModel):
     pass
 
@@ -45,6 +50,7 @@ StreamEventName = Literal[
     "sources",
     "visualization",
     "usage",
+    "metadata",
     "error",
     "done",
 ]
