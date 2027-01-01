@@ -268,6 +268,9 @@ function App() {
                 visualization: event.data.visualization,
               }
 
+            case 'metadata':
+              return { ...message, model: event.data.model, durationSeconds: event.data.duration_seconds }
+
             case 'usage':
               return { ...message, usage: event.data }
 

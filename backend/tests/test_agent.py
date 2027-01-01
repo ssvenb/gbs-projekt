@@ -172,11 +172,38 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                         if streaming:
                             events = self.parse_stream(response)
                             self.assertIn(("error", {"message": LLM_FAILURE_MESSAGE}), events)
+                            self.assertNotIn("answer_delta", [name for name, _ in events])
+                            self.assertEqual(events[-2][0], "metadata")
                         else:
                             self.assertEqual(response.status_code, 503)
                             self.assertEqual(response.json(), {"detail": LLM_FAILURE_MESSAGE})
 
-    async def request_chat(self, streaming, reply, *, usage_by_round=(), fallback_first_round=False, session_id=None, expected_status=200):
+    async def test_request_metadata_uses_configured_model_and_monotonic_elapsed_time(self):
+        from backend.chat_usage import ChatUsage
+        with patch("backend.chat_usage.time.monotonic", side_effect=[100.0, 112.4]):
+            usage = ChatUsage("streaming", "configured-model")
+            metadata = usage.metadata()
+        self.assertEqual(metadata.model, "configured-model")
+        self.assertAlmostEqual(metadata.duration_seconds, 12.4)
+
+    async def test_success_metadata_matches_model_for_both_endpoints(self):
+        with patch.object(agent.llm, "model", "configured-model"):
+            for streaming in (False, True):
+                self.mcp.call_tool.return_value = CallToolResult(content=[], structured_content={"total": 0})
+                def reply(messages):
+                    if len(messages) == 2:
+                        return tool_turn(tool_call("lookup", "load_records", {}))
+                    return {"content": "Keine Treffer."}
+                response, _ = await self.request_chat(streaming, reply, expected_model="configured-model")
+                metadata = response[-2][1] if streaming else response
+                self.assertEqual(metadata["model"], "configured-model")
+                self.assertGreaterEqual(metadata["duration_seconds"], 0)
+                if streaming:
+                    self.assertEqual([name for name, _ in response].count("metadata"), 1)
+                    self.assertEqual([name for name, _ in response].count("usage"), 1)
+                    self.assertEqual(response[-1], ("done", {}))
+
+    async def request_chat(self, streaming, reply, *, usage_by_round=(), fallback_first_round=False, session_id=None, expected_status=200, expected_model="test-model"):
         requests = []
 
         def respond(request):
@@ -210,15 +237,20 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.mcp.list_tools.assert_awaited_once()
         if not streaming:
             return response.json(), requests
-        return self.parse_stream(response), requests
+        return self.parse_stream(response, expected_model=expected_model), requests
 
-    def parse_stream(self, response):
+    def parse_stream(self, response, *, expected_model="test-model"):
         self.assertIn("text/event-stream", response.headers["content-type"])
         events = []
         for block in response.text.strip().split("\n\n"):
             event, data = block.splitlines()
             events.append((event.removeprefix("event: "), json.loads(data.removeprefix("data: "))))
         self.assertEqual(events[-1], ("done", {}))
+        metadata = [data for event, data in events if event == "metadata"]
+        self.assertEqual(len(metadata), 1)
+        self.assertEqual(events[-2], ("metadata", metadata[0]))
+        self.assertEqual(metadata[0]["model"], expected_model)
+        self.assertGreaterEqual(metadata[0]["duration_seconds"], 0)
         return events
 
     def assert_answer(self, streaming, response, answer, sources=None, visualization=None):
@@ -238,8 +270,10 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 [expected_visualization],
             )
         else:
-            self.assertEqual(set(response), {"answer", "sources", "visualization", "usage"})
-            self.assertEqual({key: value for key, value in response.items() if key != "usage"}, {
+            self.assertEqual(set(response), {"answer", "sources", "visualization", "usage", "model", "duration_seconds"})
+            self.assertEqual(response["model"], "test-model")
+            self.assertGreaterEqual(response["duration_seconds"], 0)
+            self.assertEqual({key: value for key, value in response.items() if key not in ("usage", "model", "duration_seconds")}, {
                 "answer": answer, "sources": expected_sources, "visualization": expected_visualization,
             })
 
@@ -247,7 +281,9 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         expected = {"input_tokens": input_tokens, "output_tokens": output_tokens, "llm_calls": llm_calls}
         if streaming:
             self.assertEqual([data for event, data in response if event == "usage"], [expected])
-            self.assertEqual(response[-2:], [("usage", expected), ("done", {})])
+            self.assertEqual(response[-3], ("usage", expected))
+            self.assertEqual(response[-2][0], "metadata")
+            self.assertEqual(response[-1], ("done", {}))
         else:
             self.assertEqual(response["usage"], expected)
 
@@ -348,7 +384,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 if streaming:
                     self.assertEqual([event for event, _ in response], [
                         "tool_start", "tool_end", "tool_start", "tool_end", "answer_delta", "sources",
-                        "visualization", "usage", "done",
+                        "visualization", "usage", "metadata", "done",
                     ])
 
     async def test_missing_and_empty_evidence_produces_unverified_answer(self):
@@ -404,6 +440,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(response, [
                         ("error", {"message": INVALID_TOOL_CALL_MESSAGE}),
                         ("visualization", {"visualization": {"map": [], "timeline": []}}),
+                        ("metadata", response[-2][1]),
                         ("done", {}),
                     ])
                 else:
@@ -534,7 +571,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             events, _ = await self.request_chat(True, reply)
 
         self.assertEqual(events[0], ("error", {"message": "Der KI-Dienst ist derzeit nicht verfügbar. Bitte versuche es später erneut."}))
-        self.assertEqual([event for event, _ in events], ["error", "visualization", "done"])
+        self.assertEqual([event for event, _ in events], ["error", "visualization", "metadata", "done"])
         self.assert_usage(logs.records, True, [(13, "unknown", "unknown", 1)],
                           (13, "unknown", "unknown"), outcome="failed")
 
@@ -750,8 +787,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     # A rejected draft gets one correction attempt.
                     self.assertEqual(len(requests), 2 if accepted else 3)
                     if streaming:
-                        self.assertEqual([event for event, _ in response[-5:]], [
-                            "answer_delta", "sources", "visualization", "usage", "done",
+                        self.assertEqual([event for event, _ in response[-6:]], [
+                            "answer_delta", "sources", "visualization", "usage", "metadata", "done",
                         ])
 
     async def test_unsupported_citation_is_corrected_before_publishing(self):
@@ -942,7 +979,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn("private-secret", json.dumps(response))
                     self.assertIn("returned no tools" if failure is None else "discovery failed", diagnostics.output[0])
                     if streaming:
-                        self.assertEqual([event for event, _ in response], ["error", "visualization", "done"])
+                        self.assertEqual([event for event, _ in response], ["error", "visualization", "metadata", "done"])
                         self.assertEqual(response[0], ("error", {"message": MCP_FAILURE_MESSAGE}))
                     else:
                         self.assertEqual(response, {"detail": MCP_FAILURE_MESSAGE})
@@ -967,6 +1004,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 if streaming:
                     self.assertIn(("tool_end", {"id": "failed", "status": "error"}), response)
                     self.assertIn(("error", {"message": MCP_FAILURE_MESSAGE}), response)
+                    self.assertEqual(response[-2][0], "metadata")
+                    self.assertNotIn("answer_delta", [name for name, _ in response])
                 else:
                     self.assertEqual(response, {"detail": MCP_FAILURE_MESSAGE})
 
@@ -1027,10 +1066,10 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 if streaming:
                     self.assertNotIn("answer_delta", [event for event, _ in response])
                     self.assertNotIn("usage", [event for event, _ in response])
-                    event, data = response[-3]
+                    event, data = response[-4]
                     self.assertEqual(event, "error")
                     answer = data["message"]
-                    self.assertEqual(response[-2], ("visualization", {"visualization": {"map": [], "timeline": []}}))
+                    self.assertEqual(response[-3], ("visualization", {"visualization": {"map": [], "timeline": []}}))
                 else:
                     answer = response["answer"]
                     self.assertEqual(response["sources"], [])
@@ -1223,6 +1262,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(question["answer"], answer)
             self.assertEqual(question["reasoning"], "Quelle zitieren.")
             self.assertEqual(question["model"], "test-model")
+            self.assertGreaterEqual(question["duration_s"], 0)
             self.assertEqual(question["outcome"], "completed")
             self.assertEqual(question["tool_calls"], [
                 {"name": "load_records", "arguments": {"heft": "4"}, "status": "success",

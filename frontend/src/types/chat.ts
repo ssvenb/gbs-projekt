@@ -19,6 +19,8 @@ export type Message = {
   visualization?: Visualization
   isStreaming?: boolean
   completionStatus?: 'completed' | 'failed'
+  model?: string
+  durationSeconds?: number
   usage?: TokenUsage
 }
 

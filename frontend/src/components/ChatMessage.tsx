@@ -81,6 +81,10 @@ export function ChatMessage({ message, showTokenUsage, onSelectSource, onSelectM
           {hasTimeline && <button type="button" className="source-link" onClick={onSelectTimeline}>Zeitleiste anzeigen</button>}
         </div>
       )}
+      {isAssistant && !message.isStreaming && message.model?.trim() && typeof message.durationSeconds === 'number' &&
+        Number.isFinite(message.durationSeconds) && message.durationSeconds >= 0 && (
+        <p className="message-token-usage">{message.model} · {new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(message.durationSeconds)} s</p>
+      )}
       {canShowUsage && message.usage && (
         <p className="message-token-usage">{formatTokenUsage(message.usage)}</p>
       )}
