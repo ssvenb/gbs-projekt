@@ -36,7 +36,7 @@ export function useChatPersistence(snapshot: ChatSnapshot, disabled: boolean, wa
     latest.current = snapshot
     dirty.current = true
     // Creation, selection, deletion, and request completion bypass the streaming interval.
-    const boundary = JSON.stringify([snapshot.activeId, snapshot.chats.map((c) => [c.id, c.isLoading,
+    const boundary = JSON.stringify([snapshot.activeId, snapshot.chats.map((c) => [c.id, c.title, c.titleOrigin, c.isLoading,
       c.messages.at(-1)?.completionStatus])])
     if (boundary !== previousBoundary.current && !stopped.current) {
       previousBoundary.current = boundary

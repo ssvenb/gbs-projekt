@@ -48,7 +48,7 @@ const message = object({
   activities: optional(array(object({ id: text, toolName: text, description: optional(text), status: choices('running', 'success', 'error') }))),
   usage: optional(object({ input_tokens: nullable(count), output_tokens: nullable(count), llm_calls: count })),
 })
-const chat = object({ id, sessionId: id, title: text, createdAt: date, updatedAt: date, messages: array(message), isLoading: bool })
+const chat = object({ id, sessionId: id, title: text, titleOrigin: optional(choices('provisional', 'automatic', 'manual')), createdAt: date, updatedAt: date, messages: array(message), isLoading: bool })
 
 export function restoreChats(): { snapshot: ChatSnapshot | null; warning: string | null; disabled: boolean } {
   let raw: string | null

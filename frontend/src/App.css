@@ -796,3 +796,7 @@ button.source-link {
 .chat-list-row { display: flex; align-items: center; }
 .chat-delete { width: auto; font-size: 12px; }
 .storage-warning { margin: 0; padding: 8px 14px; background: #fff3cd; color: #664d03; font-size: 14px; }
+
+.chat-list-entry { margin-bottom: 8px; }
+.chat-rename input { width: 100%; box-sizing: border-box; }
+.chat-rename label { display: block; }

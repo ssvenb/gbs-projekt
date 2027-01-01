@@ -137,6 +137,122 @@ describe('chat', () => {
     function snapshot() { return JSON.parse(localStorage.getItem(storageKey)!) }
     afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
 
+    it('generates and persists a short title only after a successful response', async () => {
+      let controller!: ReadableStreamDefaultController<Uint8Array>
+      const fetch = stubChat(new Response(new ReadableStream({ start(c) { controller = c } })))
+      render(<App />)
+      send('Bitte erkläre mir die Regesten Friedrichs III.?')
+      expect(screen.queryByRole('button', { name: 'die Regesten Friedrichs III' })).toBeNull()
+      await act(async () => {
+        controller.enqueue(new TextEncoder().encode(sseFrame('answer_delta', { text: 'Eine Erklärung.' }) + sseFrame('done', {})))
+        controller.close()
+      })
+      expect(await screen.findByRole('button', { name: 'die Regesten Friedrichs III' })).toBeTruthy()
+      await waitFor(() => expect(snapshot().chats[0].titleOrigin).toBe('automatic'))
+      expect(snapshot().chats[0].title).toBe('die Regesten Friedrichs III')
+      expect(fetch).toHaveBeenCalledOnce()
+    })
+
+    it('keeps the provisional fallback when the initial response fails', async () => {
+      stubChat(new Response(sseFrame('error', { message: 'Dienstfehler' }) + sseFrame('done', {})))
+      render(<App />)
+      send('Bitte erkläre mir Regesten?')
+      await screen.findByText('Dienstfehler')
+      await waitFor(() => expect(snapshot().chats[0].isLoading).toBe(false))
+      expect(snapshot().chats[0].title).toBe('Bitte erkläre mir Regesten?')
+      expect(snapshot().chats[0].titleOrigin).toBe('provisional')
+    })
+
+    it('never overwrites a manual title, including during streaming and after reload', async () => {
+      let controller!: ReadableStreamDefaultController<Uint8Array>
+      stubChat(new Response(new ReadableStream({ start(c) { controller = c } })), stream('Zweite Antwort', []))
+      const view = render(<App />)
+      send('Bitte erkläre mir Regesten?')
+      fireEvent.click(screen.getByRole('button', { name: 'Chat umbenennen: Bitte erkläre mir Regesten?' }))
+      fireEvent.change(screen.getByRole('textbox', { name: 'Chat-Titel' }), { target: { value: '  Meine   Recherche  ' } })
+      fireEvent.submit(screen.getByRole('button', { name: 'Speichern' }).closest('form')!)
+      expect(screen.getByRole('button', { name: 'Meine Recherche …' })).toBeTruthy()
+      await act(async () => {
+        controller.enqueue(new TextEncoder().encode(sseFrame('answer_delta', { text: 'Erste Antwort' }) + sseFrame('done', {})))
+        controller.close()
+      })
+      await waitFor(() => expect(snapshot().chats[0].titleOrigin).toBe('manual'))
+      expect(snapshot().chats[0].title).toBe('Meine Recherche')
+      view.unmount()
+      render(<App />)
+      expect(screen.getByRole('button', { name: 'Meine Recherche' })).toBeTruthy()
+      send('Nächste Frage')
+      await screen.findByText('Zweite Antwort')
+      expect(screen.getByRole('button', { name: 'Meine Recherche' })).toBeTruthy()
+    })
+
+    it('rejects empty rename input and supports keyboard cancellation', () => {
+      seed()
+      render(<App />)
+      fireEvent.click(screen.getByRole('button', { name: 'Chat umbenennen: Erster Chat' }))
+      const input = screen.getByRole('textbox', { name: 'Chat-Titel' })
+      expect(input.getAttribute('maxlength')).toBe('60')
+      fireEvent.change(input, { target: { value: '   ' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      expect(screen.getByRole('alert').textContent).toBe('Bitte gib einen Titel ein.')
+      expect(input.getAttribute('aria-invalid')).toBe('true')
+      expect(screen.getByRole('button', { name: 'Erster Chat' })).toBeTruthy()
+      fireEvent.keyDown(input, { key: 'Escape' })
+      expect(screen.queryByRole('textbox', { name: 'Chat-Titel' })).toBeNull()
+    })
+
+    it('exports the complete selected chat as UTF-8 JSON with a safe filename and no unknown fields', async () => {
+      const chats = seed()
+      const exported = { ...chats[0], title: '../../Recherche: ä/ß', apiKey: 'secret-top',
+        messages: chats[0].messages.map((m) => ({ ...m, diagnostics: 'secret-diagnostic' })) }
+      localStorage.setItem(storageKey, JSON.stringify({ version: 1, chats: [exported, chats[1]], activeId: chats[1].id }))
+      const create = vi.fn((_blob: Blob) => { void _blob; return 'blob:chat-download' })
+      const revoke = vi.fn()
+      vi.stubGlobal('URL', class extends globalThis.URL {
+        static createObjectURL = create
+        static revokeObjectURL = revoke
+      })
+      let filename = ''
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        filename = this.download
+        expect(this.href).toBe('blob:chat-download')
+      })
+      render(<App />)
+      fireEvent.click(screen.getByRole('button', { name: 'Chat exportieren: ../../Recherche: ä/ß' }))
+      expect(click).toHaveBeenCalledOnce()
+      const blob = create.mock.calls[0][0] as unknown as Blob
+      expect(blob.type).toBe('application/json;charset=utf-8')
+      const raw = await new Promise<string>((resolve) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result as string)
+        reader.readAsText(blob, 'UTF-8')
+      })
+      const data = JSON.parse(raw)
+      expect(data.chat.title).toBe(exported.title)
+      expect(data.chat.session_id).toBe(chats[0].sessionId)
+      expect(data.chat.createdAt).toBe(chats[0].createdAt)
+      expect(data.chat.updatedAt).toBe(chats[0].updatedAt)
+      expect(data.chat.messages).toEqual(chats[0].messages)
+      expect(raw).not.toContain('secret-top')
+      expect(raw).not.toContain('secret-diagnostic')
+      expect(raw).not.toContain('Zweiter Chat')
+      expect(filename).toMatch(/^regesta-chat-[A-Za-z0-9-]+\.json$/)
+      expect(document.querySelector('a[download]')).toBeNull()
+      await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:chat-download'), { timeout: 2000 })
+    })
+
+    it('shows a safe non-blocking export error when downloads fail', () => {
+      seed()
+      vi.stubGlobal('URL', class extends globalThis.URL {
+        static createObjectURL(): string { throw new Error('private-detail') }
+      })
+      render(<App />)
+      fireEvent.click(screen.getByRole('button', { name: 'Chat exportieren: Erster Chat' }))
+      expect(screen.getByRole('status').textContent).toContain('konnte nicht exportiert')
+      expect(screen.queryByText('private-detail')).toBeNull()
+      expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false)
+    })
+
     it('restores complete messages, active selection and IDs across reloads', async () => {
       const chats = seed()
       let view = render(<App />)

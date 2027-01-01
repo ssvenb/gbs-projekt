@@ -11,6 +11,8 @@ import type { VisualizationView } from './types/view'
 import { streamChatMessage } from './services/chatApi'
 import { restoreChats } from './services/chatStorage'
 import { useChatPersistence } from './services/useChatPersistence'
+import { automaticChatTitle, normalizeChatTitle, MAX_CHAT_TITLE_LENGTH } from './services/chatTitles'
+import { exportChat } from './services/chatExport'
 import './App.css'
 
 const initialMessages: Message[] = [
@@ -36,7 +38,7 @@ function readTokenUsagePreference() {
 
 function createChat(): ChatSession {
   const now = new Date().toISOString()
-  return { id: crypto.randomUUID(), sessionId: crypto.randomUUID(), title: 'Neuer Chat',
+  return { id: crypto.randomUUID(), sessionId: crypto.randomUUID(), title: 'Neuer Chat', titleOrigin: 'provisional',
     createdAt: now, updatedAt: now, messages: [...initialMessages], isLoading: false }
 }
 
@@ -45,6 +47,10 @@ function App() {
   const [chats, setChats] = useState<ChatSession[]>(() => restored.snapshot?.chats ?? [createChat()])
   const [selectedId, setSelectedId] = useState<string | null>(restored.snapshot?.activeId ?? null)
   const [storageWarning, setStorageWarning] = useState(restored.warning)
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [titleDraft, setTitleDraft] = useState('')
+  const [titleError, setTitleError] = useState('')
+  const [exportError, setExportError] = useState('')
   const activeChat = chats.find((chat) => chat.id === selectedId) ?? chats[0]
   useChatPersistence({ version: 1, chats, activeId: activeChat.id }, restored.disabled, setStorageWarning)
   const { messages, isLoading } = activeChat
@@ -139,6 +145,20 @@ function App() {
     selectChat(chat.id)
   }
 
+  function renameChat(id: string) {
+    const title = normalizeChatTitle(titleDraft)
+    if (!title) { setTitleError('Bitte gib einen Titel ein.'); return }
+    setChats((previous) => previous.map((chat) => chat.id === id
+      ? { ...chat, title, titleOrigin: 'manual', updatedAt: new Date().toISOString() } : chat))
+    setRenamingId(null)
+    setTitleError('')
+  }
+
+  function downloadChat(chat: ChatSession) {
+    try { exportChat(chat); setExportError('') }
+    catch { setExportError('Der Chat konnte nicht exportiert werden. Bitte versuche es erneut.') }
+  }
+
   function deleteChat(id: string) {
     const chat = chats.find((item) => item.id === id)
     if (!chat || !window.confirm(`Chat „${chat.title}“ wirklich löschen?`)) return
@@ -162,8 +182,8 @@ function App() {
       setChats((previous) => previous.map((chat) => chat.id === chatId
         ? { ...chat, isLoading: loading } : chat))
     }
-    setChats((previous) => previous.map((chat) => chat.id === chatId && !chat.messages.some((message) => message.role === 'user')
-      ? { ...chat, title: question.trim().replace(/\s+/g, ' ').slice(0, 60) || 'Neuer Chat' } : chat))
+    setChats((previous) => previous.map((chat) => chat.id === chatId && chat.titleOrigin !== 'manual' && !chat.messages.some((message) => message.role === 'user')
+      ? { ...chat, title: normalizeChatTitle(question) || 'Neuer Chat' } : chat))
     followLatest.current = true
     setIsAtBottom(true)
     setIsLoading(true)
@@ -307,6 +327,12 @@ function App() {
         )
       )
 
+      setChats((previous) => previous.map((chat) => {
+        if (chat.id !== chatId || chat.titleOrigin === 'manual' || chat.titleOrigin === 'automatic') return chat
+        const firstSuccess = chat.messages.find((message) => message.role === 'assistant' && message.completionStatus === 'completed')
+        if (firstSuccess?.id !== assistantId) return chat
+        return { ...chat, title: automaticChatTitle(chat.messages.find((message) => message.role === 'user')?.content ?? ''), titleOrigin: 'automatic' }
+      }))
       requestInProgress.current.delete(chatId)
       setIsLoading(false)
     }
@@ -320,7 +346,8 @@ function App() {
         <button type="button" className="nav-item" onClick={newChat}>Neuer Chat</button>
         <nav aria-label="Chats">
           {chats.map((chat) => (
-            <div key={chat.id} className="chat-list-row">
+            <div key={chat.id} className="chat-list-entry">
+            <div className="chat-list-row">
             <button type="button" className={`nav-item${chat.id === activeChat.id ? ' active' : ''}`}
               aria-current={chat.id === activeChat.id ? 'page' : undefined}
               onClick={() => selectChat(chat.id)}>
@@ -329,8 +356,28 @@ function App() {
             <button type="button" className="nav-item chat-delete" aria-label={`Chat löschen: ${chat.title}`}
               onClick={() => deleteChat(chat.id)}>Löschen</button>
             </div>
+            <div className="chat-list-row">
+              <button type="button" className="nav-item chat-delete" aria-label={`Chat umbenennen: ${chat.title}`}
+                onClick={() => { setRenamingId(chat.id); setTitleDraft(chat.title); setTitleError('') }}>Umbenennen</button>
+              <button type="button" className="nav-item chat-delete" aria-label={`Chat exportieren: ${chat.title}`}
+                onClick={() => downloadChat(chat)}>JSON exportieren</button>
+            </div>
+            {renamingId === chat.id && (
+              <form className="chat-rename" onSubmit={(event) => { event.preventDefault(); renameChat(chat.id) }}
+                onKeyDown={(event) => { if (event.key === 'Escape') setRenamingId(null) }}>
+                <label htmlFor={`title-${chat.id}`}>Chat-Titel</label>
+                <input autoFocus id={`title-${chat.id}`} value={titleDraft} maxLength={MAX_CHAT_TITLE_LENGTH}
+                  aria-invalid={Boolean(titleError)} aria-describedby={titleError ? 'title-error' : undefined}
+                  onChange={(event) => { setTitleDraft(event.target.value); setTitleError('') }} />
+                {titleError && <p id="title-error" role="alert">{titleError}</p>}
+                <button type="submit">Speichern</button>
+                <button type="button" onClick={() => setRenamingId(null)}>Abbrechen</button>
+              </form>
+            )}
+            </div>
           ))}
         </nav>
+        {exportError && <p role="status">{exportError}</p>}
       </aside>
 
       <main className="workspace">

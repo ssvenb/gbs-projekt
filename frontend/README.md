@@ -228,10 +228,10 @@ Die einzelnen Visualisierungen werden als eigenständige React-Komponenten imple
 
 Leaflet und React Leaflet sind für die Karte integriert, Recharts für die Zeitleiste. Cytoscape.js ist für das Personennetzwerk vorgesehen.
 
-### Chat-Sitzungen (Issue #143, Stage 1 und 2)
+### Chat-Sitzungen (Issue #143, Stage 1 bis 3)
 
 „Neuer Chat“ legt eine Unterhaltung mit eigenen IDs, Zeitstempeln und Nachrichten an.
-Der Titel stammt aus der ersten Frage. Die `session_id` bleibt für alle Requests dieser
+Der vorläufige Titel stammt aus der ersten Frage. Nach der ersten erfolgreich abgeschlossenen Antwort wird daraus deterministisch ein kurzer Titel erzeugt (maximal 60 Zeichen, ohne weiteren LLM-Aufruf). Fehlgeschlagene Anfragen behalten den vorläufigen Titel. Die `session_id` bleibt für alle Requests dieser
 Unterhaltung gleich; unterschiedliche Chats verwenden unterschiedliche IDs.
 Chats und die aktive Chat-ID werden als versionierter Snapshot unter
 `regesta-chatbot.chats.v1` im Local Storage des Browsers gespeichert. Das ist unabhängig
@@ -240,7 +240,7 @@ IDs, Titel, Zeitstempel und vollständige Nachrichten einschließlich Quellen, Z
 Visualisierungen, Reasoning, Aktivitäten, Token-Verbrauch und Fehlerstatus bleiben erhalten.
 
 Während Streams laufen, wird höchstens einmal pro Sekunde ein Zwischenstand serialisiert.
-Erstellung, Auswahl, Löschen und Statuswechsel einer Anfrage lösen zusätzlich eine Speicherung
+Erstellung, Auswahl, Umbenennen, Löschen und Statuswechsel einer Anfrage lösen zusätzlich eine Speicherung
 im nächsten Event-Loop-Durchlauf aus. `pagehide` und das Aushängen der App speichern noch offene
 Änderungen. Bei einem abrupten Browserabbruch kann der letzte Zwischenstand fehlen.
 Nach dem Neuladen werden laufende Antworten als fehlgeschlagen und laufende Aktivitäten als
@@ -260,5 +260,20 @@ Nachricht. Beim Wechsel wird die Detailauswahl zurückgesetzt; der Eingabeentwur
 „Löschen“ verlangt eine Bestätigung. Beim Löschen des aktiven Chats wird ein vorhandener
 Chat gewählt oder ein neuer leerer Chat angelegt. Bereits gestartete Requests können noch
 enden; ihre Updates können gelöschte Chats nicht wiederherstellen.
-Titelbearbeitung und JSON-Export gehören erst zu Stage 3. Eine Synchronisierung zwischen
+„Umbenennen“ öffnet ein beschriftetes Formular. Enter speichert, Escape oder „Abbrechen“
+verwirft die Eingabe. Leere Titel sind ungültig; Leerraum wird normalisiert. Manuelle Titel
+werden sofort angezeigt und gespeichert und niemals automatisch überschrieben. Ältere
+Snapshots ohne Titelherkunft bleiben lesbar.
+
+„JSON exportieren“ lädt genau den gewählten Chat mit allen Nachrichten und deren Metadaten
+als UTF-8-JSON herunter, auch wenn gerade ein anderer Chat angezeigt wird. Die Datei enthält
+`version: 1` und `chat`, einschließlich `session_id`, Zeitstempeln, Quellen/Zitatmarkierungen,
+Karte/Zeitleiste, Reasoning, Aktivitäten, Token-Verbrauch und Abschlussstatus. Ein laufender
+Chat wird als momentaner Zwischenstand exportiert. Modellmetadaten stehen dem aktuellen
+Frontend-Vertrag nicht zur Verfügung und werden nicht erfunden. Nur bekannte Frontend-Felder
+werden exportiert, keine Umgebungsvariablen oder Backend-Diagnostik. Texte der Unterhaltung
+bleiben unverändert. Der Dateiname verwendet die Chat-ID statt des frei gewählten Titels.
+Local Storage und Backend-`SESSION_LOG` werden durch den Export nicht verändert.
+
+Eine Synchronisierung zwischen
 mehreren geöffneten Browser-Tabs ist nicht implementiert; der letzte Schreibvorgang gewinnt.
