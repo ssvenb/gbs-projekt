@@ -8,6 +8,7 @@
 /* Sidebar */
 .sidebar {
   width: 210px;
+  overflow-y: auto;
   flex-shrink: 0;
   padding: 20px 14px;
   background: #142d50;
@@ -28,6 +29,7 @@
   color: white;
   text-align: left;
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 
 .nav-item.active {
@@ -763,8 +765,12 @@ button.source-link {
 }
 
 @media (max-width: 640px) {
+  .app { flex-direction: column; }
+
   .sidebar {
-    display: none;
+    width: auto;
+    max-height: 160px;
+    flex-shrink: 0;
   }
 
   .chat-header,

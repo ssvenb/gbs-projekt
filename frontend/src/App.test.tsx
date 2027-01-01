@@ -245,6 +245,59 @@ describe('chat', () => {
       }
     }
 
+    it('isolates concurrent chats and keeps stable backend session IDs', async () => {
+      const first = pendingStream()
+      const second = pendingStream()
+      const fetch = stubChat(first.response, second.response, stream('Weitere Antwort', []))
+      render(<App />)
+      send('Erste Unterhaltung')
+      const firstSession = JSON.parse(fetch.mock.calls[0][1].body).session_id
+      expect(firstSession).toMatch(/^[0-9a-f-]{36}$/)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Neuer Chat' }))
+      expect(screen.queryByText('Erste Unterhaltung', { selector: '.chat-messages *' })).toBeNull()
+      expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false)
+      send('Zweite Unterhaltung')
+      const secondSession = JSON.parse(fetch.mock.calls[1][1].body).session_id
+      expect(secondSession).not.toBe(firstSession)
+
+      await act(async () => {
+        first.write(sseFrame('reasoning_delta', { text: 'Erste Überlegung' }) +
+          sseFrame('tool_start', { id: 'tool-first', name: 'search_regesta' }) +
+          sseFrame('tool_end', { id: 'tool-first', status: 'success' }) +
+          sseFrame('sources', { sources: [source(FIRST)] }) +
+          sseFrame('visualization', { visualization: { map: [], timeline: [] } }) +
+          sseFrame('usage', usage) + sseFrame('answer_delta', { text: 'Erste Antwort' }) + sseFrame('done', {}))
+        first.close()
+      })
+      expect(screen.queryByText('Erste Antwort')).toBeNull()
+      expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(true)
+      fireEvent.click(screen.getByRole('button', { name: 'Erste Unterhaltung' }))
+      expect(await screen.findByText('Erste Antwort')).toBeTruthy()
+      expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false)
+      const firstMessage = vi.mocked(ChatMessage).mock.calls.map(([props]) => props.message)
+        .findLast((message) => message.content === 'Erste Antwort')!
+      expect(firstMessage.sources?.[0].identifier).toBe(FIRST)
+      expect(firstMessage.reasoning).toBe('Erste Überlegung')
+      expect(firstMessage.activities?.[0].status).toBe('success')
+      expect(firstMessage.usage).toEqual(usage)
+      expect(firstMessage.visualization).toEqual({ map: [], timeline: [] })
+      expect(firstMessage.completionStatus).toBe('completed')
+
+      await act(async () => {
+        second.write(sseFrame('error', { message: 'Der Regestendienst ist derzeit nicht verfügbar.' }) + sseFrame('done', {}))
+        second.close()
+      })
+      expect(screen.queryByText('Der Regestendienst ist derzeit nicht verfügbar.')).toBeNull()
+      send('Weitere Frage')
+      await screen.findByText('Weitere Antwort')
+      expect(JSON.parse(fetch.mock.calls[2][1].body).session_id).toBe(firstSession)
+      fireEvent.click(screen.getByRole('button', { name: 'Zweite Unterhaltung' }))
+      expect(await screen.findByText('Der Regestendienst ist derzeit nicht verfügbar.')).toBeTruthy()
+      expect(screen.queryByText('Erste Antwort')).toBeNull()
+      expect(screen.queryByText('Weitere Antwort')).toBeNull()
+    })
+
     async function waitForChatToFinish() {
       await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false))
     }

@@ -227,3 +227,17 @@ Für die Steckbrief- und Quellenansicht werden React und CSS ohne zusätzliche V
 Die einzelnen Visualisierungen werden als eigenständige React-Komponenten implementiert. Die zugrunde liegenden Datenmodelle bleiben unabhängig von den verwendeten Bibliotheken. Dadurch können einzelne Bibliotheken bei Bedarf ausgetauscht werden, ohne die Backend-Schnittstellen oder die übrige Anwendungsstruktur grundlegend verändern zu müssen.
 
 Leaflet und React Leaflet sind für die Karte integriert, Recharts für die Zeitleiste. Cytoscape.js ist für das Personennetzwerk vorgesehen.
+
+### Chat-Sitzungen (Issue #143, Stage 1)
+
+„Neuer Chat“ legt eine Unterhaltung mit eigenen IDs, Zeitstempeln und Nachrichten an.
+Der Titel stammt aus der ersten Frage. Die `session_id` bleibt für alle Requests dieser
+Unterhaltung gleich; unterschiedliche Chats verwenden unterschiedliche IDs.
+Chats bleiben ausschließlich im Arbeitsspeicher und gehen beim Neuladen verloren.
+
+Streams laufen beim Wechsel im Hintergrund weiter. Jeder Request bindet seine Updates
+an die ursprüngliche Chat-ID und Assistant-Nachrichten-ID, einschließlich Fehlern und
+Abschluss. Pro Chat läuft höchstens ein Request; andere Chats bleiben benutzbar.
+Quellen, Visualisierungen, Tool-Aktivitäten und Token-Verbrauch bleiben Teil der jeweiligen
+Nachricht. Beim Wechsel wird die Detailauswahl zurückgesetzt; der Eingabeentwurf wird verworfen.
+Löschen, Titelbearbeitung, Persistenz und JSON-Export sind nicht Teil dieser Stufe.

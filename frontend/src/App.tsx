@@ -4,7 +4,7 @@ import { ChatMessage } from './components/ChatMessage'
 import { ChatInput } from './components/ChatInput'
 import { ChatSettings } from './components/ChatSettings'
 import { VisualizationPanel } from './components/visualizations/VisualizationPanel'
-import type { Message } from './types/chat'
+import type { ChatSession, Message } from './types/chat'
 import type { SourceSelection } from './types/source'
 import type { StreamEvent } from './types/stream'
 import type { VisualizationView } from './types/view'
@@ -32,9 +32,17 @@ function readTokenUsagePreference() {
   }
 }
 
+function createChat(): ChatSession {
+  const now = new Date().toISOString()
+  return { id: crypto.randomUUID(), sessionId: crypto.randomUUID(), title: 'Neuer Chat',
+    createdAt: now, updatedAt: now, messages: [...initialMessages], isLoading: false }
+}
+
 function App() {
-  const [messages, setMessages] = useState<Message[]>(initialMessages)
-  const [isLoading, setIsLoading] = useState(false)
+  const [chats, setChats] = useState<ChatSession[]>(() => [createChat()])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const activeChat = chats.find((chat) => chat.id === selectedId) ?? chats[0]
+  const { messages, isLoading } = activeChat
   const [showTokenUsage, setShowTokenUsage] = useState(readTokenUsagePreference)
   const [activeView, setActiveView] = useState<VisualizationView>('map')
   const [sourceSelection, setSourceSelection] = useState<SourceSelection | null>(null)
@@ -74,7 +82,7 @@ function App() {
   }
 
   const chatMessagesRef = useRef<HTMLElement | null>(null)
-  const requestInProgress = useRef(false)
+  const requestInProgress = useRef(new Set<string>())
   const followLatest = useRef(true)
   const lastScrollTop = useRef(0)
 
@@ -109,10 +117,38 @@ function App() {
     if (followLatest.current) scrollToEnd()
   }, [messages, isLoading])
 
-  async function handleSend(question: string) {
-    if (requestInProgress.current) return
+  function selectChat(id: string) {
+    setSelectedId(id)
+    setSourceSelection(null)
+    setMapMessageId(null)
+    setTimelineMessageId(null)
+    setActiveView('map')
+    followLatest.current = true
+    lastScrollTop.current = 0
+    setIsAtBottom(true)
+  }
 
-    requestInProgress.current = true
+  function newChat() {
+    const chat = createChat()
+    setChats((previous) => [...previous, chat])
+    selectChat(chat.id)
+  }
+
+  async function handleSend(question: string) {
+    const chatId = activeChat.id
+    if (requestInProgress.current.has(chatId)) return
+    requestInProgress.current.add(chatId)
+    // Capture the originating chat for every event and finalizer, even after switching.
+    function setMessages(update: (previous: Message[]) => Message[]) {
+      setChats((previous) => previous.map((chat) => chat.id === chatId
+        ? { ...chat, messages: update(chat.messages), updatedAt: new Date().toISOString() } : chat))
+    }
+    function setIsLoading(loading: boolean) {
+      setChats((previous) => previous.map((chat) => chat.id === chatId
+        ? { ...chat, isLoading: loading } : chat))
+    }
+    setChats((previous) => previous.map((chat) => chat.id === chatId && !chat.messages.some((message) => message.role === 'user')
+      ? { ...chat, title: question.trim().replace(/\s+/g, ' ').slice(0, 60) || 'Neuer Chat' } : chat))
     followLatest.current = true
     setIsAtBottom(true)
     setIsLoading(true)
@@ -229,7 +265,7 @@ function App() {
     }
 
     try {
-      await streamChatMessage(question, handleEvent)
+      await streamChatMessage(question, activeChat.sessionId, handleEvent)
     } catch (error) {
       console.error('Streaming request failed:', error)
 
@@ -256,7 +292,7 @@ function App() {
         )
       )
 
-      requestInProgress.current = false
+      requestInProgress.current.delete(chatId)
       setIsLoading(false)
     }
   }
@@ -266,10 +302,15 @@ function App() {
       <aside className="sidebar">
         <h2>Regesta Chatbot</h2>
 
-        <nav>
-          <button type="button" className="nav-item active">
-            Chat
-          </button>
+        <button type="button" className="nav-item" onClick={newChat}>Neuer Chat</button>
+        <nav aria-label="Chats">
+          {chats.map((chat) => (
+            <button key={chat.id} type="button" className={`nav-item${chat.id === activeChat.id ? ' active' : ''}`}
+              aria-current={chat.id === activeChat.id ? 'page' : undefined}
+              onClick={() => selectChat(chat.id)}>
+              {chat.title}{chat.isLoading ? ' …' : ''}
+            </button>
+          ))}
         </nav>
       </aside>
 
@@ -308,10 +349,11 @@ function App() {
             </button>
           )}
 
-          <ChatInput onSend={handleSend} disabled={isLoading} />
+          <ChatInput key={activeChat.id} onSend={handleSend} disabled={isLoading} />
         </section>
 
         <VisualizationPanel
+          key={activeChat.id}
           activeView={activeView}
           onViewChange={setActiveView}
           sources={sourceMessage?.sources ?? []}
