@@ -298,3 +298,17 @@ gleichen normalisierten Argumenten werden ab dem zweiten Aufruf als „Wiederhol
 unterschiedliche Argumente bleiben eigenständige Aufrufe. Ältere gespeicherte Aktivitäten
 ohne Details zeigen „Nicht verfügbar“. Der Backend-Session-Trace behält weiterhin den
 vollständigen Tool-Inhalt; SSE sendet nur begrenzte Zusammenfassungen.
+
+### Chronologische Agent-Schritte und Antworten kopieren
+
+Der Stream sendet vor jeder LLM-Runde `round_start` mit einer fortlaufenden Rundennummer.
+Reasoning-Fragmente und Tool-Aufrufe werden in Empfangsreihenfolge dieser Runde
+zugeordnet. Ein Schritt ohne Reasoning zeigt seine Tool-Aufrufe trotzdem. Nach Abschluss
+oder Fehler klappen die Schritte ein; während des Streams bleibt der aktuelle Schritt
+offen. Die Details jedes Tools bleiben separat aufklappbar. Ältere Chats ohne `steps`
+verwenden ihre bisherigen Reasoning- und Tool-Felder als einen Schritt.
+
+Die Einstellung „Gedankengang und Tool-Aufrufe anzeigen“ steuert nur die Anzeige und wird
+getrennt von der Token-Einstellung im Local Storage gespeichert. „Antwort kopieren“ kopiert
+den sichtbaren Antworttext und zitierte Quellen als `Signatur (URL)`, soweit der Link
+vorhanden ist. Reasoning, Tool-Daten, Dauer und Token-Zahlen werden nicht kopiert.

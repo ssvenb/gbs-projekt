@@ -19,6 +19,7 @@ from backend.sources import REJECTED_ANSWER, SourceCollection
 from backend.stream_events import (
     DoneData,
     ErrorData,
+    RoundStart,
     SourcesData,
     TextDelta,
     ToolEnd,
@@ -416,6 +417,8 @@ class RegestaAgent:
                 messages.append({"role": "user", "content": FINAL_ROUND_REQUEST})
             content_parts: list[str] = []
             pending_calls: dict[int, dict[str, str]] = {}
+
+            yield format_sse("round_start", RoundStart(round=round_number + 1))
 
             try:
                 async with aclosing(self._stream_round(messages, tools, usage)) as chunks:

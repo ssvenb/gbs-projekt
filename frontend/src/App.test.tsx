@@ -166,6 +166,111 @@ describe('chat', () => {
     expect(latest.activities?.[1].status).toBe('error')
   })
 
+  it('groups reasoning and parallel tool calls by explicit round in received order', async () => {
+    let controller!: ReadableStreamDefaultController<Uint8Array>
+    stubChat(new Response(new ReadableStream({ start(c) { controller = c } })))
+    render(<App />)
+    send('Frage')
+    await act(async () => {
+      controller.enqueue(new TextEncoder().encode([
+        sseFrame('round_start', { round: 1 }),
+        sseFrame('reasoning_delta', { text: 'Erster Gedanke' }),
+        sseFrame('tool_start', { id: 'a', name: 'search_regesta', arguments: { heft: '4' } }),
+        sseFrame('tool_start', { id: 'b', name: 'count_regesta', arguments: { group_by: 'year' } }),
+        sseFrame('tool_end', { id: 'a', status: 'success', summary: { total: 3 } }),
+        sseFrame('tool_end', { id: 'b', status: 'success', summary: { total_regesta: 3 } }),
+        sseFrame('round_start', { round: 2 }),
+        sseFrame('tool_start', { id: 'c', name: 'get_regest', arguments: { identifier: FIRST } }),
+      ].join('')))
+    })
+    const steps = screen.getAllByText(/Schritt [12]/).map((label) => label.closest('details')!)
+    expect(steps).toHaveLength(2)
+    expect(steps[0].textContent).toContain('Erster Gedanke')
+    expect(steps[0].textContent).toContain('search_regesta')
+    expect(steps[0].textContent).toContain('count_regesta')
+    expect(steps[0].textContent).not.toContain('get_regest')
+    expect(steps[1].textContent).toContain('get_regest')
+    expect(steps[1].textContent).not.toContain('Erster Gedanke')
+    expect(steps[0].open).toBe(false)
+    expect(steps[1].open).toBe(true)
+    await act(async () => {
+      controller.enqueue(new TextEncoder().encode(sseFrame('tool_end', { id: 'c', status: 'success', summary: { identifier: FIRST } }) +
+        sseFrame('answer_delta', { text: 'Antwort' }) + sseFrame('done', {})))
+      controller.close()
+    })
+    expect(screen.getAllByText(/Schritt [12]/).map((label) => label.closest('details')!.open)).toEqual([false, false])
+    const first = screen.getByText('Schritt 1').closest('details')!
+    fireEvent.click(first.querySelector('summary')!)
+    expect(first.open).toBe(true)
+    const tool = within(first).getByText('search_regesta').closest('details')!
+    fireEvent.click(tool.querySelector('summary')!)
+    expect(tool.open).toBe(true)
+    expect(within(tool).getByText(/"heft"/)).toBeTruthy()
+  })
+
+  it('collapses a failed reasoning step and keeps tool-only steps visible', async () => {
+    stubChat(new Response(sseFrame('round_start', { round: 1 }) +
+      sseFrame('tool_start', { id: 'a', name: 'search_regesta', arguments: {} }) +
+      sseFrame('tool_end', { id: 'a', status: 'error', summary: { error: { code: 'invalid_parameter' } } }) +
+      sseFrame('error', { message: 'Dienstfehler' }) + sseFrame('done', {})))
+    render(<App />)
+    send('Fehlerfrage')
+    await screen.findByText('Dienstfehler')
+    expect(screen.getByText('Schritt 1').closest('details')!.open).toBe(false)
+    expect(screen.getByText('search_regesta')).toBeTruthy()
+  })
+
+  it('toggles agent details globally and restores the preference', async () => {
+    stubChat(new Response(sseFrame('round_start', { round: 1 }) + sseFrame('reasoning_delta', { text: 'Gedanke' }) +
+      sseFrame('answer_delta', { text: 'Antwort' }) + sseFrame('done', {})))
+    const view = render(<App />)
+    send('Frage')
+    await screen.findByText('Antwort')
+    expect(screen.getByText('Schritt 1')).toBeTruthy()
+    fireEvent.click(screen.getByText('Einstellungen'))
+    const toggle = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Gedankengang und Tool-Aufrufe anzeigen' })
+    fireEvent.click(toggle)
+    expect(screen.queryByText('Schritt 1')).toBeNull()
+    expect(localStorage.getItem('regesta-chatbot.show-agent-activity')).toBe('false')
+    view.unmount()
+    render(<App />)
+    expect(screen.queryByText('Schritt 1')).toBeNull()
+    fireEvent.click(screen.getByText('Einstellungen'))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Gedankengang und Tool-Aufrufe anzeigen' }))
+    expect(screen.getByText('Schritt 1')).toBeTruthy()
+  })
+
+  it('copies only visible answer and cited sources, including URL when supplied', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    stubChat(new Response(sseFrame('answer_delta', { text: '**Antwort**' }) +
+      sseFrame('sources', { sources: [source(FIRST, { cited: true, url: URL }), source(SECOND)] }) +
+      sseFrame('metadata', { model: 'private-model', duration_seconds: 2 }) + sseFrame('done', {})),
+      stream('Antwort ohne Quellen', []))
+    render(<App />)
+    send('Erste Frage')
+    await screen.findByText('Antwort')
+    fireEvent.click(screen.getByRole('button', { name: 'Antwort kopieren' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`Antwort\n\n${FIRST} (${URL})`))
+    expect(writeText.mock.calls[0][0]).not.toContain('private-model')
+    await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false))
+    send('Zweite Frage')
+    await screen.findByText('Antwort ohne Quellen')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Antwort kopieren' })[1])
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('Antwort ohne Quellen'))
+  })
+
+  it('copies a failed visible reply safely when no sources exist', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    stubChat(new Response(sseFrame('error', { message: 'Die Anfrage ist fehlgeschlagen.' }) + sseFrame('done', {})))
+    render(<App />)
+    send('Frage')
+    await screen.findByText('Die Anfrage ist fehlgeschlagen.')
+    fireEvent.click(screen.getByRole('button', { name: 'Antwort kopieren' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('Die Anfrage ist fehlgeschlagen.'))
+  })
+
   it('combines duration and optional token usage on one muted line', async () => {
     stubChat(new Response(sseFrame('answer_delta', { text: 'Antwort' }) +
       sseFrame('usage', { input_tokens: 98793, output_tokens: 3592, llm_calls: 5 }) +
@@ -460,6 +565,29 @@ describe('chat', () => {
         reader.readAsText(create.mock.calls[0][0], 'UTF-8')
       })
       expect(JSON.parse(raw).chat.messages[1].activities).toEqual([activity])
+    })
+
+    it('restores and exports chronological steps alongside legacy fields', async () => {
+      const chats = seed()
+      const stored: { chats: Array<{ messages: Array<{ steps?: unknown }> }> } = JSON.parse(JSON.stringify({ chats }))
+      const steps = [{ round: 1, reasoning: 'Gedanke', activities: [{ id: 'tool-1', toolName: 'search_regesta', status: 'success', arguments: { heft: '4' }, summary: { total: 1 } }] }]
+      stored.chats[0].messages[1].steps = steps
+      localStorage.setItem(storageKey, JSON.stringify({ version: 1, chats: stored.chats, activeId: chats[0].id }))
+      const view = render(<App />)
+      expect(screen.getByText('Schritt 1')).toBeTruthy()
+      view.unmount()
+      const create = vi.fn((_blob: Blob) => { void _blob; return 'blob:steps' })
+      vi.stubGlobal('URL', class extends globalThis.URL { static createObjectURL = create; static revokeObjectURL = vi.fn() })
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+      render(<App />)
+      expect(screen.getByText('Schritt 1')).toBeTruthy()
+      chatAction('Erster Chat', 'JSON exportieren')
+      const raw = await new Promise<string>((resolve) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result as string)
+        reader.readAsText(create.mock.calls[0][0], 'UTF-8')
+      })
+      expect(JSON.parse(raw).chat.messages[1].steps).toEqual(steps)
     })
 
     it('restores complete messages, active selection and IDs across reloads', async () => {
@@ -801,7 +929,7 @@ describe('chat', () => {
       expect(secondSession).not.toBe(firstSession)
 
       await act(async () => {
-        first.write(sseFrame('reasoning_delta', { text: 'Erste Überlegung' }) +
+        first.write(sseFrame('round_start', { round: 1 }) + sseFrame('reasoning_delta', { text: 'Erste Überlegung' }) +
           sseFrame('tool_start', { id: 'tool-first', name: 'search_regesta', arguments: { heft: '4' } }) +
           sseFrame('tool_end', { id: 'tool-first', status: 'success', summary: { total: 1 } }) +
           sseFrame('sources', { sources: [source(FIRST)] }) +
@@ -818,6 +946,8 @@ describe('chat', () => {
         .findLast((message) => message.content === 'Erste Antwort')!
       expect(firstMessage.sources?.[0].identifier).toBe(FIRST)
       expect(firstMessage.reasoning).toBe('Erste Überlegung')
+      expect(firstMessage.steps?.[0].reasoning).toBe('Erste Überlegung')
+      expect(firstMessage.steps?.[0].activities[0].id).toBe('tool-first')
       expect(firstMessage.activities?.[0].status).toBe('success')
       expect(firstMessage.activities?.[0].arguments).toEqual({ heft: '4' })
       expect(firstMessage.activities?.[0].summary).toEqual({ total: 1 })

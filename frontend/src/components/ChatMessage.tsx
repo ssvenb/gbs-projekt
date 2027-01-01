@@ -1,4 +1,5 @@
 
+import { useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import type { Message, TokenUsage } from '../types/chat'
 import { Sources } from './Sources'
@@ -7,6 +8,7 @@ import { AgentActivity } from './AgentActivity'
 type ChatMessageProps = {
   message: Message
   showTokenUsage: boolean
+  showAgentActivity: boolean
   onSelectSource: (identifier: string) => void
   onSelectMap: () => void
   onSelectTimeline: () => void
@@ -27,7 +29,9 @@ function formatTokenUsage(usage: TokenUsage) {
   ].join(' · ')
 }
 
-export function ChatMessage({ message, showTokenUsage, onSelectSource, onSelectMap, onSelectTimeline }: ChatMessageProps) {
+export function ChatMessage({ message, showTokenUsage, showAgentActivity, onSelectSource, onSelectMap, onSelectTimeline }: ChatMessageProps) {
+  const answerRef = useRef<HTMLDivElement>(null)
+  const [copyStatus, setCopyStatus] = useState('')
   const isAssistant = message.role === 'assistant'
   const visualization = isAssistant ? message.visualization : undefined
   const hasMap = Boolean(visualization?.map.length)
@@ -41,18 +45,30 @@ export function ChatMessage({ message, showTokenUsage, onSelectSource, onSelectM
     ...(canShowUsage && message.usage ? [formatTokenUsage(message.usage)] : []),
   ]
 
+  async function copyAnswer() {
+    const answer = (answerRef.current?.innerText ?? answerRef.current?.textContent ?? message.content).trim()
+    const citations = (message.sources ?? []).filter((source) => source.cited)
+      .map((source) => source.url ? `${source.identifier} (${source.url})` : source.identifier)
+    try {
+      await navigator.clipboard.writeText([answer, ...citations].filter(Boolean).join('\n\n'))
+      setCopyStatus('Antwort kopiert.')
+    } catch { setCopyStatus('Antwort konnte nicht kopiert werden.') }
+  }
+
   return (
     <div className={`message ${message.role}`}>
-      {isAssistant && (
+      {isAssistant && showAgentActivity && (
         <AgentActivity
+          key={message.isStreaming ? 'streaming' : 'completed'}
           reasoning={message.reasoning}
+          steps={message.steps}
           activities={message.activities}
           isStreaming={message.isStreaming}
         />
       )}
 
       {message.content ? (
-        <div className="message-answer">
+        <div className="message-answer" ref={answerRef}>
           {isAssistant ? (
             <Markdown
               skipHtml
@@ -77,6 +93,11 @@ export function ChatMessage({ message, showTokenUsage, onSelectSource, onSelectM
           Antwort wird erstellt...
         </p>
       ) : null}
+
+      {isAssistant && !message.isStreaming && message.content && message.id !== 'welcome' && (
+        <button type="button" className="answer-copy" onClick={() => void copyAnswer()}>Antwort kopieren</button>
+      )}
+      {copyStatus && <span role="status" className="copy-status">{copyStatus}</span>}
 
       {isAssistant && (
         <Sources sources={message.sources ?? []} onSelect={onSelectSource} />

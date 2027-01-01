@@ -11,6 +11,10 @@ class TextDelta(BaseModel):
     text: str
 
 
+class RoundStart(BaseModel):
+    round: int
+
+
 class ToolStart(BaseModel):
     id: str
     name: str
@@ -45,6 +49,7 @@ class DoneData(BaseModel):
 
 
 StreamEventName = Literal[
+    "round_start",
     "reasoning_delta",
     "answer_delta",
     "tool_start",

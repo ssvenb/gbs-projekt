@@ -3,9 +3,11 @@ import { useId } from 'react'
 type ChatSettingsProps = {
   showTokenUsage: boolean
   onShowTokenUsageChange: (visible: boolean) => void
+  showAgentActivity: boolean
+  onShowAgentActivityChange: (visible: boolean) => void
 }
 
-export function ChatSettings({ showTokenUsage, onShowTokenUsageChange }: ChatSettingsProps) {
+export function ChatSettings({ showTokenUsage, onShowTokenUsageChange, showAgentActivity, onShowAgentActivityChange }: ChatSettingsProps) {
   const descriptionId = useId()
 
   return (
@@ -22,6 +24,11 @@ export function ChatSettings({ showTokenUsage, onShowTokenUsageChange }: ChatSet
           Token-Verbrauch anzeigen
         </label>
         <p id={descriptionId}>Zeigt den Token-Verbrauch und die Anzahl der LLM-Aufrufe unter jeder Antwort an.</p>
+        <label>
+          <input type="checkbox" checked={showAgentActivity}
+            onChange={(event) => onShowAgentActivityChange(event.target.checked)} />
+          Gedankengang und Tool-Aufrufe anzeigen
+        </label>
       </div>
     </details>
   )

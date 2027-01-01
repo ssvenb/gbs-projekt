@@ -818,3 +818,13 @@ button.source-link {
 .dialog-actions .destructive { background: #a52b32; color: white; border-color: #a52b32; }
 .chat-dialog :focus-visible { outline: 2px solid #3971b7; outline-offset: 2px; }
 @media (max-width: 640px) { .sidebar h2 { margin-bottom: 12px; } .new-chat-button { margin-bottom: 10px; } }
+
+.agent-step { margin: 0 0 8px; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; }
+.agent-step > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: #334155; }
+.agent-step > .agent-reasoning-content, .agent-step > .agent-tool-list { margin-top: 10px; }
+.agent-step .agent-tool-item { padding: 8px 0; }
+.agent-step :focus-visible { outline: 2px solid #24599b; outline-offset: 2px; }
+.answer-copy { display: inline-block; margin: 4px 0 8px; padding: 3px 0; border: 0; background: none; color: #64748b; font-size: 12px; cursor: pointer; }
+.answer-copy:hover { color: #24599b; text-decoration: underline; }
+.answer-copy:focus-visible { outline: 2px solid #24599b; outline-offset: 2px; }
+.copy-status { margin-left: 8px; color: #64748b; font-size: 12px; }
