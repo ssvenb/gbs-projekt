@@ -189,6 +189,11 @@ class RegestaAgent:
             logger.exception("MCP tool discovery failed")
             raise MCPUnavailableError() from None
 
+        if not available_tools:
+            # Discovery succeeded, but this service cannot answer without MCP tools.
+            logger.error("MCP discovery succeeded but returned no tools")
+            raise MCPUnavailableError()
+
         return {
             tool.name: {
                 "type": "function",
@@ -287,8 +292,6 @@ class RegestaAgent:
         has_evidence = False
 
         available_tools = await self._discover_tools()
-        if not available_tools:
-            return ChatResponse(answer=UNVERIFIED_ANSWER, sources=[], usage=usage.public_usage())
 
         tools = list(available_tools.values())
         corrected = False
@@ -395,13 +398,6 @@ class RegestaAgent:
         ]
 
         available_tools = await self._discover_tools()
-        if not available_tools:
-            yield format_sse("answer_delta", TextDelta(text=UNVERIFIED_ANSWER))
-            yield format_sse("sources", SourcesData())
-            yield format_sse("visualization", VisualizationData())
-            yield format_sse("usage", usage.public_usage())
-            yield format_sse("done", DoneData())
-            return
 
         tools = list(available_tools.values())
         has_evidence = False
