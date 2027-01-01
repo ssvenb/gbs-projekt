@@ -288,3 +288,13 @@ tatsächlich verwendetes Modell weiterhin in Chat-Daten und JSON-Export. Unter d
 erscheint die gesamte serverseitig gemessene Anfragedauer in Sekunden. Ist die Einstellung
 „Token-Verbrauch anzeigen“ aktiv, stehen Dauer und Token-Zahlen in derselben dezent
 formatierten Zeile. Bei fehlender Dauer erscheint kein geschätzter Wert.
+
+### Tool-Aufrufe prüfen
+
+Unter „Reasoning & Agent-Aktivitäten“ bleibt jeder MCP-Aufruf anhand seiner Tool-Call-ID
+als eigene aufklappbare Aktivität sichtbar. Die Details zeigen die für die Oberfläche
+freigegebenen Argumente und einen kompakten Ergebnisüberblick. Gleiche Tool-Namen mit
+gleichen normalisierten Argumenten werden ab dem zweiten Aufruf als „Wiederholt“ markiert;
+unterschiedliche Argumente bleiben eigenständige Aufrufe. Ältere gespeicherte Aktivitäten
+ohne Details zeigen „Nicht verfügbar“. Der Backend-Session-Trace behält weiterhin den
+vollständigen Tool-Inhalt; SSE sendet nur begrenzte Zusammenfassungen.

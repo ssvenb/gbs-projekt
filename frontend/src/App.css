@@ -595,13 +595,17 @@ button.source-link {
 }
 
 .agent-tool-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  display: block;
   padding: 8px 0;
   border-bottom: 1px solid #e2e8f0;
 }
+
+.agent-tool-details { width: 100%; min-width: 0; }
+.agent-tool-details > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.agent-tool-details > summary .agent-tool-status { margin-left: auto; }
+.agent-tool-repeat { color: #64748b; font-size: 11px; }
+.agent-tool-content { display: grid; gap: 8px; padding: 10px 0 2px; min-width: 0; font-size: 12px; }
+.agent-tool-content pre { margin: 4px 0 0; padding: 8px; border-radius: 6px; background: #f1f5f9; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow: auto; }
 
 .agent-tool-item:last-child {
   border-bottom: none;

@@ -21,7 +21,7 @@ export function exportChat(chat: ChatSession): void {
       messages: chat.messages.map((message) => ({
         ...pick(message, ['id', 'role', 'content', 'reasoning', 'isStreaming', 'completionStatus', 'model', 'durationSeconds']),
         ...(message.usage ? { usage: pick(message.usage, ['input_tokens', 'output_tokens', 'llm_calls']) } : {}),
-        ...(message.activities ? { activities: message.activities.map((a) => pick(a, ['id', 'toolName', 'description', 'status'])) } : {}),
+        ...(message.activities ? { activities: message.activities.map((a) => pick(a, ['id', 'toolName', 'description', 'status', 'arguments', 'summary'])) } : {}),
         ...(message.sources ? { sources: message.sources.map((source) => ({
           ...pick(source, sourceKeys),
           ...Object.fromEntries(sourceTextKeys.map((key) => [key, source[key] === null ? null : pick(source[key], ['text', 'truncated'])])),

@@ -121,6 +121,17 @@ export async function streamChatMessage(
             onEvent({ event: 'metadata', data: { model: data.model, duration_seconds: data.duration_seconds } })
             return
         }
+        if (eventName === 'tool_start' || eventName === 'tool_end') {
+            if (data === null || typeof data !== 'object' ||
+                !('id' in data) || typeof data.id !== 'string') return
+            if (eventName === 'tool_start' && (!('name' in data) || typeof data.name !== 'string')) return
+            if (eventName === 'tool_end' && (!('status' in data) || !['success', 'error'].includes(String(data.status)))) return
+            const field = eventName === 'tool_start' ? 'arguments' : 'summary'
+            const toolData = data as Record<string, unknown>
+            if (field in toolData && (toolData[field] === null || typeof toolData[field] !== 'object' || Array.isArray(toolData[field]))) {
+                delete toolData[field]
+            }
+        }
 
         const event = {
             event: eventName,

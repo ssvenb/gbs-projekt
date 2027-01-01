@@ -10,6 +10,19 @@ type AgentActivityProps = {
   isStreaming?: boolean
 }
 
+function normalized(value: unknown): string | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  try {
+    return JSON.stringify(value, (_key, item) => item && typeof item === 'object' && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item)
+  } catch { return null }
+}
+
+function details(value: unknown): string | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  try { return JSON.stringify(value, null, 2) } catch { return null }
+}
+
 export function AgentActivity({
   reasoning = '',
   activities = [],
@@ -62,26 +75,32 @@ export function AgentActivity({
             <h4>Tool-Aktivitäten</h4>
 
             <ul className="agent-tool-list">
-              {activities.map((activity) => (
+              {activities.map((activity, index) => {
+                const argumentsText = details(activity.arguments)
+                const summaryText = details(activity.summary)
+                const fingerprint = normalized(activity.arguments)
+                const repeated = fingerprint !== null && activities.slice(0, index).some((prior) =>
+                  prior.toolName === activity.toolName && normalized(prior.arguments) === fingerprint)
+                return (
                 <li
                   key={activity.id}
                   className="agent-tool-item"
                 >
-                  <span className="agent-tool-name">
-                    {activity.toolName}
-                  </span>
-
-                  <span
-                    className={`agent-tool-status ${activity.status}`}
-                  >
-                    {activity.status === 'running'
-                      ? 'Läuft...'
-                      : activity.status === 'success'
-                        ? 'Erfolgreich'
-                        : 'Fehler'}
-                  </span>
+                  <details className="agent-tool-details">
+                    <summary>
+                      <span className="agent-tool-name">{activity.toolName}</span>
+                      {repeated && <span className="agent-tool-repeat">Wiederholt</span>}
+                      <span className={`agent-tool-status ${activity.status}`}>
+                        {activity.status === 'running' ? 'Läuft...' : activity.status === 'success' ? 'Erfolgreich' : 'Fehler'}
+                      </span>
+                    </summary>
+                    <div className="agent-tool-content">
+                      <div><strong>Argumente</strong><pre>{argumentsText ?? 'Nicht verfügbar'}</pre></div>
+                      <div><strong>Ergebnis</strong><pre>{summaryText ?? 'Nicht verfügbar'}</pre></div>
+                    </div>
+                  </details>
                 </li>
-              ))}
+              )})}
             </ul>
           </section>
         )}
