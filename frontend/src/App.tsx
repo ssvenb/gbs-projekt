@@ -53,11 +53,31 @@ function App() {
   useChatPersistence({ version: 1, chats, activeId: activeChat.id }, restored.disabled, setStorageWarning)
   const { messages, isLoading } = activeChat
   const [showTokenUsage, setShowTokenUsage] = useState(readTokenUsagePreference)
+  const [activeModel, setActiveModel] = useState<string | null>(null)
   const [activeView, setActiveView] = useState<VisualizationView>('map')
   const [sourceSelection, setSourceSelection] = useState<SourceSelection | null>(null)
   const [mapMessageId, setMapMessageId] = useState<string | null>(null)
   const [timelineMessageId, setTimelineMessageId] = useState<string | null>(null)
   const [isAtBottom, setIsAtBottom] = useState(true)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    async function loadModel() {
+      try {
+        const response = await fetch('/api/model', { signal: controller.signal })
+        if (!response.ok) return
+        const data: unknown = await response.json()
+        if (data && typeof data === 'object' && 'model' in data &&
+            typeof data.model === 'string' && data.model.trim()) {
+          setActiveModel(data.model)
+        }
+      } catch {
+        // The chat remains usable when model information is unavailable.
+      }
+    }
+    void loadModel()
+    return () => controller.abort()
+  }, [])
 
   const sourceMessage = sourceSelection
     ? messages.find((message) => message.id === sourceSelection.messageId)
@@ -346,6 +366,7 @@ function App() {
             <div>
               <h1 id="chat-title">Regesta Imperii</h1>
               <p>Historische Fragen anhand der Regesten erkunden</p>
+              <p className="active-model">Aktives Modell: {activeModel ?? 'nicht verfügbar'}</p>
             </div>
             <ChatSettings showTokenUsage={showTokenUsage} onShowTokenUsageChange={changeTokenUsageVisibility} />
           </header>

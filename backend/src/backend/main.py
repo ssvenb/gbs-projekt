@@ -48,6 +48,11 @@ class ChatStreamingResponse(StreamingResponse):
 async def health():
     return {"status": "ok"}
 
+
+@app.get("/api/model")
+async def active_model():
+    return {"model": agent.llm.model}
+
 @app.post("/api/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
     try:

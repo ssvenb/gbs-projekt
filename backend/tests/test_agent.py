@@ -144,6 +144,15 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         model.start()
         self.addCleanup(model.stop)
 
+    async def test_active_model_endpoint_exposes_only_configured_model(self):
+        with patch.object(agent.llm, "model", "configured-model"):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://backend.test") as client:
+                response = await client.get("/api/model")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"model": "configured-model"})
+        self.assertNotIn("test-key", response.text)
+        self.mcp.list_tools.assert_not_awaited()
+
     async def test_llm_transport_failures_are_safe(self):
         from backend.llm_errors import LLM_FAILURE_MESSAGE
 
