@@ -20,10 +20,11 @@ from ri_mcp.tools.params import DateFrom, DateTo, Heft, HeftName, IncludeSubentr
 NAME = "person_network"
 DESCRIPTION = (
     "Personennetzwerk: Personen, die in denselben Regesten vorkommen, mit Bedeutung (PageRank), Zahl "
-    "der Kontakte (degree) und Gruppen (community, Louvain). Kanten zählen gemeinsame Regesten, mit bis "
-    "zu drei Belegen und Rollenpaaren (roles). Filter: Heft, Zeitraum, Registereintrag (uuid aus "
-    "find_entity), Rollen, min_weight. Für „Wer stand im Zentrum?“, „Mit wem trat Ulrich Weltzli auf?“. "
-    "Ganz RI XIII dauert beim ersten Aufruf etwa 35 s. Beispiel: person_network(heft=\"14\", limit=20)"
+    "der Kontakte (degree) und Gruppen (community, Louvain); lange Namenslisten zählen dafür weniger. "
+    "Kanten zählen gemeinsame Regesten, mit bis zu drei Belegen und Rollenpaaren (roles). Filter: Heft, "
+    "Zeitraum, Registereintrag (uuid aus find_entity), Rollen, min_weight. Für „Wer stand im Zentrum?“, "
+    "„Mit wem trat Ulrich Weltzli auf?“. Ganz RI XIII dauert beim ersten Aufruf etwa 35 s. "
+    "Beispiel: person_network(heft=\"14\", limit=20)"
 )
 
 CACHE_SIZE = 16

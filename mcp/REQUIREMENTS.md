@@ -253,7 +253,11 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
   mit `degree` und `community` (Louvain), die Kanten zwischen ihnen mit der Zahl gemeinsamer
   Regesten (`weight`), die Communities mit Größe und wichtigsten Mitgliedern und Kennzahlen des
   ganzen Netzes (`stats`). Abgelehnte Rollen zählen nicht (MCP-032). Eine unbekannte `entity_uuid`
-  oder ein Filter, der nichts übrig lässt (MCP-073), ergibt ein leeres Netz.
+  oder ein Filter, der nichts übrig lässt (MCP-073), ergibt ein leeres Netz. Für PageRank und Louvain
+  zählt jedes gemeinsame Regest 1/(n-1) statt 1, wobei n die Zahl der verschiedenen Personen ist, die
+  darin zählen (ohne abgelehnte Annotationen, nach dem Filter `roles`): damit Regesten mit langen
+  Namenslisten Rangfolge und Communities nicht bestimmen. `weight` und `min_weight` bleiben bei der
+  Zahl der Regesten. *Gewichtung ergänzt 24.12.2026, #43, für #48.*
 - **MCP-067** Jede Kante von `person_network` muss bis zu drei gemeinsame Regesten mit den Feldern
   aus MCP-008 (`identifier`, `url`) als Beleg nennen, früheste zuerst. Gleiche Aufrufe beantwortet
   der Server aus dem Speicher (die letzten 16 Netze); die Reihenfolge in `roles` spielt dabei keine

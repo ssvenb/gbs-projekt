@@ -2,12 +2,14 @@
 
 Projektion „Personen, die in denselben Regesten vorkommen“ über denselben Umfang wie die übrigen
 Tools (`heft`, Zeitraum, ohne `heft` ohne Chmel-Dubletten, abgelehnte LLM-Rollen ausgeschlossen).
-Das Gewicht einer Kante ist die Zahl der gemeinsamen Regesten. Berechnet werden PageRank
-(gewichtet), Degree (Zahl der Personen, mit denen jemand vorkommt) und Louvain-Communities
-(gewichtet). Mit `entity_uuid` zählen nur die Regesten, in denen dieser Registereintrag vorkommt
-(Netz um eine Person oder einen Ort, #43). Jede gezeigte Kante trägt bis zu drei gemeinsame
-Regesten als Beleg und ihre häufigsten Rollenpaare. `roles` und `min_weight` verkleinern das Netz
-schon in der Projektion, alle Kennzahlen gelten also für das gefilterte Netz.
+Das Gewicht einer Kante (`weight`) ist die Zahl der gemeinsamen Regesten. Berechnet werden PageRank,
+Degree (Zahl der Personen, mit denen jemand vorkommt) und Louvain-Communities. Für PageRank und
+Louvain zählt ein gemeinsames Regest mit n Personen nur 1/(n-1) (`share`): Ein Regest mit 146
+Personen ergibt über 10.000 Paare, und solche Namenslisten würden sonst beides bestimmen.
+Mit `entity_uuid` zählen nur die Regesten, in denen dieser Registereintrag vorkommt (Netz um eine
+Person oder einen Ort, #43). Jede gezeigte Kante trägt bis zu drei gemeinsame Regesten als Beleg
+und ihre häufigsten Rollenpaare. `roles` und `min_weight` verkleinern das Netz schon in der
+Projektion, alle Kennzahlen gelten also für das gefilterte Netz.
 
 Alles läuft in einer Lesetransaktion im Stream-Modus; die Projektion im GDS-Katalog wird danach
 wieder gelöscht, in der Datenbank wird nichts geschrieben. `concurrency: 1` macht PageRank und
@@ -44,18 +46,19 @@ WHERE """
     + NOT_REJECTED
     + """ AND ($roles IS NULL OR a.role IN $roles)
 WITH r, collect(DISTINCT p) AS ps
+WITH ps, size(ps) AS n
 UNWIND ps AS p1
 UNWIND ps AS p2
-WITH p1, p2 WHERE elementId(p1) < elementId(p2)
-WITH p1, p2, count(*) AS weight WHERE weight >= $min_weight
-WITH gds.graph.project($graph, p1, p2, {relationshipProperties: {weight: weight}},
+WITH p1, p2, n WHERE elementId(p1) < elementId(p2)
+WITH p1, p2, count(*) AS weight, sum(1.0 / (n - 1)) AS share WHERE weight >= $min_weight
+WITH gds.graph.project($graph, p1, p2, {relationshipProperties: {weight: weight, share: share}},
     {undirectedRelationshipTypes: ['*']}) AS g
 RETURN g.nodeCount AS persons, g.relationshipCount AS relationships
 """
 )
 
 PAGERANK: LiteralString = """
-CALL gds.pageRank.stream($graph, {concurrency: 1, relationshipWeightProperty: 'weight'})
+CALL gds.pageRank.stream($graph, {concurrency: 1, relationshipWeightProperty: 'share'})
 YIELD nodeId, score
 RETURN nodeId, score
 """
@@ -66,7 +69,7 @@ RETURN nodeId, toInteger(score) AS degree
 """
 
 LOUVAIN: LiteralString = """
-CALL gds.louvain.stream($graph, {concurrency: 1, relationshipWeightProperty: 'weight'})
+CALL gds.louvain.stream($graph, {concurrency: 1, relationshipWeightProperty: 'share'})
 YIELD nodeId, communityId
 RETURN nodeId, communityId
 """
@@ -136,7 +139,7 @@ class NetworkEdge(BaseModel):
     source: str
     target: str
     weight: int
-    """Zahl der gemeinsamen Regesten im Umfang."""
+    """Zahl der gemeinsamen Regesten im Umfang, ohne die Gewichtung für PageRank und Louvain."""
     regesta: list[RegestRef] = []
     """Bis zu drei dieser Regesten als Beleg, früheste zuerst."""
     roles: list[RolePair] = []
@@ -293,7 +296,7 @@ async def person_network(
     untereinander, ihre Communities und Kennzahlen des ganzen Netzes. Mit `entity_uuid` nur über
     die Regesten, in denen dieser Registereintrag (wahlweise mit Unterlemmata) vorkommt. Mit `roles`
     zählen nur Vorkommen in einer dieser Rollen, mit `min_weight` nur Paare mit mindestens so vielen
-    gemeinsamen Regesten."""
+    gemeinsamen Regesten. Regesten mit vielen Personen zählen für PageRank und Communities weniger."""
     start, end = date_range(date_from, date_to)
     ents: list[str] | None = None
     if entity_uuid is not None:
