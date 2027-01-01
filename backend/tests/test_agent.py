@@ -143,6 +143,38 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         model.start()
         self.addCleanup(model.stop)
 
+    async def test_llm_transport_failures_are_safe(self):
+        from backend.llm_errors import LLM_FAILURE_MESSAGE
+
+        class BrokenStream(httpx.AsyncByteStream):
+            async def __aiter__(self):
+                yield b'data: {"id":"x","object":"chat.completion.chunk","created":0,"model":"test","choices":[{"index":0,"delta":{"content":"partial"}}]}\n\n'
+                raise httpx.ReadError("secret-provider-detail")
+
+        for failure in (httpx.ConnectError, httpx.ReadError, httpx.ReadTimeout):
+            for streaming in (False, True):
+                for during in ((False, True) if streaming else (False,)):
+                    with self.subTest(failure=failure, streaming=streaming, during=during):
+                        def respond(request):
+                            if during:
+                                return httpx.Response(200, stream=BrokenStream(), headers={"Content-Type": "text/event-stream"})
+                            raise failure("secret-provider-detail", request=request)
+
+                        async with AsyncOpenAI(base_url="http://llm.test/v1", api_key="test-key", max_retries=0,
+                                               http_client=httpx.AsyncClient(transport=httpx.MockTransport(respond))) as llm:
+                            with patch.object(agent.llm, "client", llm), patch.object(agent, "mcp", self.mcp):
+                                with self.assertLogs("backend.agent", level="ERROR"):
+                                    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://backend.test") as client:
+                                        response = await client.post("/api/chat/stream" if streaming else "/api/chat", json={"message": QUESTION})
+                        self.assertNotIn("secret-provider-detail", response.text)
+                        self.assertNotIn("partial", response.text)
+                        if streaming:
+                            events = self.parse_stream(response)
+                            self.assertIn(("error", {"message": LLM_FAILURE_MESSAGE}), events)
+                        else:
+                            self.assertEqual(response.status_code, 503)
+                            self.assertEqual(response.json(), {"detail": LLM_FAILURE_MESSAGE})
+
     async def request_chat(self, streaming, reply, *, usage_by_round=(), fallback_first_round=False, session_id=None):
         requests = []
 
@@ -514,7 +546,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs(USAGE_LOGGER, level="INFO") as logs, self.assertLogs("backend.agent", level="ERROR"):
             events, _ = await self.request_chat(True, reply)
 
-        self.assertEqual(events[0], ("error", {"message": "Die LLM-Anfrage ist fehlgeschlagen."}))
+        self.assertEqual(events[0], ("error", {"message": "Der KI-Dienst ist derzeit nicht verfügbar. Bitte versuche es später erneut."}))
         self.assertEqual([event for event, _ in events], ["error", "visualization", "done"])
         self.assert_usage(logs.records, True, [(13, "unknown", "unknown", 1)],
                           (13, "unknown", "unknown"), outcome="failed")

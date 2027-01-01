@@ -32,3 +32,9 @@ describe('chat session', () => {
     expect(sentBody(fetch, 1)).toEqual({ message: 'Zweite Frage', session_id: sessionId })
   })
 })
+
+ it('returns a safe German error for a failed non-streaming request', async () => {
+   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('secret-provider-detail', { status: 503 })))
+   await expect(sendChatMessage('Frage')).rejects.toThrow('Der KI-Dienst ist derzeit nicht verfügbar.')
+   vi.unstubAllGlobals()
+ })

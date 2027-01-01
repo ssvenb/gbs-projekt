@@ -1,3 +1,4 @@
+from backend.llm_errors import LLMUnavailableError, LLM_FAILURE_MESSAGE, LLM_TRANSPORT_ERRORS
 import json
 import logging
 from collections.abc import AsyncGenerator
@@ -273,6 +274,9 @@ class RegestaAgent:
             completion = None
             try:
                 completion = await self.llm.complete(messages, tools=tools)
+            except LLM_TRANSPORT_ERRORS as error:
+                logger.exception("LLM request failed")
+                raise LLMUnavailableError() from error
             finally:
                 usage.record_call(completion.usage if completion is not None else None)
 
@@ -430,7 +434,7 @@ class RegestaAgent:
                 logger.exception("LLM streaming failed")
                 yield format_sse(
                     "error",
-                    ErrorData(message="Die LLM-Anfrage ist fehlgeschlagen."),
+                    ErrorData(message=LLM_FAILURE_MESSAGE),
                 )
                 yield format_sse("visualization", VisualizationData())
                 yield format_sse("done", DoneData())

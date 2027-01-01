@@ -382,6 +382,20 @@ describe('chat', () => {
       expect(screen.queryByText(/Input-Tokens/)).toBeNull()
     })
 
+    it('marks a partial LLM answer as failed after error and done', async () => {
+      const message = 'Der KI-Dienst ist derzeit nicht verfügbar. Bitte versuche es später erneut.'
+      stubChat(new Response(
+        sseFrame('answer_delta', { text: 'Teilantwort' }) + sseFrame('usage', usage) +
+        sseFrame('error', { message }) + sseFrame('done', {}),
+      ))
+      render(<App />)
+      fireEvent.click(openUsageSetting())
+      send('Frage mit Dienstfehler')
+      expect(await screen.findByText(message)).toBeTruthy()
+      await waitForChatToFinish()
+      expect(screen.queryByText(formattedUsage)).toBeNull()
+    })
+
     it('hides usage for an error-only reply even if the stream delivers done', async () => {
       stubChat(new Response(
         sseFrame('usage', usage) + sseFrame('error', { message: 'Die Anfrage ist fehlgeschlagen.' }) + sseFrame('done', {}),

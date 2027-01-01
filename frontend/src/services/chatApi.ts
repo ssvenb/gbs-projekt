@@ -50,7 +50,7 @@ export async function sendChatMessage(
     })
 
     if (!response.ok) {
-        throw new Error(`Chat API request failed with status ${response.status}`)
+        throw new Error('Der KI-Dienst ist derzeit nicht verfügbar. Bitte versuche es später erneut.')
     }
 
     return await response.json() as ChatResponse
