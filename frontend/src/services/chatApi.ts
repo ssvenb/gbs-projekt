@@ -3,9 +3,6 @@ import type { Source } from '../types/source'
 import type { Visualization } from '../types/visualization'
 import type { TokenUsage } from '../types/chat'
 
-// One id per page load, so the backend can log all questions of a session together (#116).
-export const sessionId = crypto.randomUUID()
-
 export type ChatResponse = {
     answer: string
     sources: Source[]
@@ -39,7 +36,8 @@ function parseTokenUsage(payload: string): TokenUsage | undefined {
 }
 
 export async function sendChatMessage(
-    message: string
+    message: string,
+    sessionId: string
 ): Promise<ChatResponse> {
     const response = await fetch('/api/chat', {
         method: 'POST',
@@ -58,6 +56,7 @@ export async function sendChatMessage(
 
 export async function streamChatMessage(
     message: string,
+    sessionId: string,
     onEvent: (event: StreamEvent) => void,
     signal?: AbortSignal
 ): Promise<void> {

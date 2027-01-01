@@ -21,3 +21,14 @@ export type Message = {
   completionStatus?: 'completed' | 'failed'
   usage?: TokenUsage
 }
+
+export type ChatSession = {
+  id: string
+  sessionId: string
+  title: string
+  titleOrigin?: 'provisional' | 'automatic' | 'manual'
+  createdAt: string
+  updatedAt: string
+  messages: Message[]
+  isLoading: boolean
+}

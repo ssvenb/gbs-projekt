@@ -2,13 +2,18 @@
 import { useState, useRef, useEffect } from 'react'
 import { ChatMessage } from './components/ChatMessage'
 import { ChatInput } from './components/ChatInput'
+import { ChatManagement } from './components/ChatManagement'
 import { ChatSettings } from './components/ChatSettings'
 import { VisualizationPanel } from './components/visualizations/VisualizationPanel'
-import type { Message } from './types/chat'
+import type { ChatSession, Message } from './types/chat'
 import type { SourceSelection } from './types/source'
 import type { StreamEvent } from './types/stream'
 import type { VisualizationView } from './types/view'
 import { streamChatMessage } from './services/chatApi'
+import { restoreChats } from './services/chatStorage'
+import { useChatPersistence } from './services/useChatPersistence'
+import { automaticChatTitle, normalizeChatTitle } from './services/chatTitles'
+import { exportChat } from './services/chatExport'
 import './App.css'
 
 const initialMessages: Message[] = [
@@ -32,9 +37,21 @@ function readTokenUsagePreference() {
   }
 }
 
+function createChat(): ChatSession {
+  const now = new Date().toISOString()
+  return { id: crypto.randomUUID(), sessionId: crypto.randomUUID(), title: 'Neuer Chat', titleOrigin: 'provisional',
+    createdAt: now, updatedAt: now, messages: [...initialMessages], isLoading: false }
+}
+
 function App() {
-  const [messages, setMessages] = useState<Message[]>(initialMessages)
-  const [isLoading, setIsLoading] = useState(false)
+  const [restored] = useState(restoreChats)
+  const [chats, setChats] = useState<ChatSession[]>(() => restored.snapshot?.chats ?? [createChat()])
+  const [selectedId, setSelectedId] = useState<string | null>(restored.snapshot?.activeId ?? null)
+  const [storageWarning, setStorageWarning] = useState(restored.warning)
+  const [exportError, setExportError] = useState('')
+  const activeChat = chats.find((chat) => chat.id === selectedId) ?? chats[0]
+  useChatPersistence({ version: 1, chats, activeId: activeChat.id }, restored.disabled, setStorageWarning)
+  const { messages, isLoading } = activeChat
   const [showTokenUsage, setShowTokenUsage] = useState(readTokenUsagePreference)
   const [activeView, setActiveView] = useState<VisualizationView>('map')
   const [sourceSelection, setSourceSelection] = useState<SourceSelection | null>(null)
@@ -74,7 +91,7 @@ function App() {
   }
 
   const chatMessagesRef = useRef<HTMLElement | null>(null)
-  const requestInProgress = useRef(false)
+  const requestInProgress = useRef(new Set<string>())
   const followLatest = useRef(true)
   const lastScrollTop = useRef(0)
 
@@ -109,10 +126,58 @@ function App() {
     if (followLatest.current) scrollToEnd()
   }, [messages, isLoading])
 
-  async function handleSend(question: string) {
-    if (requestInProgress.current) return
+  function selectChat(id: string) {
+    setSelectedId(id)
+    setSourceSelection(null)
+    setMapMessageId(null)
+    setTimelineMessageId(null)
+    setActiveView('map')
+    followLatest.current = true
+    lastScrollTop.current = 0
+    setIsAtBottom(true)
+  }
 
-    requestInProgress.current = true
+  function newChat() {
+    const chat = createChat()
+    setChats((previous) => [...previous, chat])
+    selectChat(chat.id)
+  }
+
+  function renameChat(id: string, title: string) {
+    setChats((previous) => previous.map((chat) => chat.id === id
+      ? { ...chat, title, titleOrigin: 'manual', updatedAt: new Date().toISOString() } : chat))
+  }
+
+  function downloadChat(chat: ChatSession) {
+    try { exportChat(chat); setExportError('') }
+    catch { setExportError('Der Chat konnte nicht exportiert werden. Bitte versuche es erneut.') }
+  }
+
+  function deleteChat(id: string) {
+    const chat = chats.find((item) => item.id === id)
+    if (!chat) return
+    const remaining = chats.filter((item) => item.id !== id)
+    if (!remaining.length) remaining.push(createChat())
+    setChats(remaining)
+    if (activeChat.id === id) selectChat(remaining[0].id)
+    // In-flight callbacks only map existing IDs; a deleted chat can never be reinserted.
+  }
+
+  async function handleSend(question: string) {
+    const chatId = activeChat.id
+    if (requestInProgress.current.has(chatId)) return
+    requestInProgress.current.add(chatId)
+    // Capture the originating chat for every event and finalizer, even after switching.
+    function setMessages(update: (previous: Message[]) => Message[]) {
+      setChats((previous) => previous.map((chat) => chat.id === chatId
+        ? { ...chat, messages: update(chat.messages), updatedAt: new Date().toISOString() } : chat))
+    }
+    function setIsLoading(loading: boolean) {
+      setChats((previous) => previous.map((chat) => chat.id === chatId
+        ? { ...chat, isLoading: loading } : chat))
+    }
+    setChats((previous) => previous.map((chat) => chat.id === chatId && chat.titleOrigin !== 'manual' && !chat.messages.some((message) => message.role === 'user')
+      ? { ...chat, title: normalizeChatTitle(question) || 'Neuer Chat' } : chat))
     followLatest.current = true
     setIsAtBottom(true)
     setIsLoading(true)
@@ -229,7 +294,7 @@ function App() {
     }
 
     try {
-      await streamChatMessage(question, handleEvent)
+      await streamChatMessage(question, activeChat.sessionId, handleEvent)
     } catch (error) {
       console.error('Streaming request failed:', error)
 
@@ -256,22 +321,21 @@ function App() {
         )
       )
 
-      requestInProgress.current = false
+      setChats((previous) => previous.map((chat) => {
+        if (chat.id !== chatId || chat.titleOrigin === 'manual' || chat.titleOrigin === 'automatic') return chat
+        const firstSuccess = chat.messages.find((message) => message.role === 'assistant' && message.completionStatus === 'completed')
+        if (firstSuccess?.id !== assistantId) return chat
+        return { ...chat, title: automaticChatTitle(chat.messages.find((message) => message.role === 'user')?.content ?? ''), titleOrigin: 'automatic' }
+      }))
+      requestInProgress.current.delete(chatId)
       setIsLoading(false)
     }
   }
 
   return (
     <div className="app">
-      <aside className="sidebar">
-        <h2>Regesta Chatbot</h2>
-
-        <nav>
-          <button type="button" className="nav-item active">
-            Chat
-          </button>
-        </nav>
-      </aside>
+      <ChatManagement chats={chats} activeId={activeChat.id} exportError={exportError}
+        onNew={newChat} onSelect={selectChat} onRename={renameChat} onDelete={deleteChat} onExport={downloadChat} />
 
       <main className="workspace">
         <section className="chat-container" aria-labelledby="chat-title">
@@ -282,6 +346,8 @@ function App() {
             </div>
             <ChatSettings showTokenUsage={showTokenUsage} onShowTokenUsageChange={changeTokenUsageVisibility} />
           </header>
+
+          {storageWarning && <p role="status" className="storage-warning">{storageWarning}</p>}
 
           <section className="chat-messages" ref={chatMessagesRef} onScroll={handleChatScroll}>
             {messages.map((message) => (
@@ -308,10 +374,11 @@ function App() {
             </button>
           )}
 
-          <ChatInput onSend={handleSend} disabled={isLoading} />
+          <ChatInput key={activeChat.id} onSend={handleSend} disabled={isLoading} />
         </section>
 
         <VisualizationPanel
+          key={activeChat.id}
           activeView={activeView}
           onViewChange={setActiveView}
           sources={sourceMessage?.sources ?? []}

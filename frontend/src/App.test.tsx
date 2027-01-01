@@ -90,8 +90,18 @@ function stubChat(...responses: Response[]) {
   return fetch
 }
 
+function chatAction(title: string, action: string) {
+  fireEvent.click(screen.getByRole('button', { name: `Chat-Aktionen: ${title}` }))
+  fireEvent.click(screen.getByRole('menuitem', { name: action }))
+}
+
 describe('chat', () => {
   beforeEach(() => {
+    // jsdom does not implement the browser's modal top layer or native focus behavior.
+    Object.defineProperties(HTMLDialogElement.prototype, {
+      showModal: { configurable: true, value: function (this: HTMLDialogElement) { this.setAttribute('open', '') } },
+      close: { configurable: true, value: function (this: HTMLDialogElement) { this.removeAttribute('open') } },
+    })
     const storage = new Map<string, string>()
     vi.stubGlobal('localStorage', {
       getItem: vi.fn((key: string) => storage.get(key) ?? null),
@@ -105,10 +115,384 @@ describe('chat', () => {
 
   afterEach(() => {
     cleanup()
+    Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal')
+    Reflect.deleteProperty(HTMLDialogElement.prototype, 'close')
     Reflect.deleteProperty(Element.prototype, 'scrollTo')
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
     vi.unstubAllGlobals()
     vi.mocked(ChatMessage).mockClear()
+    vi.restoreAllMocks()
+  })
+
+  describe('persisted chats', () => {
+    const storageKey = 'regesta-chatbot.chats.v1'
+    function savedChat(id: string, title: string) {
+      return { id, sessionId: `session-${id}`, title, createdAt: '2027-01-01T10:00:00Z',
+        updatedAt: '2027-01-01T11:00:00Z', isLoading: false,
+        messages: [{ id: `${id}-user`, role: 'user', content: title }, {
+          id: `${id}-answer`, role: 'assistant', content: `Antwort ${title}`, completionStatus: 'completed',
+          reasoning: 'Gedanken', sources: [source(FIRST, { cited: true })],
+          activities: [{ id: 'tool-1', toolName: 'search_regesta', status: 'success' }],
+          usage: { input_tokens: 10, output_tokens: 4, llm_calls: 1 },
+          visualization: { map: [{ total: 1, offset: 0, limit: 25, truncated: false, without_place: 0,
+            query: { heft: '4', date_from: null, date_to: null, limit: 25, offset: 0 },
+            items: [{ place: 'Mainz', regesta: 1, inferred: 0, first_date: null, last_date: null, latitude: null, longitude: null }] }],
+            timeline: [{ total: 1, offset: 0, limit: 25, truncated: false, total_regesta: 1,
+              query: { heft: '4', date_from: null, date_to: null, limit: 25, offset: 0, group_by: 'year', place: null, entity_uuid: null, include_subentries: false },
+              items: [{ group: '1442', regesta: 1, source: null, start_year: 1442, end_year: 1442, uncertain: false }] }] },
+        }] }
+    }
+    function seed() {
+      const chats = [savedChat('chat-0001', 'Erster Chat'), savedChat('chat-0002', 'Zweiter Chat')]
+      localStorage.setItem(storageKey, JSON.stringify({ version: 1, chats, activeId: chats[1].id }))
+      return chats
+    }
+    function snapshot() { return JSON.parse(localStorage.getItem(storageKey)!) }
+    afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
+
+    it('opens the overflow menu without switching chats and supports keyboard dismissal', () => {
+      seed()
+      render(<App />)
+      const trigger = screen.getByRole('button', { name: 'Chat-Aktionen: Erster Chat' })
+      fireEvent.click(trigger)
+      expect(trigger.getAttribute('aria-expanded')).toBe('true')
+      expect(screen.getByRole('button', { name: 'Zweiter Chat' }).getAttribute('aria-current')).toBe('page')
+      expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Umbenennen' }))
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+      expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'JSON exportieren' }))
+      fireEvent.keyDown(document.activeElement!, { key: 'End' })
+      expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Löschen' }))
+      fireEvent.keyDown(document.activeElement!, { key: 'Home' })
+      expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Umbenennen' }))
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(document.activeElement).toBe(trigger)
+      fireEvent.click(trigger)
+      fireEvent.pointerDown(screen.getByRole('heading', { name: 'Regesta Imperii' }))
+      expect(screen.queryByRole('menu')).toBeNull()
+      fireEvent.click(trigger)
+      fireEvent.click(trigger)
+      expect(screen.queryByRole('menu')).toBeNull()
+    })
+
+    it('focuses and traps the rename dialog, submits its form, and restores focus', async () => {
+      seed()
+      render(<App />)
+      chatAction('Erster Chat', 'Umbenennen')
+      expect(screen.queryByRole('menu')).toBeNull()
+      const dialog = screen.getByRole('dialog', { name: 'Chat umbenennen' })
+      const input = within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Chat-Titel' })
+      expect(document.activeElement).toBe(input)
+      expect(input.value).toBe('Erster Chat')
+      fireEvent.keyDown(input, { key: 'Tab', shiftKey: true })
+      expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Speichern' }))
+      fireEvent.keyDown(document.activeElement!, { key: 'Tab' })
+      expect(document.activeElement).toBe(input)
+      fireEvent.change(input, { target: { value: 'Neuer Titel' } })
+      // Enter invokes native form submission; jsdom does not synthesize that default action.
+      fireEvent.keyDown(input, { key: 'Enter' })
+      fireEvent.submit(input.closest('form')!)
+      expect(screen.queryByRole('dialog')).toBeNull()
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Chat-Aktionen: Neuer Titel' })))
+      expect(screen.getByRole('button', { name: 'Zweiter Chat' }).getAttribute('aria-current')).toBe('page')
+      chatAction('Neuer Titel', 'Umbenennen')
+      fireEvent.change(screen.getByRole('textbox', { name: 'Chat-Titel' }), { target: { value: 'Nicht speichern' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Chat-Aktionen: Neuer Titel' })))
+      chatAction('Neuer Titel', 'Umbenennen')
+      fireEvent.keyDown(screen.getByRole('textbox', { name: 'Chat-Titel' }), { key: 'Escape' })
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Chat-Aktionen: Neuer Titel' })))
+    })
+
+    it('defaults deletion to cancel, ignores background clicks, and restores focus after deletion', async () => {
+      seed()
+      render(<App />)
+      chatAction('Zweiter Chat', 'Löschen')
+      const dialog = screen.getByRole('dialog', { name: 'Chat löschen?' })
+      expect(dialog.textContent).toContain('„Zweiter Chat“')
+      expect(dialog.textContent).toContain('nicht rückgängig')
+      expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+      fireEvent.click(dialog)
+      expect(screen.getByRole('dialog')).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Zweiter Chat' })).toBeTruthy()
+      fireEvent.keyDown(dialog, { key: 'Escape' })
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Chat-Aktionen: Zweiter Chat' })))
+      chatAction('Zweiter Chat', 'Löschen')
+      fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Erster Chat' })))
+      chatAction('Erster Chat', 'Löschen')
+      fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+      await waitFor(() => expect(document.activeElement?.getAttribute('aria-current')).toBe('page'))
+    })
+
+    it('generates and persists a short title only after a successful response', async () => {
+      let controller!: ReadableStreamDefaultController<Uint8Array>
+      const fetch = stubChat(new Response(new ReadableStream({ start(c) { controller = c } })))
+      render(<App />)
+      send('Bitte erkläre mir die Regesten Friedrichs III.?')
+      expect(screen.queryByRole('button', { name: 'die Regesten Friedrichs III' })).toBeNull()
+      await act(async () => {
+        controller.enqueue(new TextEncoder().encode(sseFrame('answer_delta', { text: 'Eine Erklärung.' }) + sseFrame('done', {})))
+        controller.close()
+      })
+      expect(await screen.findByRole('button', { name: 'die Regesten Friedrichs III' })).toBeTruthy()
+      await waitFor(() => expect(snapshot().chats[0].titleOrigin).toBe('automatic'))
+      expect(snapshot().chats[0].title).toBe('die Regesten Friedrichs III')
+      expect(fetch).toHaveBeenCalledOnce()
+    })
+
+    it('keeps the provisional fallback when the initial response fails', async () => {
+      stubChat(new Response(sseFrame('error', { message: 'Dienstfehler' }) + sseFrame('done', {})))
+      render(<App />)
+      send('Bitte erkläre mir Regesten?')
+      await screen.findByText('Dienstfehler')
+      await waitFor(() => expect(snapshot().chats[0].isLoading).toBe(false))
+      expect(snapshot().chats[0].title).toBe('Bitte erkläre mir Regesten?')
+      expect(snapshot().chats[0].titleOrigin).toBe('provisional')
+    })
+
+    it('never overwrites a manual title, including during streaming and after reload', async () => {
+      let controller!: ReadableStreamDefaultController<Uint8Array>
+      stubChat(new Response(new ReadableStream({ start(c) { controller = c } })), stream('Zweite Antwort', []))
+      const view = render(<App />)
+      send('Bitte erkläre mir Regesten?')
+      chatAction('Bitte erkläre mir Regesten?', 'Umbenennen')
+      fireEvent.change(screen.getByRole('textbox', { name: 'Chat-Titel' }), { target: { value: '  Meine   Recherche  ' } })
+      fireEvent.submit(screen.getByRole('button', { name: 'Speichern' }).closest('form')!)
+      expect(screen.getByRole('button', { name: 'Meine Recherche …' })).toBeTruthy()
+      await act(async () => {
+        controller.enqueue(new TextEncoder().encode(sseFrame('answer_delta', { text: 'Erste Antwort' }) + sseFrame('done', {})))
+        controller.close()
+      })
+      await waitFor(() => expect(snapshot().chats[0].titleOrigin).toBe('manual'))
+      expect(snapshot().chats[0].title).toBe('Meine Recherche')
+      view.unmount()
+      render(<App />)
+      expect(screen.getByRole('button', { name: 'Meine Recherche' })).toBeTruthy()
+      send('Nächste Frage')
+      await screen.findByText('Zweite Antwort')
+      expect(screen.getByRole('button', { name: 'Meine Recherche' })).toBeTruthy()
+    })
+
+    it('rejects empty rename input and supports keyboard cancellation', () => {
+      seed()
+      render(<App />)
+      chatAction('Erster Chat', 'Umbenennen')
+      const input = screen.getByRole('textbox', { name: 'Chat-Titel' })
+      expect(input.getAttribute('maxlength')).toBe('60')
+      fireEvent.change(input, { target: { value: '   ' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      expect(screen.getByRole('alert').textContent).toBe('Bitte gib einen Titel ein.')
+      expect(input.getAttribute('aria-invalid')).toBe('true')
+      expect(screen.getByRole('button', { name: 'Erster Chat' })).toBeTruthy()
+      fireEvent.keyDown(input, { key: 'Escape' })
+      expect(screen.queryByRole('textbox', { name: 'Chat-Titel' })).toBeNull()
+    })
+
+    it('exports the complete selected chat as UTF-8 JSON with a safe filename and no unknown fields', async () => {
+      const chats = seed()
+      const exported = { ...chats[0], title: '../../Recherche: ä/ß', apiKey: 'secret-top',
+        messages: chats[0].messages.map((m) => ({ ...m, diagnostics: 'secret-diagnostic' })) }
+      localStorage.setItem(storageKey, JSON.stringify({ version: 1, chats: [exported, chats[1]], activeId: chats[1].id }))
+      const create = vi.fn((_blob: Blob) => { void _blob; return 'blob:chat-download' })
+      const revoke = vi.fn()
+      vi.stubGlobal('URL', class extends globalThis.URL {
+        static createObjectURL = create
+        static revokeObjectURL = revoke
+      })
+      let filename = ''
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        filename = this.download
+        expect(this.href).toBe('blob:chat-download')
+      })
+      render(<App />)
+      chatAction('../../Recherche: ä/ß', 'JSON exportieren')
+      expect(click).toHaveBeenCalledOnce()
+      const blob = create.mock.calls[0][0] as unknown as Blob
+      expect(blob.type).toBe('application/json;charset=utf-8')
+      const raw = await new Promise<string>((resolve) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result as string)
+        reader.readAsText(blob, 'UTF-8')
+      })
+      const data = JSON.parse(raw)
+      expect(data.chat.title).toBe(exported.title)
+      expect(data.chat.session_id).toBe(chats[0].sessionId)
+      expect(data.chat.createdAt).toBe(chats[0].createdAt)
+      expect(data.chat.updatedAt).toBe(chats[0].updatedAt)
+      expect(data.chat.messages).toEqual(chats[0].messages)
+      expect(raw).not.toContain('secret-top')
+      expect(raw).not.toContain('secret-diagnostic')
+      expect(raw).not.toContain('Zweiter Chat')
+      expect(filename).toMatch(/^regesta-chat-[A-Za-z0-9-]+\.json$/)
+      expect(document.querySelector('a[download]')).toBeNull()
+      await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:chat-download'), { timeout: 2000 })
+    })
+
+    it('shows a safe non-blocking export error when downloads fail', () => {
+      seed()
+      vi.stubGlobal('URL', class extends globalThis.URL {
+        static createObjectURL(): string { throw new Error('private-detail') }
+      })
+      render(<App />)
+      chatAction('Erster Chat', 'JSON exportieren')
+      expect(screen.getByRole('status').textContent).toContain('konnte nicht exportiert')
+      expect(screen.queryByText('private-detail')).toBeNull()
+      expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false)
+    })
+
+    it('restores complete messages, active selection and IDs across reloads', async () => {
+      const chats = seed()
+      let view = render(<App />)
+      expect(screen.getByRole('button', { name: 'Zweiter Chat' }).getAttribute('aria-current')).toBe('page')
+      expect(screen.getByText('Antwort Zweiter Chat')).toBeTruthy()
+      const restored = vi.mocked(ChatMessage).mock.calls.map(([p]) => p.message).findLast((m) => m.id === 'chat-0002-answer')
+      expect(restored).toEqual(chats[1].messages[1])
+      fireEvent.click(screen.getByRole('button', { name: 'Erster Chat' }))
+      await waitFor(() => expect(snapshot().activeId).toBe('chat-0001'))
+      view.unmount()
+      view = render(<App />)
+      expect(screen.getByText('Antwort Erster Chat')).toBeTruthy()
+      const fetch = stubChat(stream('Neue Antwort', []))
+      send('Weiter')
+      await screen.findByText('Neue Antwort')
+      expect(JSON.parse(fetch.mock.calls[0][1].body).session_id).toBe(chats[0].sessionId)
+      await waitFor(() => expect(snapshot().chats[0].isLoading).toBe(false))
+      expect(snapshot().chats[0].messages[1]).toEqual(chats[0].messages[1])
+      expect(snapshot().chats[0].createdAt).toBe(chats[0].createdAt)
+      view.unmount()
+    })
+
+    it('restores pending responses and running activities as failed', () => {
+      const chats = seed()
+      const pending = { ...chats[1], isLoading: true, messages: [chats[1].messages[0], {
+        ...chats[1].messages[1], isStreaming: true, completionStatus: undefined,
+        activities: [{ id: 'pending', toolName: 'search_regesta', status: 'running' }],
+      }] }
+      localStorage.setItem(storageKey, JSON.stringify({ version: 1, chats: [pending], activeId: pending.id }))
+      render(<App />)
+      expect(screen.getByText(/Die Anfrage wurde durch das Neuladen unterbrochen/)).toBeTruthy()
+      expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false)
+      const restored = vi.mocked(ChatMessage).mock.calls.map(([p]) => p.message).findLast((m) => m.id === 'chat-0002-answer')!
+      expect(restored.completionStatus).toBe('failed')
+      expect(restored.isStreaming).toBe(false)
+      expect(restored.activities?.[0].status).toBe('error')
+    })
+
+    it('confirms deletion, preserves cancellation, and selects a replacement', async () => {
+      seed()
+      render(<App />)
+      chatAction('Erster Chat', 'Löschen')
+      expect(screen.getByRole('dialog', { name: 'Chat löschen?' })).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+      expect(screen.getByRole('button', { name: 'Erster Chat' })).toBeTruthy()
+      chatAction('Erster Chat', 'Löschen')
+      fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+      expect(screen.getByText('Antwort Zweiter Chat')).toBeTruthy()
+      await waitFor(() => expect(snapshot().chats).toHaveLength(1))
+      chatAction('Zweiter Chat', 'Löschen')
+      fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+      expect(screen.queryByText('Antwort Zweiter Chat')).toBeNull()
+      expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false)
+      await waitFor(() => expect(snapshot().chats[0].title).toBe('Neuer Chat'))
+      expect(snapshot().activeId).toBe(snapshot().chats[0].id)
+    })
+
+    it('selects another existing chat when deleting the active chat', () => {
+      seed()
+      render(<App />)
+      chatAction('Zweiter Chat', 'Löschen')
+      fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+      expect(screen.getByText('Antwort Erster Chat')).toBeTruthy()
+    })
+
+    it('does not recreate a deleted chat when its stream delivers late events', async () => {
+      let controller!: ReadableStreamDefaultController<Uint8Array>
+      stubChat(new Response(new ReadableStream({ start(c) { controller = c } })))
+      render(<App />)
+      send('Laufender Chat')
+      chatAction('Laufender Chat', 'Löschen')
+      fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+      await act(async () => {
+        controller.enqueue(new TextEncoder().encode(sseFrame('answer_delta', { text: 'Zu spät' }) + sseFrame('done', {})))
+        controller.close()
+      })
+      expect(screen.queryByText('Zu spät')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Laufender Chat' })).toBeNull()
+      await waitFor(() => expect(snapshot().chats).toHaveLength(1))
+      expect(snapshot().chats[0].title).toBe('Neuer Chat')
+    })
+
+    it('rejects malformed nested message data without rendering it or overwriting storage', () => {
+      const chats = seed()
+      const raw = JSON.stringify({ version: 1, activeId: chats[0].id,
+        chats: [{ ...chats[0], messages: [{ ...chats[0].messages[1], sources: [{ identifier: FIRST, entities: null }] }] }] })
+      localStorage.setItem(storageKey, raw)
+      render(<App />)
+      expect(screen.getByRole('status').textContent).toContain('konnten nicht geladen')
+      expect(screen.queryByText('Antwort Erster Chat')).toBeNull()
+      expect(localStorage.getItem(storageKey)).toBe(raw)
+    })
+
+    it('flushes error states before reload', async () => {
+      stubChat(new Response(sseFrame('error', { message: 'Dienst nicht verfügbar.' }) + sseFrame('done', {})))
+      const view = render(<App />)
+      send('Fehlerfrage')
+      await screen.findByText('Dienst nicht verfügbar.')
+      await waitFor(() => expect(snapshot().chats[0].messages.at(-1).completionStatus).toBe('failed'))
+      view.unmount()
+      render(<App />)
+      expect(screen.getByText('Dienst nicht verfügbar.')).toBeTruthy()
+      expect(screen.queryByText(/durch das Neuladen unterbrochen/)).toBeNull()
+    })
+
+    it.each(['{broken', '{"version":0,"chats":[]}', '{"version":1,"chats":[null],"activeId":"x"}'])('handles malformed or outdated storage: %s', async (raw) => {
+      localStorage.setItem(storageKey, raw)
+      stubChat(stream('Antwort ohne Speicher', []))
+      render(<App />)
+      expect(screen.getByRole('status').textContent).toContain('konnten nicht geladen')
+      send('Trotzdem fragen')
+      expect(await screen.findByText('Antwort ohne Speicher')).toBeTruthy()
+      expect(localStorage.getItem(storageKey)).toBe(raw)
+    })
+
+    it.each(['SecurityError', 'QuotaExceededError'])('keeps chatting after %s without repeated write attempts', async (name) => {
+      if (name === 'SecurityError') vi.mocked(localStorage.getItem).mockImplementation(() => { throw new DOMException('blocked', name) })
+      vi.mocked(localStorage.setItem).mockImplementation(() => { throw new DOMException('blocked', name) })
+      stubChat(stream('Erste Antwort ohne Speicher', []), stream('Zweite Antwort ohne Speicher', []))
+      render(<App />)
+      await waitFor(() => expect(screen.getByRole('status').textContent).toContain('nicht gespeichert'))
+      send('Eins')
+      await screen.findByText('Erste Antwort ohne Speicher')
+      await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false))
+      send('Zwei')
+      await screen.findByText('Zweite Antwort ohne Speicher')
+      expect(localStorage.setItem).toHaveBeenCalledTimes(name === 'SecurityError' ? 0 : 1)
+    })
+
+    it('bounds streaming writes and flushes completion', async () => {
+      vi.useFakeTimers()
+      let controller!: ReadableStreamDefaultController<Uint8Array>
+      stubChat(new Response(new ReadableStream({ start(c) { controller = c } })))
+      render(<App />)
+      send('Viele Tokens')
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      const writes = vi.mocked(localStorage.setItem).mock.calls.length
+      for (let i = 0; i < 20; i++) {
+        await act(async () => { controller.enqueue(new TextEncoder().encode(sseFrame('answer_delta', { text: 'a' }))) })
+      }
+      expect(localStorage.setItem).toHaveBeenCalledTimes(writes)
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+      expect(localStorage.setItem).toHaveBeenCalledTimes(writes + 1)
+      await act(async () => {
+        controller.enqueue(new TextEncoder().encode(sseFrame('done', {})))
+        controller.close()
+      })
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      expect(snapshot().chats[0].messages.at(-1).completionStatus).toBe('completed')
+      expect(snapshot().chats[0].isLoading).toBe(false)
+    })
   })
 
   describe('scrolling while streaming', () => {
@@ -244,6 +628,59 @@ describe('chat', () => {
         abort: () => controller.error(new DOMException('Aborted', 'AbortError')),
       }
     }
+
+    it('isolates concurrent chats and keeps stable backend session IDs', async () => {
+      const first = pendingStream()
+      const second = pendingStream()
+      const fetch = stubChat(first.response, second.response, stream('Weitere Antwort', []))
+      render(<App />)
+      send('Erste Unterhaltung')
+      const firstSession = JSON.parse(fetch.mock.calls[0][1].body).session_id
+      expect(firstSession).toMatch(/^[0-9a-f-]{36}$/)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Neuer Chat' }))
+      expect(screen.queryByText('Erste Unterhaltung', { selector: '.chat-messages *' })).toBeNull()
+      expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false)
+      send('Zweite Unterhaltung')
+      const secondSession = JSON.parse(fetch.mock.calls[1][1].body).session_id
+      expect(secondSession).not.toBe(firstSession)
+
+      await act(async () => {
+        first.write(sseFrame('reasoning_delta', { text: 'Erste Überlegung' }) +
+          sseFrame('tool_start', { id: 'tool-first', name: 'search_regesta' }) +
+          sseFrame('tool_end', { id: 'tool-first', status: 'success' }) +
+          sseFrame('sources', { sources: [source(FIRST)] }) +
+          sseFrame('visualization', { visualization: { map: [], timeline: [] } }) +
+          sseFrame('usage', usage) + sseFrame('answer_delta', { text: 'Erste Antwort' }) + sseFrame('done', {}))
+        first.close()
+      })
+      expect(screen.queryByText('Erste Antwort')).toBeNull()
+      expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(true)
+      fireEvent.click(screen.getByRole('button', { name: 'Erste Unterhaltung' }))
+      expect(await screen.findByText('Erste Antwort')).toBeTruthy()
+      expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false)
+      const firstMessage = vi.mocked(ChatMessage).mock.calls.map(([props]) => props.message)
+        .findLast((message) => message.content === 'Erste Antwort')!
+      expect(firstMessage.sources?.[0].identifier).toBe(FIRST)
+      expect(firstMessage.reasoning).toBe('Erste Überlegung')
+      expect(firstMessage.activities?.[0].status).toBe('success')
+      expect(firstMessage.usage).toEqual(usage)
+      expect(firstMessage.visualization).toEqual({ map: [], timeline: [] })
+      expect(firstMessage.completionStatus).toBe('completed')
+
+      await act(async () => {
+        second.write(sseFrame('error', { message: 'Der Regestendienst ist derzeit nicht verfügbar.' }) + sseFrame('done', {}))
+        second.close()
+      })
+      expect(screen.queryByText('Der Regestendienst ist derzeit nicht verfügbar.')).toBeNull()
+      send('Weitere Frage')
+      await screen.findByText('Weitere Antwort')
+      expect(JSON.parse(fetch.mock.calls[2][1].body).session_id).toBe(firstSession)
+      fireEvent.click(screen.getByRole('button', { name: 'Zweite Unterhaltung' }))
+      expect(await screen.findByText('Der Regestendienst ist derzeit nicht verfügbar.')).toBeTruthy()
+      expect(screen.queryByText('Erste Antwort')).toBeNull()
+      expect(screen.queryByText('Weitere Antwort')).toBeNull()
+    })
 
     async function waitForChatToFinish() {
       await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false))
