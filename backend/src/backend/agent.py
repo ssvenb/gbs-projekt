@@ -28,9 +28,7 @@ from backend.stream_events import (
 )
 from backend.visualization import Visualization, collect_visualization
 from backend.visualization_sources import load_visualization_sources, merge_sources
-
-MCP_FAILURE_MESSAGE = "Der Regestendienst ist derzeit nicht verfügbar. Bitte versuche es später erneut."
-
+from backend.tool_activity import MCP_FAILURE_MESSAGE, public_arguments, public_summary
 
 class MCPUnavailableError(Exception):
     pass
@@ -536,7 +534,7 @@ class RegestaAgent:
 
                 yield format_sse(
                     "tool_start",
-                    ToolStart(id=call_id, name=name),
+                    ToolStart(id=call_id, name=name, arguments=public_arguments(call["arguments"])),
                 )
 
                 content, data, status = await self._execute_tool(
@@ -553,7 +551,8 @@ class RegestaAgent:
 
                 yield format_sse(
                     "tool_end",
-                    ToolEnd(id=call_id, status="error" if status == "unavailable" else status),
+                    ToolEnd(id=call_id, status="error" if status == "unavailable" else status,
+                            summary=public_summary(content, status)),
                 )
 
                 if status == "unavailable":

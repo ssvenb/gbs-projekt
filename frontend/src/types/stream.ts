@@ -17,6 +17,7 @@ export type StreamEvent =
       data: {
         id: string;
         name: string;
+        arguments?: Record<string, unknown>;
       };
     }
   | {
@@ -24,6 +25,7 @@ export type StreamEvent =
       data: {
         id: string;
         status: 'success' | 'error';
+        summary?: Record<string, unknown>;
       };
     }
   | {

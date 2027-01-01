@@ -144,6 +144,48 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         model.start()
         self.addCleanup(model.stop)
 
+    async def test_tool_activity_sse_contains_arguments_and_bounded_result(self):
+        from backend.tool_activity import MAX_ARGUMENT_BYTES, MAX_SUMMARY_BYTES, public_arguments, public_summary
+        record = {"identifier": "[RI XIII] H. 4 n. 41"}
+        large = {"total": 9999, "offset": 0, "limit": 25, "truncated": True,
+                 "items": [record] * 500, "private_payload": "secret" * 10000}
+        self.assertEqual(public_summary(json.dumps(large), "success"), {
+            "total": 9999, "offset": 0, "limit": 25, "truncated": True,
+            "items_returned": 500, "signatures": [record["identifier"]] * 3,
+        })
+        summary_json = json.dumps(public_summary(json.dumps(large), "success"))
+        self.assertLessEqual(len(summary_json.encode()), MAX_SUMMARY_BYTES)
+        self.assertNotIn("secret", summary_json)
+        self.assertLessEqual(len(json.dumps(public_arguments(json.dumps({"date_from": "1442", "api_key": "secret"}))).encode()), MAX_ARGUMENT_BYTES)
+        self.assertEqual(public_arguments(json.dumps({"date_from": "1442", "api_key": "secret"})), {"date_from": "1442"})
+
+        def reply(messages):
+            if len(messages) == 2:
+                return tool_turn(tool_call("call-search", "load_records", {"date_from": "1442"}))
+            return {"content": "Siehe [RI XIII] H. 4 n. 41."}
+        self.mcp.call_tool.return_value = CallToolResult(content=[], structured_content=large)
+        response, _ = await self.request_chat(True, reply)
+        starts = [data for event, data in response if event == "tool_start"]
+        ends = [data for event, data in response if event == "tool_end"]
+        self.assertEqual(starts, [{"id": "call-search", "name": "load_records", "arguments": {"date_from": "1442"}}])
+        self.assertEqual(len(ends), 1)
+        self.assertEqual(ends[0]["id"], starts[0]["id"])
+        self.assertEqual(ends[0]["summary"]["items_returned"], 500)
+        self.assertLessEqual(len(json.dumps(ends[0]["summary"]).encode()), MAX_SUMMARY_BYTES)
+        self.assertLess(response.index(("tool_start", starts[0])), response.index(("tool_end", ends[0])))
+
+    async def test_recoverable_tool_error_sse_has_public_details(self):
+        error = {"error": {"code": "invalid_parameter", "message": "Ungültiges Datum.", "parameter": "date_from"}}
+        def reply(messages):
+            if len(messages) == 2:
+                return tool_turn(tool_call("bad", "load_records", {"date_from": "wrong"}))
+            return {"content": "Keine Treffer."}
+        self.mcp.call_tool.return_value = CallToolResult(content=[], structured_content=error, is_error=True)
+        response, _ = await self.request_chat(True, reply)
+        end = next(data for event, data in response if event == "tool_end")
+        self.assertEqual(end, {"id": "bad", "status": "error", "summary": error})
+        self.assertEqual(response[-1], ("done", {}))
+
     async def test_active_model_endpoint_exposes_only_configured_model(self):
         with patch.object(agent.llm, "model", "configured-model"):
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://backend.test") as client:
@@ -1011,7 +1053,11 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(entry["tool_calls"][0]["status"], "error")
                 self.assertNotIn("private-url-secret", json.dumps(entry))
                 if streaming:
-                    self.assertIn(("tool_end", {"id": "failed", "status": "error"}), response)
+                    tool_end = next(data for event, data in response if event == "tool_end")
+                    self.assertEqual(tool_end["id"], "failed")
+                    self.assertEqual(tool_end["status"], "error")
+                    self.assertEqual(tool_end["summary"], {"error": {"message": MCP_FAILURE_MESSAGE}})
+                    self.assertNotIn("private-url-secret", json.dumps(response))
                     self.assertIn(("error", {"message": MCP_FAILURE_MESSAGE}), response)
                     self.assertEqual(response[-2][0], "metadata")
                     self.assertNotIn("answer_delta", [name for name, _ in response])

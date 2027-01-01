@@ -136,6 +136,36 @@ describe('chat', () => {
     expect(screen.getByText('Aktives Modell: nicht verfügbar')).toBeTruthy()
   })
 
+  it('keeps same-name calls distinct and marks only normalized repeats', async () => {
+    const frames = [
+      sseFrame('tool_start', { id: 'one', name: 'search_regesta', arguments: { heft: '4', date_from: '1442' } }),
+      sseFrame('tool_end', { id: 'one', status: 'success', summary: { total: 2, items_returned: 2 } }),
+      sseFrame('tool_start', { id: 'two', name: 'search_regesta', arguments: { date_from: '1442', heft: '4' } }),
+      sseFrame('tool_end', { id: 'two', status: 'error', summary: { error: { code: 'invalid_parameter', message: 'Ungültig' } } }),
+      sseFrame('tool_start', { id: 'three', name: 'search_regesta', arguments: { heft: '5' } }),
+      sseFrame('tool_end', { id: 'three', status: 'success', summary: { total: 0 } }),
+      sseFrame('answer_delta', { text: 'Antwort' }), sseFrame('done', {}),
+    ].join('')
+    stubChat(new Response(frames))
+    render(<App />)
+    send('Frage')
+    await screen.findByText('Antwort')
+    const items = screen.getAllByRole('listitem').filter((item) => item.classList.contains('agent-tool-item'))
+    expect(items).toHaveLength(3)
+    expect(items[0].textContent).not.toContain('Wiederholt')
+    expect(items[1].textContent).toContain('Wiederholt')
+    expect(items[2].textContent).not.toContain('Wiederholt')
+    fireEvent.click(within(items[0]).getByText('search_regesta'))
+    expect(within(items[0]).getByText(/items_returned/)).toBeTruthy()
+    fireEvent.click(within(items[1]).getByText('search_regesta'))
+    expect(within(items[1]).getByText(/Ungültig/)).toBeTruthy()
+    fireEvent.click(within(items[1]).getByText('search_regesta'))
+    expect(items[1].querySelector('details')?.open).toBe(false)
+    const latest = vi.mocked(ChatMessage).mock.calls.map(([props]) => props.message).findLast((m) => m.content === 'Antwort')!
+    expect(latest.activities?.map((a) => a.id)).toEqual(['one', 'two', 'three'])
+    expect(latest.activities?.[1].status).toBe('error')
+  })
+
   it('combines duration and optional token usage on one muted line', async () => {
     stubChat(new Response(sseFrame('answer_delta', { text: 'Antwort' }) +
       sseFrame('usage', { input_tokens: 98793, output_tokens: 3592, llm_calls: 5 }) +
@@ -394,6 +424,42 @@ describe('chat', () => {
         reader.readAsText(blob, 'UTF-8')
       })
       expect(JSON.parse(json).chat.messages[1]).toMatchObject({ model: 'configured-model', durationSeconds: 12.4 })
+    })
+
+    it('keeps older chats when optional tool details are malformed', () => {
+      const chats = seed()
+      const stored: { chats: Array<{ messages: Array<{ activities?: unknown }> }> } = JSON.parse(JSON.stringify({ chats }))
+      stored.chats[0].messages[1].activities = [{ id: 'old', toolName: 'search_regesta', status: 'success', arguments: 'broken', summary: null }]
+      localStorage.setItem(storageKey, JSON.stringify({ version: 1, chats: stored.chats, activeId: chats[0].id }))
+      render(<App />)
+      expect(screen.getByText('Antwort Erster Chat')).toBeTruthy()
+      fireEvent.click(screen.getByText('search_regesta'))
+      const item = screen.getByText('search_regesta').closest('.agent-tool-item')!
+      expect(within(item as HTMLElement).getAllByText('Nicht verfügbar')).toHaveLength(2)
+    })
+
+    it('restores and exports structured tool activity details', async () => {
+      const chats = seed()
+      const activity = { id: 'tool-1', toolName: 'search_regesta', status: 'error',
+        arguments: { date_from: 'bad' }, summary: { error: { code: 'invalid_parameter', parameter: 'date_from', message: 'Ungültiges Datum.' } } }
+      chats[0].messages[1].activities = [activity]
+      localStorage.setItem(storageKey, JSON.stringify({ version: 1, chats, activeId: chats[0].id }))
+      const view = render(<App />)
+      fireEvent.click(screen.getByText('search_regesta'))
+      expect(screen.getByText(/Ungültiges Datum/)).toBeTruthy()
+      view.unmount()
+      const create = vi.fn((_blob: Blob) => { void _blob; return 'blob:tools' })
+      vi.stubGlobal('URL', class extends globalThis.URL { static createObjectURL = create; static revokeObjectURL = vi.fn() })
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+      render(<App />)
+      expect(screen.getByText('search_regesta')).toBeTruthy()
+      chatAction('Erster Chat', 'JSON exportieren')
+      const raw = await new Promise<string>((resolve) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result as string)
+        reader.readAsText(create.mock.calls[0][0], 'UTF-8')
+      })
+      expect(JSON.parse(raw).chat.messages[1].activities).toEqual([activity])
     })
 
     it('restores complete messages, active selection and IDs across reloads', async () => {
@@ -736,8 +802,8 @@ describe('chat', () => {
 
       await act(async () => {
         first.write(sseFrame('reasoning_delta', { text: 'Erste Überlegung' }) +
-          sseFrame('tool_start', { id: 'tool-first', name: 'search_regesta' }) +
-          sseFrame('tool_end', { id: 'tool-first', status: 'success' }) +
+          sseFrame('tool_start', { id: 'tool-first', name: 'search_regesta', arguments: { heft: '4' } }) +
+          sseFrame('tool_end', { id: 'tool-first', status: 'success', summary: { total: 1 } }) +
           sseFrame('sources', { sources: [source(FIRST)] }) +
           sseFrame('visualization', { visualization: { map: [], timeline: [] } }) +
           sseFrame('usage', usage) + sseFrame('answer_delta', { text: 'Erste Antwort' }) + sseFrame('done', {}))
@@ -753,6 +819,8 @@ describe('chat', () => {
       expect(firstMessage.sources?.[0].identifier).toBe(FIRST)
       expect(firstMessage.reasoning).toBe('Erste Überlegung')
       expect(firstMessage.activities?.[0].status).toBe('success')
+      expect(firstMessage.activities?.[0].arguments).toEqual({ heft: '4' })
+      expect(firstMessage.activities?.[0].summary).toEqual({ total: 1 })
       expect(firstMessage.usage).toEqual(usage)
       expect(firstMessage.visualization).toEqual({ map: [], timeline: [] })
       expect(firstMessage.completionStatus).toBe('completed')

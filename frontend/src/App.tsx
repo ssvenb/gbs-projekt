@@ -257,6 +257,7 @@ function App() {
                   {
                     id: event.data.id,
                     toolName: event.data.name,
+                    arguments: event.data.arguments,
                     status: 'running' as const,
                   },
                 ],
@@ -271,6 +272,7 @@ function App() {
                       ? {
                           ...activity,
                           status: event.data.status,
+                          summary: event.data.summary,
                         }
                       : activity
                 ),

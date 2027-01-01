@@ -70,9 +70,13 @@ export function restoreChats(): { snapshot: ChatSnapshot | null; warning: string
     snapshot.chats = snapshot.chats.map((c) => ({ ...c, isLoading: false, messages: c.messages.map((m, index) => {
       const interrupted = m.role === 'assistant' && (m.isStreaming || m.activities?.some((a) => a.status === 'running') ||
         (c.isLoading && index === c.messages.length - 1))
-      return interrupted ? { ...m, isStreaming: false, completionStatus: 'failed' as const,
+      const clean = { ...m, activities: m.activities?.map((a) => ({ ...a,
+        arguments: a.arguments && typeof a.arguments === 'object' && !Array.isArray(a.arguments) ? a.arguments : undefined,
+        summary: a.summary && typeof a.summary === 'object' && !Array.isArray(a.summary) ? a.summary : undefined,
+      })) }
+      return interrupted ? { ...clean, isStreaming: false, completionStatus: 'failed' as const,
         content: [m.content, INTERRUPTED_MESSAGE].filter(Boolean).join('\n\n'),
-        activities: m.activities?.map((a) => a.status === 'running' ? { ...a, status: 'error' as const } : a) } : m
+        activities: clean.activities?.map((a) => a.status === 'running' ? { ...a, status: 'error' as const } : a) } : clean
     }) }))
     return { snapshot, warning: null, disabled: false }
   } catch {

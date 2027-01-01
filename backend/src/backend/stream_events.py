@@ -1,5 +1,5 @@
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -14,11 +14,13 @@ class TextDelta(BaseModel):
 class ToolStart(BaseModel):
     id: str
     name: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
 
 
 class ToolEnd(BaseModel):
     id: str
     status: Literal["success", "error"]
+    summary: dict[str, Any] = Field(default_factory=dict)
 
 
 class SourcesData(BaseModel):
