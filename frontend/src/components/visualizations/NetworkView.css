@@ -8,6 +8,7 @@
 .network-question,
 .network-summary {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .network-picker {
@@ -21,15 +22,42 @@
   padding: 6px;
 }
 
+.network-viewport {
+  position: relative;
+  min-width: 0;
+}
+
 .network-scroll {
   overflow: auto;
+  min-width: 0;
+  max-height: 65vh;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
   background: #f8fafc;
 }
 
+.network-tooltip {
+  position: absolute;
+  z-index: 5;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgb(15 23 42 / 18%);
+  color: #172b4d;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.network-tooltip strong,
+.network-tooltip span {
+  display: block;
+}
+
 .network-canvas {
   position: relative;
+  margin-inline: auto;
 }
 
 .network-edges {
@@ -40,7 +68,12 @@
 
 .network-edges line {
   stroke: #94a3b8;
-  opacity: .35;
+  opacity: .13;
+}
+
+.network-edges line.network-edge-active {
+  stroke: #24599b;
+  opacity: .8;
 }
 
 .network-node {
@@ -48,8 +81,8 @@
   display: grid;
   justify-items: center;
   align-content: start;
-  width: 130px;
-  min-height: 85px;
+  width: 170px;
+  min-height: 95px;
   padding: 0 4px;
   border: 0;
   background: transparent;
@@ -62,6 +95,14 @@
 .network-node:focus-visible {
   outline: 2px solid #24599b;
   border-radius: 8px;
+}
+
+.network-node[data-emphasis="dimmed"] {
+  opacity: .2;
+}
+
+.network-node[data-emphasis="active"] .network-node-circle {
+  box-shadow: 0 0 0 3px #24599b;
 }
 
 .network-node-mark {
@@ -77,8 +118,10 @@
 }
 
 .network-node-label {
-  max-width: 120px;
+  max-width: 158px;
+  max-height: 2.4em;
   line-height: 1.2;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 
@@ -101,4 +144,14 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
+}
+
+@media (max-width: 600px) {
+  .network-view {
+    padding: 8px;
+  }
+
+  .network-scroll {
+    max-height: 60vh;
+  }
 }

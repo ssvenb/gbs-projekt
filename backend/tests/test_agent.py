@@ -1318,7 +1318,10 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
         for streaming in (False, True):
             with self.subTest(streaming=streaming):
-                self.mcp.call_tool.return_value = CallToolResult(content=[], structured_content=NETWORK)
+                # The live MCP response includes both a text block and structured content.
+                self.mcp.call_tool.return_value = CallToolResult(
+                    content=[TextContent(type="text", text=json.dumps(NETWORK))], structured_content=NETWORK,
+                )
                 response, _ = await self.request_chat(streaming, reply)
                 self.assert_answer(streaming, response, answer, visualization={"network": [NETWORK]})
 

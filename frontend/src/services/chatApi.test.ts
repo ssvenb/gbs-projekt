@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { sendChatMessage, streamChatMessage } from './chatApi'
+import { personNetwork } from '../test/networkFixture'
+import type { StreamEvent } from '../types/stream'
 
 const sessionId = crypto.randomUUID()
 
@@ -32,6 +34,40 @@ describe('chat session', () => {
     expect(sessionId).toMatch(/^[0-9a-f-]{36}$/)
     expect(sentBody(fetch, 0)).toEqual({ message: 'Erste Frage', session_id: sessionId })
     expect(sentBody(fetch, 1)).toEqual({ message: 'Zweite Frage', session_id: sessionId })
+  })
+
+  it('keeps network data in JSON and in the final ordered SSE visualization event', async () => {
+    const visualization = { map: [], timeline: [], network: [personNetwork] }
+    const frames = [
+      ['tool_end', { id: 'network', status: 'success' }],
+      ['answer_delta', { text: 'Personen im Netzwerk' }],
+      ['sources', { sources: [] }],
+      ['visualization', { visualization }],
+      ['done', {}],
+    ].map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join('')
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const bytes = new TextEncoder().encode(frames)
+        const split = frames.indexOf('event: visualization') + 18
+        controller.enqueue(bytes.slice(0, split))
+        controller.enqueue(bytes.slice(split))
+        controller.close()
+      },
+    })
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ answer: 'Personen im Netzwerk', sources: [], visualization }))
+      .mockResolvedValueOnce(new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }))
+    vi.stubGlobal('fetch', fetch)
+
+    expect((await sendChatMessage('Netzwerk', sessionId)).visualization.network).toEqual([personNetwork])
+    const events: StreamEvent[] = []
+    await streamChatMessage('Netzwerk', sessionId, (event) => events.push(event))
+    expect(events.map((event) => event.event)).toEqual([
+      'tool_end', 'answer_delta', 'sources', 'visualization', 'done',
+    ])
+    const network = events.find((event) => event.event === 'visualization')
+    expect(network?.data.visualization.network?.[0].nodes).toEqual(personNetwork.nodes)
+    expect(network?.data.visualization.network?.[0].edges).toEqual(personNetwork.edges)
   })
 })
 
