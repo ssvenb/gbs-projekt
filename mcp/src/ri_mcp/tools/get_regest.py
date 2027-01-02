@@ -16,7 +16,8 @@ from ri_mcp.scope import ITEM_MAP, NOT_REJECTED
 
 NAME = "get_regest"
 DESCRIPTION = (
-    "Liefert ein einzelnes Regest zu seiner Signatur vollständig: Regestentext, Datum, "
+    "Liefert ein einzelnes Regest zu seiner Signatur: Regestentext (bis 4.000 Zeichen, "
+    "mit full_text=True vollständig), Datum, "
     "Ausstellungsort (normiert und im Original), Originaldatierung, Rückvermerk, "
     "Überlieferung, Fußnoten, Kanzleivermerk, Zeugen, Kommentar, alle Registereinträge mit Rolle und Herkunft sowie Chmel-Dubletten. "
     "Für Fragen nach dem Inhalt eines bestimmten Regests, z. B. „Was regelte der Landfrieden "
@@ -121,6 +122,10 @@ async def get_regest(
         str,
         Field(min_length=1, description="Signatur des Regests, z. B. \"[RI XIII] H. 14 n. 10\"."),
     ],
+    full_text: Annotated[
+        bool,
+        Field(description="Regestentext für die Quellenansicht vollständig ausgeben; standardmäßig auf 4.000 Zeichen begrenzt."),
+    ] = False,
 ) -> GetRegestResult:
     identifier = identifier.strip()
     if not identifier:
@@ -131,6 +136,9 @@ async def get_regest(
         return GetRegestResult(query=query, regest=None)  # MCP-039
     row = rows[0]
     base = item(row["item"], summary_max=TEXT_MAX)
+    if full_text:
+        base.summary = clean_text(row["item"].get("summary"))
+        base.summary_truncated = False
 
     texts: dict[str, TextField | None] = dict.fromkeys(TEXT_FIELDS.values())
     for t in row["texts"]:

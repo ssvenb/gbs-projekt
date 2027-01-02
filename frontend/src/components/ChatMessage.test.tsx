@@ -39,17 +39,17 @@ describe('inline citations', () => {
     expect(select).toHaveBeenCalledWith(second)
     expect(answer.textContent).toContain(missing)
     expect(within(answer as HTMLElement).queryByRole('button', { name: `${missing} in Quellenansicht anzeigen` })).toBeNull()
-    expect(within(screen.getByRole('group', { name: 'Quellen' })).getAllByRole('button').map((button) => button.textContent)).toEqual([first, second])
+    expect(screen.queryByRole('group', { name: 'Quellen' })).toBeNull()
   })
 
-  it('preserves Markdown, code, ordinary links, and the source list', () => {
+  it('preserves Markdown, code, and ordinary links without a source footer', () => {
     show(`**Beleg** ${first}\n\n[Quelle](https://example.test) und \`${first}\`\n\n\`\`\`\n${first}\n\`\`\``, [source(first, false)])
     const answer = document.querySelector('.message-answer') as HTMLElement
     expect(within(answer).getByText('Beleg').tagName).toBe('STRONG')
     expect(within(answer).getAllByRole('button')).toHaveLength(1)
     expect(answer.textContent).toContain('Quelle')
     expect(answer.querySelectorAll('code')).toHaveLength(2)
-    expect(within(screen.getByRole('group', { name: 'Quellen' })).getByRole('button', { name: first })).toBeTruthy()
+    expect(screen.queryByRole('group', { name: 'Quellen' })).toBeNull()
   })
 
   it('keeps copying the answer and cited source appendix', async () => {

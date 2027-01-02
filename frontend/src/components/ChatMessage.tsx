@@ -2,7 +2,6 @@
 import { useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import type { Message, TokenUsage } from '../types/chat'
-import { Sources } from './Sources'
 import { AgentActivity } from './AgentActivity'
 import { inlineCitations } from './inlineCitations'
 
@@ -107,9 +106,6 @@ export function ChatMessage({ message, showTokenUsage, showAgentActivity, onSele
       )}
       {copyStatus && <span role="status" className="copy-status">{copyStatus}</span>}
 
-      {isAssistant && (
-        <Sources sources={message.sources ?? []} onSelect={onSelectSource} />
-      )}
       {(hasMap || hasTimeline) && (
         <div className="message-visualization-links">
           {hasMap && <button type="button" className="source-link" onClick={onSelectMap}>Karte anzeigen</button>}
