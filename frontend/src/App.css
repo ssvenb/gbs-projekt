@@ -749,7 +749,7 @@ button.source-link {
 /* Agent activity panel */
 
 .agent-activity {
-  margin-top: 12px;
+  margin-bottom: 12px;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
   overflow: hidden;
@@ -762,7 +762,7 @@ button.source-link {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
   padding: 9px 11px;
   cursor: pointer;
@@ -781,12 +781,6 @@ button.source-link {
   min-width: 0;
   font-weight: 600;
 }
-
-.agent-activity-live {
-  color: #64748b;
-  font-size: 12px;
-}
-
 
 .agent-activity-header-right {
   display: flex;

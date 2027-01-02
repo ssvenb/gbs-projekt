@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { AgentActivity as Activity } from '../types/agent'
 import type { AgentStep } from '../types/chat'
 
@@ -48,16 +49,20 @@ function ToolRow({ activity, previous }: { activity: Activity; previous: Activit
 }
 
 export function AgentActivity({ reasoning = '', activities = [], steps, isStreaming = false }: AgentActivityProps) {
+  const [manualExpanded, setManualExpanded] = useState<boolean | null>(null)
   const displaySteps = steps?.length ? steps : (reasoning || activities.length
     ? [{ round: 1, reasoning, activities }] : [])
   if (!displaySteps.length && !isStreaming) return null
+  const expanded = manualExpanded ?? isStreaming
 
   return (
-    <details className="agent-activity" open>
-      <summary className="agent-activity-header">
-        <span className="agent-activity-title"><span aria-hidden="true">◈</span> Agent-Aktivität</span>
+    <details className="agent-activity" open={expanded}>
+      <summary className="agent-activity-header" onClick={(event) => {
+        event.preventDefault()
+        setManualExpanded(!expanded)
+      }}>
+        <span className="agent-activity-title"><span aria-hidden="true">◈</span> Agent-Aktivität · {displaySteps.length} {displaySteps.length === 1 ? 'Schritt' : 'Schritte'}</span>
         <span className="agent-activity-header-right">
-          {isStreaming && <span className="agent-activity-live">Wird verarbeitet...</span>}
           <FontAwesomeIcon icon={faChevronDown} className="agent-activity-chevron" />
         </span>
       </summary>

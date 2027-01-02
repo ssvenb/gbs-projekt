@@ -68,7 +68,7 @@ describe('inline citations', () => {
   })
 })
 
-it('keeps the answer before secondary agent activity and marks failed replies', () => {
+it('keeps compact agent activity before the answer and marks failed replies', () => {
   render(<ChatMessage
     message={{ id: 'answer', role: 'assistant', content: 'Antworttext', reasoning: 'Gedanke', completionStatus: 'failed' }}
     showTokenUsage={false} showAgentActivity
@@ -78,7 +78,11 @@ it('keeps the answer before secondary agent activity and marks failed replies', 
   const answer = card.querySelector('.message-answer')!
   const activity = card.querySelector('.agent-activity')!
   expect(card.classList.contains('failed')).toBe(true)
-  expect(answer.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(activity.querySelector('summary')?.textContent).toContain('Agent-Aktivität')
+  expect(activity.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(activity.querySelector('summary')?.textContent).toContain('Agent-Aktivität · 1 Schritt')
+  expect((activity as HTMLDetailsElement).open).toBe(false)
+  fireEvent.click(activity.querySelector('summary')!)
+  expect((activity as HTMLDetailsElement).open).toBe(true)
+  expect(within(activity as HTMLElement).getByText('Schritt 1')).toBeTruthy()
   expect(screen.queryByRole('group', { name: 'Quellen' })).toBeNull()
 })
