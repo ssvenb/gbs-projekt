@@ -55,7 +55,7 @@ export function AgentActivity({ reasoning = '', activities = [], steps, isStream
   return (
     <details className="agent-activity" open>
       <summary className="agent-activity-header">
-        <span className="agent-activity-title"><span aria-hidden="true">◈</span> Gedankengang und Tool-Aufrufe</span>
+        <span className="agent-activity-title"><span aria-hidden="true">◈</span> Agent-Aktivität</span>
         <span className="agent-activity-header-right">
           {isStreaming && <span className="agent-activity-live">Wird verarbeitet...</span>}
           <FontAwesomeIcon icon={faChevronDown} className="agent-activity-chevron" />

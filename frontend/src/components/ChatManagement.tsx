@@ -106,7 +106,7 @@ export function ChatManagement({ chats, activeId, exportError, onNew, onSelect, 
   return (
     <aside ref={sidebar} className={`sidebar${collapsed ? ' sidebar-collapsed' : ''}`}>
       <div className="sidebar-header">
-        <h2>Regesta Chatbot</h2>
+        <h2>Chatverlauf</h2>
         <button type="button" className="sidebar-toggle" aria-label={collapsed ? 'Chatverlauf ausklappen' : 'Chatverlauf einklappen'}
           title={collapsed ? 'Chatverlauf ausklappen' : 'Chatverlauf einklappen'} aria-expanded={!collapsed}
           onClick={toggleSidebar}><span aria-hidden="true">{collapsed ? '»' : '«'}</span></button>

@@ -110,6 +110,7 @@ export function VisualizationPanel({
 
   return (
     <section className="visualization-panel" aria-label="Visualisierungen">
+      <h2 className="visualization-heading">Quellen und Visualisierungen</h2>
       <div className="visualization-tabs" role="tablist" aria-label="Ansichten">
         {views.map((view, index) => (
           <button

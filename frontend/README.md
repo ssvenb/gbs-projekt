@@ -85,7 +85,7 @@ Beim `visualization`-Event ordnet das Frontend `map` und `timeline` der zugehör
 - Ein Klick auf einen Kreis zeigt Ort, Regestenzahl, Zahl der Regesten mit erschlossenem Ausstellungsort und vorhandene Datumsgrenzen. Beim Wechsel der Ergebnisseite richtet sich der Ausschnitt an ihren Koordinaten aus.
 - **Regesten ohne Ausstellungsort** sind die Gesamtzahl `without_place` für die Abfrage. **Ausstellungsorte ohne verfügbare Koordinaten** werden mit ihren Regestenzahlen für die aktuelle Seite aufgelistet. Diese Ortszeilen bleiben als Lücken sichtbar.
 - Bei mehreren Ergebnissen wählt man eine Seite mit ihren eigenen Heft- und Datumsfiltern aus. Teilseiten zeigen den Bereich der Ortszeilen und die Gesamtzahl. Weitere Seiten müssen bereits in der Antwort vorliegen. Die Karte führt keine zusätzlichen Tool-Aufrufe aus.
-- Die Karte braucht vorhandene `itinerary`-Ergebnisse und für den Kartenhintergrund Zugriff auf OpenStreetMap. `itinerary` liefert Ortsaggregate. Einzelregesten und ihre Links stehen in der Quellenliste der Antwort.
+- Die Karte braucht vorhandene `itinerary`-Ergebnisse und für den Kartenhintergrund Zugriff auf OpenStreetMap. `itinerary` liefert Ortsaggregate. Einzelregesten und ihre Links stehen in der rechten Quellenansicht.
 
 ### Zeitleiste der Regesten
 
@@ -120,17 +120,19 @@ npm run build
 
 ## Oberfläche
 
-Auf breiten Bildschirmen steht der Chat links und der Ansichtenbereich rechts. Der Nachrichtenverlauf und die aktive Ansicht lassen sich unabhängig voneinander scrollen. Auf schmalen Bildschirmen stehen die Ansichten unter dem Chat und sind über die Seite erreichbar.
+Links steht der ein- und ausklappbare Chatverlauf, in der Mitte die Unterhaltung und rechts der Bereich **Quellen und Visualisierungen**. Die Trennlinie zwischen Chat und rechter Ansicht lässt sich mit der Maus ziehen oder mit den Pfeiltasten verschieben. Chat und aktive Ansicht lassen sich unabhängig voneinander scrollen. Auf schmalen Bildschirmen stehen Chat und Ansichten untereinander; der Trenner entfällt. Lange Texte brechen innerhalb ihrer Karten um.
 
-Der Ansichtenbereich startet mit **Karte**. Über die Reiter **Zeitleiste**, **Personennetzwerk**, **Steckbrief** und **Quellenansicht** lässt sich die Ansicht wechseln. Die Reiter sind auch mit der Tastatur bedienbar.
+Der Ansichtenbereich startet mit **Karte**. Über die Reiter **Zeitleiste**, **Personennetzwerk**, **Steckbrief** und **Quellenansicht** lässt sich die Ansicht wechseln. Die Reiter sind auch mit der Tastatur bedienbar. Nutzerfragen erscheinen als blaue Nachrichten, KI-Antworten als helle Karten. Laufende und fehlgeschlagene Antworten sind am Rand gekennzeichnet. Die aufklappbare **Agent-Aktivität** steht unter dem Antworttext; der diskrete Hinweis zur **KI-Transparenz** steht direkt unter dem Chatkopf.
 
-Der Chat zeigt Antworten als Markdown und führt die **Quellenliste** direkt unter der jeweiligen Antwort. Ein Klick auf eine Signatur öffnet die **Quellenansicht** mit den Quellen dieser Antwort und springt zum ausgewählten Regest. Die Ansicht zeigt die vom MCP-Server gelieferten Datums- und Ortsangaben, Regestentexte und weiteren Metadaten. Zitierte und zusätzlich abgerufene Regesten sind gekennzeichnet. Die Pfeile in der Quellenliste öffnen vorhandene Links zu den Originaleinträgen.
+Der Chat zeigt Antworten als Markdown ohne Quellenliste unter der Nachricht. Ein Klick auf eine zitierte Signatur öffnet die **Quellenansicht** mit allen Quellen dieser Antwort und springt zum ausgewählten Regest. Die Ansicht zeigt die vom MCP-Server gelieferten Datums- und Ortsangaben, Regestentexte und weiteren Metadaten. Zitierte und zusätzlich abgerufene Regesten sind gekennzeichnet; vorhandene Links öffnen die Originaleinträge.
+
+Das in Issue #55 erwähnte ursprüngliche UI-Mockup liegt nicht im Repository. `docs/bilder/` enthält ein Architekturdiagramm, aber keinen Oberflächenentwurf. Eine Übereinstimmung mit dem Original-Mockup ist daher nicht verifiziert.
 
 ### Token-Verbrauch anzeigen
 
 Im Chatkopf öffnet **Einstellungen** die Option **Token-Verbrauch anzeigen**. Sie ist standardmäßig ausgeschaltet. Die Beschreibung lautet: „Zeigt den Token-Verbrauch und die Anzahl der LLM-Aufrufe unter jeder Antwort an.“
 
-Bei eingeschalteter Option steht eine kleine, zurückhaltende Textzeile am Ende jeder erfolgreich abgeschlossenen Assistentenantwort, nach der Quellenliste und vorhandenen Aktionen **Karte anzeigen** bzw. **Zeitleiste anzeigen**. Sie kann auf schmalen Bildschirmen umbrechen. Formatbeispiel:
+Bei eingeschalteter Option steht eine kleine, zurückhaltende Textzeile am Ende jeder erfolgreich abgeschlossenen Assistentenantwort, nach vorhandenen Aktionen **Karte anzeigen** bzw. **Zeitleiste anzeigen**. Sie kann auf schmalen Bildschirmen umbrechen. Formatbeispiel:
 
 ```text
 25.461 Input-Tokens · 1.464 Output-Tokens · 3 LLM-Aufrufe
@@ -141,7 +143,7 @@ Bei eingeschalteter Option steht eine kleine, zurückhaltende Textzeile am Ende 
 - **LLM-Aufrufe** zählt logische Modellaufrufe einschließlich Tool-Runden. Es zählt weder einzelne SSE-Chunks noch MCP-Werkzeuge oder HTTP-Wiederholungen. Bei einem Aufruf lautet die Beschriftung **1 LLM-Aufruf**.
 - **Unbekannt** bedeutet, dass für die betreffende Token-Summe keine vollständigen Anbieterangaben vorliegen. Eingabe und Ausgabe werden unabhängig bewertet. Eine gemeldete **0** bleibt sichtbar und ist ein bekannter Wert. Es findet keine Schätzung statt.
 
-Die Auswahl wird unter `regesta-chatbot.show-token-usage` in `localStorage` gespeichert und beim Neuladen wiederhergestellt. Nur der gespeicherte Wert `true` schaltet die Anzeige ein; fehlende oder ungültige Werte lassen sie ausgeschaltet. Ist der Speicher nicht verfügbar, bleibt die Auswahl für die laufende Seite nutzbar. Es gibt keine Speicherung des Chatverlaufs über Seitenneuladungen hinweg.
+Die Auswahl wird unter `regesta-chatbot.show-token-usage` in `localStorage` gespeichert und beim Neuladen wiederhergestellt. Nur der gespeicherte Wert `true` schaltet die Anzeige ein; fehlende oder ungültige Werte lassen sie ausgeschaltet. Ist der Speicher nicht verfügbar, bleibt die Auswahl für die laufende Seite nutzbar. Die getrennte Speicherung des Chatverlaufs ist unten beschrieben.
 
 Umschalten wirkt sofort auf bereits abgeschlossene Antworten. Die Metadaten bleiben auch bei ausgeschalteter Anzeige an ihrer Nachricht gespeichert. Der Schalter sendet keine Anfrage und wird nicht an das Backend übertragen; dessen Token-Erfassung und Protokollierung laufen unabhängig davon weiter.
 
@@ -291,7 +293,7 @@ formatierten Zeile. Bei fehlender Dauer erscheint kein geschätzter Wert.
 
 ### Tool-Aufrufe prüfen
 
-Unter „Reasoning & Agent-Aktivitäten“ bleibt jeder MCP-Aufruf anhand seiner Tool-Call-ID
+Unter „Agent-Aktivität“ bleibt jeder MCP-Aufruf anhand seiner Tool-Call-ID
 als eigene aufklappbare Aktivität sichtbar. Die Details zeigen die für die Oberfläche
 freigegebenen Argumente und einen kompakten Ergebnisüberblick. Gleiche Tool-Namen mit
 gleichen normalisierten Argumenten werden ab dem zweiten Aufruf als „Wiederholt“ markiert;

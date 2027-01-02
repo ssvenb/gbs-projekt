@@ -56,17 +56,8 @@ export function ChatMessage({ message, showTokenUsage, showAgentActivity, onSele
   }
 
   return (
-    <div className={`message ${message.role}`}>
-      {isAssistant && showAgentActivity && (
-        <AgentActivity
-          key={message.isStreaming ? 'streaming' : 'completed'}
-          reasoning={message.reasoning}
-          steps={message.steps}
-          activities={message.activities}
-          isStreaming={message.isStreaming}
-        />
-      )}
-
+    <div className={['message', message.role, message.id === 'welcome' ? 'welcome' : '',
+      message.isStreaming ? 'streaming' : '', message.completionStatus === 'failed' ? 'failed' : ''].filter(Boolean).join(' ')}>
       {message.content ? (
         <div className="message-answer" ref={answerRef}>
           {isAssistant ? (
@@ -100,6 +91,16 @@ export function ChatMessage({ message, showTokenUsage, showAgentActivity, onSele
           Antwort wird erstellt...
         </p>
       ) : null}
+
+      {isAssistant && showAgentActivity && (
+        <AgentActivity
+          key={message.isStreaming ? 'streaming' : 'completed'}
+          reasoning={message.reasoning}
+          steps={message.steps}
+          activities={message.activities}
+          isStreaming={message.isStreaming}
+        />
+      )}
 
       {isAssistant && !message.isStreaming && message.content && message.id !== 'welcome' && (
         <button type="button" className="answer-copy" onClick={() => void copyAnswer()}>Antwort kopieren</button>
