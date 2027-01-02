@@ -31,6 +31,20 @@ const source = object({
 })
 const page = { total: count, offset: count, limit: count, truncated: bool }
 const query = { heft: nullable(text), date_from: nullable(text), date_to: nullable(text), limit: count, offset: count }
+const profileLink = object({ qid: text, label: nullable(text), url: text })
+const externalProfile = object({
+  source: object({ name: choices('Wikidata'), external: choices(true), url: text, license: text, note: text }),
+  profile: object({
+    qid: text, kind: choices('person', 'place', 'other'), label: nullable(text), description: nullable(text),
+    url: text, wikipedia: nullable(text), image: nullable(text), gnd: nullable(text),
+    birth: nullable(text), death: nullable(text),
+    birth_place: array(profileLink), death_place: array(profileLink),
+    positions: array(object({ qid: text, label: nullable(text), url: text, start: nullable(text), end: nullable(text) })),
+    occupations: array(profileLink), father: array(profileLink), mother: array(profileLink),
+    spouses: array(profileLink), children: array(profileLink), country: array(profileLink),
+    located_in: array(profileLink), latitude: nullable(number), longitude: nullable(number),
+  }),
+})
 const visualization = object({
   map: array(object({ ...page, query: object(query), without_place: count,
     items: array(object({ place: text, regesta: count, inferred: count, first_date: nullable(text),
@@ -40,6 +54,7 @@ const visualization = object({
       entity_uuid: nullable(text), role: optional(nullable(text)), include_subentries: bool }),
     items: array(object({ group: text, regesta: count, source: nullable(text), start_year: nullable(number),
       end_year: nullable(number), uncertain: nullable(bool) })) })),
+  profile: optional(array(externalProfile)),
 })
 const activity = object({ id: text, toolName: text, description: optional(text), status: choices('running', 'success', 'error') })
 const step = object({ round: count, reasoning: text, activities: array(activity) })

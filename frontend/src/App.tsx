@@ -442,6 +442,8 @@ function App() {
           timelineMessageId={timelineMessage?.id}
           timelineQuestion={timelineQuestion?.role === 'user' ? timelineQuestion.content : undefined}
           timelinePending={timelineMessage?.isStreaming ?? false}
+          profileData={messages[latestAssistantIndex]?.visualization?.profile ?? []}
+          profileSources={messages[latestAssistantIndex]?.sources ?? []}
         />
       </main>
     </div>

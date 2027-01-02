@@ -94,6 +94,52 @@ export interface EntityProfileData {
   sourceUrl?: string;
 }
 
+export interface ProfileLink {
+  qid: string;
+  label: string | null;
+  url: string;
+}
+
+export interface ProfilePosition extends ProfileLink {
+  start: string | null;
+  end: string | null;
+}
+
+/** External data from PR #165; never a Regesta citation. */
+export interface ExternalProfile {
+  source: {
+    name: 'Wikidata';
+    external: true;
+    url: string;
+    license: string;
+    note: string;
+  };
+  profile: {
+    qid: string;
+    kind: 'person' | 'place' | 'other';
+    label: string | null;
+    description: string | null;
+    url: string;
+    wikipedia: string | null;
+    image: string | null;
+    gnd: string | null;
+    birth: string | null;
+    death: string | null;
+    birth_place: ProfileLink[];
+    death_place: ProfileLink[];
+    positions: ProfilePosition[];
+    occupations: ProfileLink[];
+    father: ProfileLink[];
+    mother: ProfileLink[];
+    spouses: ProfileLink[];
+    children: ProfileLink[];
+    country: ProfileLink[];
+    located_in: ProfileLink[];
+    latitude: number | null;
+    longitude: number | null;
+  };
+}
+
 export interface NetworkNode {
   id: string;
   label: string;
@@ -108,4 +154,5 @@ export interface NetworkEdge {
 export interface Visualization {
   map: ItineraryResult[];
   timeline: TimelineResult[];
+  profile?: ExternalProfile[];
 }

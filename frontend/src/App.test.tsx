@@ -6,6 +6,7 @@ import type { TokenUsage } from './types/chat'
 import type { Source } from './types/source'
 import type { StreamEvent } from './types/stream'
 import type { TimelineBucket, TimelineLookupResponse, TimelineRegest, TimelineResult, Visualization } from './types/visualization'
+import { wikidataProfile } from './test/profileFixture'
 
 vi.mock(import('./components/ChatMessage'), async (importOriginal) => {
   const actual = await importOriginal()
@@ -1593,6 +1594,24 @@ describe('chat', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Quellenansicht' }))
     expect(within(sourcesPanel()).getByRole('heading', { name: FIRST })).toBeTruthy()
     expect(within(sourcesPanel()).getByRole('heading', { name: EXTRA })).toBeTruthy()
+  })
+
+  it('renders streamed profile data beside RI Graph sources without making Wikidata a citation', async () => {
+    stubChat(stream(`Belegt durch ${FIRST}`, [source(FIRST, { cited: true, date: '1442 August 14' })], {
+      map: [], timeline: [], profile: [wikidataProfile],
+    }))
+    render(<App />)
+    send('Frage zum Steckbrief')
+    await screen.findByRole('button', { name: `${FIRST} in Quellenansicht anzeigen` })
+    fireEvent.click(screen.getByRole('tab', { name: 'Steckbrief' }))
+
+    const graph = within(screen.getByRole('region', { name: 'Daten aus dem RI-Graphen' }))
+    const external = within(screen.getByRole('region', { name: 'Externe Quelle: Wikidata/Wikipedia' }))
+    expect(graph.getByText(FIRST)).toBeTruthy()
+    expect(external.getByRole('heading', { name: 'Kaspar Schlick' })).toBeTruthy()
+    expect(external.getByRole('link', { name: 'Wikidata-Eintrag' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Q1735093 in Quellenansicht anzeigen' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Quellen' })).toBeNull()
   })
 
   it('opens the source tab and focuses sources from the selected answer, including older ones', async () => {

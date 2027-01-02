@@ -13,8 +13,9 @@ import { SourceView } from './SourceView'
 import { VisualizationPlaceholder } from './VisualizationPlaceholder'
 import { MapView } from './MapView'
 import { TimelineView } from './TimelineView'
+import { ProfileView } from './ProfileView'
 import { lookupTimelineRegesta } from '../../services/timelineApi'
-import type { ItineraryResult, TimelineResult } from '../../types/visualization'
+import type { ExternalProfile, ItineraryResult, TimelineResult } from '../../types/visualization'
 
 const views = [
   {
@@ -61,11 +62,14 @@ type VisualizationPanelProps = {
   timelineMessageId?: string
   timelineQuestion?: string
   timelinePending: boolean
+  profileData: ExternalProfile[]
+  profileSources: Source[]
 }
 
 export function VisualizationPanel({
   activeView, onViewChange, sources, sourceMessageId, sourceSelection, mapData, mapMessageId, mapQuestion, mapPending,
   timelineData, timelineMessageId, timelineQuestion, timelinePending,
+  profileData, profileSources,
 }: VisualizationPanelProps) {
   const panelId = useId()
   const tabRefs = useRef<Partial<Record<VisualizationView, HTMLButtonElement | null>>>({})
@@ -149,6 +153,8 @@ export function VisualizationPanel({
               selection={sourceSelection}
               active={activeView === view.id}
             />
+          ) : view.id === 'profile' ? (
+            <ProfileView sources={profileSources} externalProfiles={profileData} />
           ) : (
             <VisualizationPlaceholder
               icon={view.icon}
