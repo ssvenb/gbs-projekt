@@ -6,6 +6,8 @@ class Settings(BaseSettings):
     llm_api_key: str = "not-needed"
 
     mcp_neo4j_url: str
+    # Optional second MCP server with external data (#45); without it the chat works as before.
+    mcp_wikidata_url: str | None = None
 
     # Chat sessions as JSON files (#116); off by default, see README.
     session_log: bool = False

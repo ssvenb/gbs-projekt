@@ -1,17 +1,21 @@
-from backend.llm_errors import LLMUnavailableError, LLM_FAILURE_MESSAGE, LLM_TRANSPORT_ERRORS
+import asyncio
 import json
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
 from typing import Literal
 
+from mcp.types import Tool
 from openai.types.chat import (
     ChatCompletionChunk,
     ChatCompletionMessageParam,
     ChatCompletionToolParam,
 )
 
+from backend.llm_errors import LLMUnavailableError, LLM_FAILURE_MESSAGE, LLM_TRANSPORT_ERRORS
 from backend.chat_usage import ChatUsage
+from backend.config import settings
+from backend.external import EXTERNAL_FAILURE, EXTERNAL_ONLY_NOTE, EXTERNAL_TOOLS, WIKIDATA_PROMPT
 from backend.llm_client import LLMClient, LLMCompletionStream
 from backend.mcp_client import MCPClient
 from backend.models import ChatResponse, ChatTokenUsage, Source
@@ -41,6 +45,8 @@ logger = logging.getLogger(__name__)
 # One round may contain multiple MCP tool calls.
 # Prevents excessive tool execution and infinite loops.
 MAX_TOOL_ROUNDS = 8
+# The external server is optional, so its discovery must not hold up the chat.
+EXTERNAL_DISCOVERY_TIMEOUT_SECONDS = 5
 UNVERIFIED_ANSWER = "Das lässt sich anhand der verfügbaren Quellen nicht belegen."
 ROUND_LIMIT_MESSAGE = (
     "Die Anfrage konnte nicht innerhalb der erlaubten Tool-Runden abgeschlossen werden. "
@@ -142,6 +148,8 @@ def _has_tool_data(value: object) -> bool:
         # RI MCP results can include query and pagination metadata without any hits.
         if "regest" in value:
             return bool(value["regest"])
+        if "profile" in value:
+            return bool(value["profile"])
         if "items" in value:
             # Aggregate results can carry a count independently of the page of groups.
             return (
@@ -157,15 +165,41 @@ def _has_tool_data(value: object) -> bool:
     return value is not None
 
 
+Evidence = set[Literal["regesta", "external", "zero_count"]]
+
+
+def _is_zero_count(data: object) -> bool:
+    """A count without any Regesta allows an answer, but it is no content from the Regesta."""
+    return isinstance(data, dict) and data.get("total_regesta") == 0 and not data.get("items")
+
+
+def _collect(
+    name: str, data: object, evidence: Evidence, sources: SourceCollection, visualization: Visualization,
+) -> None:
+    """Record a tool result. External data never becomes a source or supports a signature."""
+    if name in EXTERNAL_TOOLS:
+        evidence.add("external")
+    else:
+        evidence.add("zero_count" if _is_zero_count(data) else "regesta")
+        sources.add(data)
+    collect_visualization(visualization, name, data)
+
+
+def _system_prompt(tools: dict[str, ChatCompletionToolParam]) -> str:
+    return SYSTEM_PROMPT + WIKIDATA_PROMPT if EXTERNAL_TOOLS.intersection(tools) else SYSTEM_PROMPT
+
+
 def _final_response(
     answer: str,
-    has_evidence: bool,
+    evidence: Evidence,
     sources: SourceCollection,
     visualization: Visualization,
     usage: ChatTokenUsage,
 ) -> ChatResponse:
-    fallback = UNVERIFIED_ANSWER if not has_evidence or not answer.strip() else None
+    fallback = UNVERIFIED_ANSWER if not evidence or not answer.strip() else None
     answer, records = sources.finalize(answer, fallback=fallback)
+    if "external" in evidence and "regesta" not in evidence and fallback is None and answer != REJECTED_ANSWER:
+        answer = EXTERNAL_ONLY_NOTE + answer
     return ChatResponse(
         answer=answer,
         sources=records,
@@ -178,14 +212,28 @@ class RegestaAgent:
     def __init__(self):
         self.llm = LLMClient()
         self.mcp = MCPClient()
+        self.wikidata = MCPClient(settings.mcp_wikidata_url) if settings.mcp_wikidata_url else None
 
     async def chat(self, question: str) -> str:
         answer, _ = await self.chat_with_sources(question)
         return answer
 
+    async def _external_tools(self) -> list[Tool]:
+        if self.wikidata is None:
+            return []
+        try:
+            async with asyncio.timeout(EXTERNAL_DISCOVERY_TIMEOUT_SECONDS):
+                tools = await self.wikidata.list_tools()
+        except Exception as error:
+            logger.warning("Wikidata tool discovery failed (%s)", type(error).__name__)
+            return []
+        return [tool for tool in tools if tool.name in EXTERNAL_TOOLS]
+
     async def _discover_tools(self) -> dict[str, ChatCompletionToolParam]:
         try:
-            available_tools = await self.mcp.list_tools()
+            available_tools = [
+                tool for tool in await self.mcp.list_tools() if tool.name not in EXTERNAL_TOOLS
+            ]
         except Exception:
             logger.exception("MCP tool discovery failed")
             raise MCPUnavailableError() from None
@@ -194,6 +242,7 @@ class RegestaAgent:
             # Discovery succeeded, but this service cannot answer without MCP tools.
             logger.error("MCP discovery succeeded but returned no tools")
             raise MCPUnavailableError()
+        available_tools += await self._external_tools()
 
         return {
             tool.name: {
@@ -224,8 +273,9 @@ class RegestaAgent:
         except (ValueError, TypeError):
             return json.dumps({"error": {"code": "invalid_parameter", "message": "Ungültiger Tool-Name oder ungültige Argumente.", "parameter": None}}), None, "error"
 
+        external = name in EXTERNAL_TOOLS
         try:
-            result = await self.mcp.call_tool(name, arguments)
+            result = await (self.wikidata if external else self.mcp).call_tool(name, arguments)
 
             if result.structured_content is not None:
                 data = result.structured_content
@@ -240,15 +290,18 @@ class RegestaAgent:
                 unavailable = any(
                     isinstance(item, dict) and isinstance(item.get("error"), dict)
                     and item["error"].get("code") in {
-                        "db_unavailable", "timeout", "internal_error", "wikidata_unavailable",
+                        "db_unavailable", "timeout", "internal_error",
                     }
                     for item in errors
                 )
                 logger.error("MCP tool returned an error: %s", name)
-                return content, None, "unavailable" if unavailable else "error"
+                # The chat goes on without Wikidata; only the Regesta service is indispensable.
+                return content, None, "unavailable" if unavailable and not external else "error"
 
         except Exception:
             logger.exception("MCP tool execution failed: %s", name)
+            if external:
+                return EXTERNAL_FAILURE, None, "error"
             return MCP_FAILURE_MESSAGE, None, "unavailable"
 
         if not _has_tool_data(data):
@@ -288,16 +341,16 @@ class RegestaAgent:
             return response.model_copy(update=usage.metadata().model_dump())
 
     async def _chat_response(self, question: str, usage: ChatUsage) -> ChatResponse:
-        messages: list[ChatCompletionMessageParam] = [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": question},
-        ]
         sources = SourceCollection()
         visualization = Visualization()
-        has_evidence = False
+        evidence: Evidence = set()
 
         available_tools = await self._discover_tools()
 
+        messages: list[ChatCompletionMessageParam] = [
+            {"role": "system", "content": _system_prompt(available_tools)},
+            {"role": "user", "content": question},
+        ]
         tools = list(available_tools.values())
         corrected = False
         # After the tool rounds: one answer without tools and one correction of it.
@@ -327,7 +380,7 @@ class RegestaAgent:
                         messages.extend(correction)
                         continue
                 final = await self._with_visualization_sources(
-                    _final_response(draft, has_evidence, sources, visualization, usage.public_usage())
+                    _final_response(draft, evidence, sources, visualization, usage.public_usage())
                 )
                 if final.answer == REJECTED_ANSWER:
                     usage.outcome = "rejected"
@@ -362,9 +415,7 @@ class RegestaAgent:
                     if status == "unavailable":
                         raise MCPUnavailableError()
                     if data is not None:
-                        has_evidence = True
-                        sources.add(data)
-                        collect_visualization(visualization, call.function.name, data)
+                        _collect(call.function.name, data, evidence, sources, visualization)
                 else:
                     content = "Dieser Tool-Aufruf wird nicht unterstützt."
 
@@ -400,15 +451,14 @@ class RegestaAgent:
                 yield format_sse("done", DoneData())
 
     async def _stream_chat(self, question: str, usage: ChatUsage) -> AsyncGenerator[str]:
-        messages: list[ChatCompletionMessageParam] = [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": question},
-        ]
-
         available_tools = await self._discover_tools()
 
+        messages: list[ChatCompletionMessageParam] = [
+            {"role": "system", "content": _system_prompt(available_tools)},
+            {"role": "user", "content": question},
+        ]
         tools = list(available_tools.values())
-        has_evidence = False
+        evidence: Evidence = set()
         sources = SourceCollection()
         visualization = Visualization()
         corrected = False
@@ -491,7 +541,7 @@ class RegestaAgent:
                         messages.extend(correction)
                         continue
                 response = await self._with_visualization_sources(
-                    _final_response(draft, has_evidence, sources, visualization, usage.public_usage())
+                    _final_response(draft, evidence, sources, visualization, usage.public_usage())
                 )
                 if response.answer == REJECTED_ANSWER:
                     usage.outcome = "rejected"
@@ -550,9 +600,7 @@ class RegestaAgent:
                 if usage.session is not None:
                     usage.session.record_tool(name, call["arguments"], "error" if status == "unavailable" else status, content, call_id)
                 if data is not None:
-                    has_evidence = True
-                    sources.add(data)
-                    collect_visualization(visualization, name, data)
+                    _collect(name, data, evidence, sources, visualization)
 
                 yield format_sse(
                     "tool_end",

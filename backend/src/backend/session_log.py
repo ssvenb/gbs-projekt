@@ -51,7 +51,7 @@ class SessionEntry:
         self._reasoning_parts: list[str] = []
         self.error: str | None = None
         self.sources: list[dict[str, Any]] = []
-        self.visualization = {"map": 0, "timeline": 0}
+        self.visualization = {"map": 0, "timeline": 0, "profile": 0}
 
     def record_tool(self, name: str, raw_arguments: str, status: str, result: str, tool_call_id: str | None = None) -> None:
         """result is the tool answer as the LLM got it."""
@@ -70,6 +70,7 @@ class SessionEntry:
         self.visualization = {
             "map": len(response.visualization.map),
             "timeline": len(response.visualization.timeline),
+            "profile": len(response.visualization.profile),
         }
 
     def observe_event(self, event: str) -> None:
@@ -93,7 +94,7 @@ class SessionEntry:
             self.sources = [_source(Source.model_validate(s)) for s in payload["sources"]]
         elif name == "visualization":
             shown = payload["visualization"]
-            self.visualization = {"map": len(shown["map"]), "timeline": len(shown["timeline"])}
+            self.visualization = {name: len(shown[name]) for name in ("map", "timeline", "profile")}
         else:
             self.error = payload["message"]
 

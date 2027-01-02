@@ -313,7 +313,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
     def assert_answer(self, streaming, response, answer, sources=None, visualization=None):
         expected_sources = [source.model_dump() for source in sources or []]
-        expected_visualization = {"map": [], "timeline": [], "network": [], **(visualization or {})}
+        expected_visualization = {"map": [], "timeline": [], "network": [], "profile": [], **(visualization or {})}
         if streaming:
             self.assertEqual(
                 "".join(data["text"] for event, data in response if event == "answer_delta"),
@@ -498,7 +498,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(response, [
                         ("round_start", {"round": 1}),
                         ("error", {"message": INVALID_TOOL_CALL_MESSAGE}),
-                        ("visualization", {"visualization": {"map": [], "timeline": [], "network": []}}),
+                        ("visualization", {"visualization": {"map": [], "timeline": [], "network": [], "profile": []}}),
                         ("metadata", response[-2][1]),
                         ("done", {}),
                     ])
@@ -1141,11 +1141,11 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     event, data = response[-4]
                     self.assertEqual(event, "error")
                     answer = data["message"]
-                    self.assertEqual(response[-3], ("visualization", {"visualization": {"map": [], "timeline": [], "network": []}}))
+                    self.assertEqual(response[-3], ("visualization", {"visualization": {"map": [], "timeline": [], "network": [], "profile": []}}))
                 else:
                     answer = response["answer"]
                     self.assertEqual(response["sources"], [])
-                    self.assertEqual(response["visualization"], {"map": [], "timeline": [], "network": []})
+                    self.assertEqual(response["visualization"], {"map": [], "timeline": [], "network": [], "profile": []})
                     self.assert_public_usage(False, response, 5 * calls, calls, calls)
                 self.assertIn("erlaubten Tool-Runden", answer)
                 self.assertIn(UNVERIFIED_ANSWER, answer)
@@ -1190,6 +1190,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     {**decade_counts["items"][0], "start_year": 1440, "end_year": 1449, "uncertain": False},
                 ]},
             ],
+            "profile": [],
         }
         for streaming in (False, True):
             with self.subTest(streaming=streaming):

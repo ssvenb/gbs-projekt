@@ -60,7 +60,8 @@ Links steht der **Chat**, rechts die **Ansichten** (auf schmalen Bildschirmen da
 - **Karte:** Bei Fragen nach Ausstellungsorten zeigt sie die Orte mit der Zahl der Regesten. Regesten ohne Ort werden gezählt, aber nicht gezeichnet. Unter der Antwort erscheint dann **Karte anzeigen**.
 - **Zeitleiste:** Bei Fragen nach der Entwicklung über die Zeit zeigt sie Regesten je Jahr oder Jahrzehnt. Ein Klick auf einen Balken listet die Regesten dieses Zeitraums.
 - **Token-Anzeige:** Unter **Einstellungen** im Chatkopf lässt sich „Token-Verbrauch anzeigen“ einschalten. Dann steht unter jeder Antwort, wie viel Text an das Sprachmodell ging und zurückkam. Das zeigt, was eine Frage „kostet“.
-- **Personennetzwerk** und **Steckbrief** sind noch leer.
+- **Personennetzwerk** zeigt Personen, die gemeinsam in Regesten stehen.
+- **Steckbrief** zeigt Daten aus den Regesten und, deutlich getrennt, Angaben aus Wikidata (externe Quelle), z. B. nach „Wer war Kaspar Schlick?“.
 
 Jede Frage wird **für sich** beantwortet. Der Chatbot kennt frühere Fragen nicht; Rückfragen wie „Und im Jahr danach?“ funktionieren deshalb nicht. Neu laden der Seite leert den Chat.
 
@@ -105,6 +106,7 @@ Die App hat keine Konten und keine Anmeldung. Sie verarbeitet keine personenbezo
 |---|---|---|
 | Fragetext, Systemprompt, Ergebnisse der Datenbankabfragen | an den LLM-Dienst aus `backend/.env` (z. B. THM-Server) | nach den Regeln des Dienstes; die App selbst speichert davon nichts |
 | Fragetext | an das Backend auf dem eigenen Rechner | nur für die Dauer der Antwort, außer das Sitzungsprotokoll ist an |
+| Namen von Personen und Orten aus der Frage, wenn der Chat dazu Wikidata abfragt | an die Wikidata-API (Wikimedia Foundation) | nach den Regeln von Wikimedia |
 | Sitzungsprotokoll | Datei auf dem eigenen Rechner, nur bei `SESSION_LOG=true` | bis zum Löschen |
 | Einstellung „Token-Verbrauch anzeigen“ | `localStorage` des Browsers (`regesta-chatbot.show-token-usage`) | bis zum Löschen der Browserdaten |
 | Chatverlauf | nur in der geöffneten Seite | bis zum Neuladen |

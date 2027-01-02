@@ -10,8 +10,8 @@ NETWORK_MAX_SSE_EVENT_SIZE = 2 * 1024 * 1024
 
 
 class MCPClient:
-    def __init__(self):
-        self.server_url = settings.mcp_neo4j_url
+    def __init__(self, server_url: str | None = None):
+        self.server_url = server_url or settings.mcp_neo4j_url
 
     async def list_tools(self) -> list[Tool]:
         async with streamable_http_client(self.server_url) as (

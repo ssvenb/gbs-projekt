@@ -65,7 +65,7 @@ Unterstützte SSE-Events:
 | `tool_start` | Beginn eines MCP-Tool-Aufrufs |
 | `tool_end` | Abschluss oder Fehler eines Tool-Aufrufs |
 | `sources` | Regesten mit Metadaten und Zitatkennzeichnung für die jeweilige Antwort |
-| `visualization` | Karten- und Zeitreihenergebnisse der jeweiligen Antwort |
+| `visualization` | Karten- und Zeitreihenergebnisse sowie Steckbriefe aus Wikidata zur jeweiligen Antwort |
 | `usage` | Token-Verbrauch der Anfrage; nach `visualization` und unmittelbar vor `done`, wenn eine Antwort ausgegeben wird |
 | `error` | Fehlermeldung |
 | `done` | Ende der Anfrage |
@@ -77,6 +77,8 @@ Das `usage`-Event enthält direkt `{ "input_tokens": 25461, "output_tokens": 146
 ### Daten für Karte und Zeitleiste
 
 Beim `visualization`-Event ordnet das Frontend `map` und `timeline` der zugehörigen Assistentennachricht zu. Beide Listen stehen im selben Format in der JSON-Antwort. Jedes Werkzeugergebnis enthält seine eigenen Filter und Angaben zur Paginierung.
+
+`profile` enthält Steckbriefe aus Wikidata (#45). Jeder Eintrag trägt `source.external: true` und darf nur mit dieser Herkunft angezeigt werden. Der Reiter **Steckbrief** zeigt sie getrennt von den Daten aus dem RI-Graphen (#49).
 
 ### Karte der Ausstellungsorte
 
@@ -203,11 +205,10 @@ Bereits umgesetzt:
 
 **Vorbereitet, aber noch nicht vollständig integriert:**
 
-- Datenstrukturen für Steckbrief und Personennetzwerk
+- Registerdaten im Steckbrief (bisher Regesten der Antwort und Kennzahlen der im Netzwerk gewählten Person)
 
 **Noch ausstehend:**
 
-- Visualisierung von Personennetzwerk und Steckbrief
 - Erweiterte Quellenvalidierung und Visualisierungslogik
 - Automatisches Scrollen nur, wenn die Ansicht unten ist (#120)
 - Anzeige von Rechtsakten und Rollen aus der LLM-Ergänzung (#43, #47)

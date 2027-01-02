@@ -46,7 +46,7 @@ export function TransparencyNotice({ model }: { model: string | null }) {
           <div id="transparency-description">
             <p>Diese Antworten werden von einer KI erzeugt. Sie können Fehler enthalten und müssen anhand der Quellen geprüft werden.</p>
             <p><strong>Aktives Modell:</strong> {model ?? 'nicht verfügbar'}</p>
-            <p><strong>Datenquellen:</strong> Regesta Imperii und LLM-Ergänzung.</p>
+            <p><strong>Datenquellen:</strong> Regesta Imperii und LLM-Ergänzung; als externe Quelle Wikidata.</p>
           </div>
           <button type="button" onClick={closeNotice}>Verstanden</button>
         </dialog>, document.body,
