@@ -997,8 +997,7 @@ describe('chat', () => {
       fireEvent.click(toggle)
       const firstMessage = screen.getByText('Erste Antwort').closest<HTMLElement>('.message')!
       const metadata = within(firstMessage).getByText(formattedUsage)
-      const sources = within(firstMessage).getByRole('group', { name: 'Quellen' })
-      expect(sources.compareDocumentPosition(metadata) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(within(firstMessage).queryByRole('group', { name: 'Quellen' })).toBeNull()
       expect(firstMessage.lastElementChild).toBe(metadata)
       const fallbackMessage = screen.getByText(REJECTED).closest<HTMLElement>('.message')!
       expect(within(fallbackMessage).queryByRole('group', { name: 'Quellen' })).toBeNull()
@@ -1331,7 +1330,7 @@ describe('chat', () => {
     })
 
     it('preserves the selected timeline result across map and source tabs and measures the visible panel', async () => {
-      const fetch = stubChat(stream('Antwort mit Karte und Zeitleiste', [source(FIRST, { cited: true })], {
+      const fetch = stubChat(stream(`Antwort mit Karte und Zeitleiste ${FIRST}`, [source(FIRST, { cited: true })], {
         timeline: [yearly, decade],
         map: [{
           total: 1, limit: 25, offset: 0, truncated: false, without_place: 2,
@@ -1366,7 +1365,7 @@ describe('chat', () => {
       expect(map.getByText('Frankfurt am Main · 19 Regesten')).toBeTruthy()
       expect(screen.queryByRole('application', { hidden: true })).toBeNull()
 
-      fireEvent.click(screen.getByRole('button', { name: FIRST }))
+      fireEvent.click(screen.getByRole('button', { name: `${FIRST} in Quellenansicht anzeigen` }))
       expect(within(sourcesPanel()).getByRole('heading', { name: FIRST })).toBeTruthy()
       panelWidth = 280
       fireEvent.click(screen.getByRole('tab', { name: 'Zeitleiste' }))
@@ -1374,7 +1373,7 @@ describe('chat', () => {
       expect(timelinePanel().getByRole('application', { name: 'Regesten je Jahrzehnt' }).getAttribute('width')).toBe('280')
       expect(timelinePanel().getByRole('button', { name: '1440er, 21 Regesten' }).getAttribute('aria-pressed')).toBe('true')
       expect(timelinePanel().getByText('Regesten 1–10 von 21')).toBeTruthy()
-      expect(fetch).toHaveBeenCalledTimes(2)
+      expect(fetch).toHaveBeenCalledTimes(3)
     })
 
     it('sends the original yearly selection, renders Regesten, and pages independently of the aggregation', async () => {
@@ -1577,30 +1576,28 @@ describe('chat', () => {
     })
   })
 
-  it('renders Markdown and the compact source list below the assistant answer', async () => {
+  it('renders Markdown without a source footer and keeps all sources in Quellenansicht', async () => {
     stubChat(stream(`**Belegt**\n\n- [Erster Punkt](${URL})\n- [Zweiter Punkt](https://example.test/erdacht)`, [
       source(FIRST, { cited: true, url: URL }), source(EXTRA),
     ]))
     render(<App />)
     send('Frage nach dem ersten Regest')
 
-    const list = await screen.findByRole('group', { name: 'Quellen' })
-    const message = list.closest('.message.assistant')!
+    const message = (await screen.findByText('Belegt')).closest('.message.assistant')!
     const emphasis = within(message as HTMLElement).getByText('Belegt')
     expect(emphasis.tagName).toBe('STRONG')
     expect(within(message as HTMLElement).getAllByRole('listitem')).toHaveLength(2)
     expect(within(message as HTMLElement).getByRole('link', { name: 'Erster Punkt' }).getAttribute('href')).toBe(URL)
     expect(within(message as HTMLElement).queryByRole('link', { name: 'Zweiter Punkt' })).toBeNull()
-    expect(emphasis.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(within(list).getByRole('button', { name: FIRST })).toBeTruthy()
-    expect(within(list).getByText('Zitiert')).toBeTruthy()
-    expect(within(list).getByText('Zusätzlich abgerufen')).toBeTruthy()
-    expect(within(list).getByRole('link').getAttribute('href')).toBe(URL)
+    expect(within(message as HTMLElement).queryByRole('group', { name: 'Quellen' })).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Quellenansicht' }))
+    expect(within(sourcesPanel()).getByRole('heading', { name: FIRST })).toBeTruthy()
+    expect(within(sourcesPanel()).getByRole('heading', { name: EXTRA })).toBeTruthy()
   })
 
   it('opens the source tab and focuses sources from the selected answer, including older ones', async () => {
     stubChat(
-      stream('Erste Antwort', [source(FIRST, {
+      stream(`Erste Antwort ${FIRST}`, [source(FIRST, {
         cited: true,
         url: URL,
         date: '1442 Mai 30',
@@ -1610,21 +1607,21 @@ describe('chat', () => {
         text: 'Der ausführliche Regestentext',
         archival_history: { text: 'Stadtarchiv Frankfurt', truncated: false },
       }), source(EXTRA)]),
-      stream('Zweite Antwort', [source(SECOND, { cited: true, summary: 'Ein kurzer Auszug' })]),
+      stream(`Zweite Antwort ${SECOND}`, [source(SECOND, { cited: true, summary: 'Ein kurzer Auszug' })]),
     )
     render(<App />)
     send('Erste Frage')
-    await screen.findByRole('button', { name: FIRST })
+    await screen.findByRole('button', { name: `${FIRST} in Quellenansicht anzeigen` })
     await waitFor(() => expect((screen.getByRole('textbox') as HTMLInputElement).disabled).toBe(false))
     send('Zweite Frage')
-    fireEvent.click(await screen.findByRole('button', { name: SECOND }))
+    fireEvent.click(await screen.findByRole('button', { name: `${SECOND} in Quellenansicht anzeigen` }))
     expect(screen.getAllByRole('tab')).toHaveLength(5)
     expect(screen.getByRole('tab', { name: 'Quellenansicht' }).getAttribute('aria-selected')).toBe('true')
     expect(document.activeElement).toBe(within(sourcesPanel()).getByRole('heading', { name: SECOND }))
     expect(within(sourcesPanel()).getByText('Ein kurzer Auszug')).toBeTruthy()
     expect(within(sourcesPanel()).queryByRole('heading', { name: FIRST })).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: FIRST }))
+    fireEvent.click(screen.getByRole('button', { name: `${FIRST} in Quellenansicht anzeigen` }))
     const panel = within(sourcesPanel())
     expect(document.activeElement).toBe(panel.getByRole('heading', { name: FIRST }))
     expect(panel.getByRole('heading', { name: EXTRA })).toBeTruthy()
@@ -1638,42 +1635,100 @@ describe('chat', () => {
     expect(panel.getByRole('link', { name: 'Bei Regesta Imperii öffnen' }).getAttribute('href')).toBe(URL)
   })
 
-  it('shows a preview and toggles only the text already supplied by MCP', async () => {
-    const text = `${'Der Eintrag nennt Frankfurt am Main. '.repeat(16)}Ende des Auszugs.`
-    const fetch = stubChat(stream('Antwort mit langem Regest', [source(FIRST, {
-      cited: true, text, text_truncated: true, url: URL,
-    })]))
+  it('loads the full text only for the selected source and keeps its link', async () => {
+    const excerpt = `${'Der Eintrag nennt Frankfurt am Main. '.repeat(16)}…`
+    const fullText = `${excerpt.slice(0, -1).trimEnd()} Ende des Regests.`
+    const fetch = stubChat(stream(`Antwort mit langem Regest ${FIRST}`, [source(FIRST, {
+      cited: true, text: excerpt, text_truncated: true, url: URL,
+    }), source(SECOND, { summary: 'Anderer Auszug', summary_truncated: true })]))
+    fetch.mockResolvedValueOnce(Response.json({ text: fullText }))
     render(<App />)
     send('Frage mit langem Regest')
-    fireEvent.click(await screen.findByRole('button', { name: FIRST }))
+    fireEvent.click(await screen.findByRole('button', { name: `${FIRST} in Quellenansicht anzeigen` }))
 
     const card = within(within(sourcesPanel()).getByRole('article', { name: FIRST }))
-    const toggle = card.getByRole('button', { name: 'Mehr anzeigen' })
-    const textBlock = document.getElementById(toggle.getAttribute('aria-controls')!)
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(textBlock?.textContent?.length).toBeLessThan(text.length)
-    expect(textBlock?.textContent).toMatch(/…$/)
-    expect(card.getByText('Der Text ist gekürzt.')).toBeTruthy()
-
-    fireEvent.click(toggle)
-    expect(card.getByRole('button', { name: 'Weniger anzeigen' }).getAttribute('aria-expanded')).toBe('true')
-    expect(textBlock?.textContent).toBe(text)
-    expect(card.getByText('Der Text ist gekürzt.')).toBeTruthy()
+    expect(await card.findByText(fullText)).toBeTruthy()
+    expect(card.getByRole('button', { name: 'Weniger anzeigen' })).toBeTruthy()
     expect(card.getByRole('link', { name: 'Bei Regesta Imperii öffnen' }).getAttribute('href')).toBe(URL)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(fetch.mock.calls[1][0]).toBe(`/api/sources/regest?identifier=${encodeURIComponent(FIRST)}`)
+  })
 
-    fireEvent.click(toggle)
-    expect(textBlock?.textContent).toMatch(/…$/)
+  it('loads one source on demand when the source tab was opened without a selection', async () => {
+    const fetch = stubChat(stream('Antwort', [
+      source(FIRST, { cited: true, text: 'Gekürzter Text…', text_truncated: true, url: URL }),
+      source(SECOND, { summary: 'Anderer Auszug…', summary_truncated: true }),
+    ]))
+    fetch.mockResolvedValueOnce(Response.json({ text: 'Vollständiger Text aus Neo4j.' }))
+    render(<App />)
+    send('Frage')
+    await screen.findByText('Antwort')
+    fireEvent.click(screen.getByRole('tab', { name: 'Quellenansicht' }))
+
+    const card = within(within(sourcesPanel()).getByRole('article', { name: FIRST }))
+    expect(card.queryByText('Der verfügbare Text ist gekürzt.')).toBeNull()
+    expect(card.getByText('Gekürzter Text…')).toBeTruthy()
     expect(fetch).toHaveBeenCalledTimes(1)
+    fireEvent.click(card.getByRole('button', { name: 'Mehr anzeigen' }))
+    expect(await card.findByText('Vollständiger Text aus Neo4j.')).toBeTruthy()
+    expect(card.getByRole('button', { name: 'Weniger anzeigen' }).getAttribute('aria-expanded')).toBe('true')
+    expect(card.getByRole('link', { name: 'Bei Regesta Imperii öffnen' }).getAttribute('href')).toBe(URL)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(fetch.mock.calls[1][0]).toBe(`/api/sources/regest?identifier=${encodeURIComponent(FIRST)}`)
+    fireEvent.click(card.getByRole('button', { name: 'Weniger anzeigen' }))
+    expect(card.getByText('Gekürzter Text…')).toBeTruthy()
+    expect(card.getByRole('button', { name: 'Mehr anzeigen' }).getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(card.getByRole('button', { name: 'Mehr anzeigen' }))
+    expect(card.getByText('Vollständiger Text aus Neo4j.')).toBeTruthy()
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the excerpt on loading failure and retries when expanded again', async () => {
+    const fetch = stubChat(stream('Antwort', [source(FIRST, {
+      text: 'Vorhandener Auszug…', text_truncated: true, url: URL,
+    })]))
+    fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fetch.mockResolvedValueOnce(Response.json({ text: 'Volltext nach erneutem Versuch.' }))
+    render(<App />)
+    send('Frage')
+    await screen.findByText('Antwort')
+    fireEvent.click(screen.getByRole('tab', { name: 'Quellenansicht' }))
+    const card = within(within(sourcesPanel()).getByRole('article', { name: FIRST }))
+    fireEvent.click(card.getByRole('button', { name: 'Mehr anzeigen' }))
+    expect(await card.findByText('Volltext konnte nicht geladen werden.')).toBeTruthy()
+    expect(card.getByText('Vorhandener Auszug…')).toBeTruthy()
+    fireEvent.click(card.getByRole('button', { name: 'Weniger anzeigen' }))
+    fireEvent.click(card.getByRole('button', { name: 'Mehr anzeigen' }))
+    expect(await card.findByText('Volltext nach erneutem Versuch.')).toBeTruthy()
+    expect(fetch).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps the original link and explains when no full text exists locally', async () => {
+    const fetch = stubChat(stream(`Antwort ${FIRST}`, [source(FIRST, {
+      cited: true, text: 'Vorhandener Auszug…', text_truncated: true, url: URL,
+    })]))
+    fetch.mockResolvedValueOnce(Response.json({ text: null }))
+    render(<App />)
+    send('Frage')
+    fireEvent.click(await screen.findByRole('button', { name: `${FIRST} in Quellenansicht anzeigen` }))
+    const card = within(within(sourcesPanel()).getByRole('article', { name: FIRST }))
+    expect(await card.findByText('Volltext in der lokalen Quelle nicht verfügbar.')).toBeTruthy()
+    expect(card.getByText('Vorhandener Auszug…')).toBeTruthy()
+    expect(card.getByRole('link', { name: 'Bei Regesta Imperii öffnen' }).getAttribute('href')).toBe(URL)
+    fireEvent.click(card.getByRole('button', { name: 'Weniger anzeigen' }))
+    fireEvent.click(card.getByRole('button', { name: 'Mehr anzeigen' }))
+    expect(card.getByText('Volltext in der lokalen Quelle nicht verfügbar.')).toBeTruthy()
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 
   it('collapses cards independently and reopens the selected one from chat', async () => {
-    stubChat(stream('Antwort mit zwei Regesten', [
-      source(FIRST, { cited: true, date: '1442 Mai 30', place: 'Frankfurt am Main', url: URL, text: 'Kurzer Text' }),
+    stubChat(stream(`Antwort mit zwei Regesten ${FIRST}`, [
+      source(FIRST, { cited: true, date: '1442 Mai 30', place: 'Frankfurt am Main', url: URL, text: 'Kurzer Text', text_truncated: false }),
       source(SECOND),
     ]))
     render(<App />)
     send('Frage mit zwei Regesten')
-    const firstChip = await screen.findByRole('button', { name: FIRST })
+    const firstChip = await screen.findByRole('button', { name: `${FIRST} in Quellenansicht anzeigen` })
     fireEvent.click(firstChip)
 
     const panel = within(sourcesPanel())
@@ -1696,34 +1751,27 @@ describe('chat', () => {
     expect(second.getByText('Abgerufen')).toBeTruthy()
 
     fireEvent.click(secondSummary)
-    fireEvent.click(firstChip)
-    expect(firstDetails.open).toBe(true)
-    expect(secondDetails.open).toBe(false)
-    expect(document.activeElement).toBe(first.getByRole('heading', { name: FIRST }))
+    fireEvent.click(screen.getByRole('button', { name: `${FIRST} in Quellenansicht anzeigen` }))
+    await waitFor(() => expect(within(panel.getByRole('article', { name: FIRST })).getByText('Regestdetails').closest('details')?.open).toBe(true))
+    expect(within(panel.getByRole('article', { name: SECOND })).getByText('Regestdetails').closest('details')?.open).toBe(false)
+    expect(document.activeElement).toBe(within(panel.getByRole('article', { name: FIRST })).getByRole('heading', { name: FIRST }))
   })
 
-  it('keeps long source lists compact and opens a source revealed from the chat', async () => {
+  it('shows every retrieved source in the right-hand view without a message footer', async () => {
     const retrieved = Array.from({ length: 7 }, (_, index) => source(`Chmel n. ${index + 1}`))
     const lastIdentifier = retrieved[6].identifier
     stubChat(stream('Antwort mit vielen Quellen', [...retrieved, source(FIRST, { cited: true })]))
     render(<App />)
     send('Frage mit vielen Quellen')
 
-    const list = within(await screen.findByRole('group', { name: 'Quellen' }))
-    const toggle = list.getByRole('button', { name: '2 weitere Quellen anzeigen' })
-    expect(list.getAllByRole('button')).toHaveLength(7)
-    expect(list.getByRole('button', { name: FIRST })).toBeTruthy()
-    expect(list.queryByRole('button', { name: lastIdentifier })).toBeNull()
-
-    fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(list.getByRole('button', { name: lastIdentifier }))
-    const heading = within(sourcesPanel()).getByRole('heading', { name: lastIdentifier })
-    expect(document.activeElement).toBe(heading)
-
-    fireEvent.click(list.getByRole('button', { name: 'Weniger Quellen anzeigen' }))
-    expect(list.queryByRole('button', { name: lastIdentifier })).toBeNull()
-    expect(heading.closest('article')?.getAttribute('data-selected')).toBe('true')
+    await screen.findByText('Antwort mit vielen Quellen')
+    expect(screen.queryByRole('group', { name: 'Quellen' })).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Quellenansicht' }))
+    const panel = within(sourcesPanel())
+    expect(panel.getAllByRole('article')).toHaveLength(8)
+    expect(panel.getByRole('heading', { name: FIRST })).toBeTruthy()
+    expect(panel.getByRole('heading', { name: lastIdentifier })).toBeTruthy()
+    expect(within(panel.getByRole('article', { name: lastIdentifier })).getByText('Abgerufen')).toBeTruthy()
   })
 
   it('shows a German empty state when sources are unavailable', () => {
@@ -1738,12 +1786,11 @@ describe('chat', () => {
     render(<App />)
     send('Ist dieses Regest belegt?')
     expect(await screen.findByText(REJECTED)).toBeTruthy()
-    const list = await screen.findByRole('group', { name: 'Quellen' })
-    expect(within(list).getByText('Abgerufen')).toBeTruthy()
-    expect(within(list).queryByText('Zitiert')).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Quellen' })).toBeNull()
     expect(screen.queryByText(INVENTED)).toBeNull()
-    fireEvent.click(within(list).getByRole('button', { name: FIRST }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Quellenansicht' }))
     expect(within(sourcesPanel()).getByText('Abgerufen')).toBeTruthy()
+    expect(within(sourcesPanel()).getByRole('heading', { name: FIRST })).toBeTruthy()
     expect(within(sourcesPanel()).queryByRole('heading', { name: INVENTED })).toBeNull()
   })
 })

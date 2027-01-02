@@ -16,3 +16,5 @@ class SystemPromptTest(unittest.TestCase):
     def test_requests_full_citations_next_to_claims(self):
         self.assertIn("Signatur unmittelbar hinter die historische Aussage", SYSTEM_PROMPT)
         self.assertIn("vollständigen Signatur aus dem Tool-Ergebnis", SYSTEM_PROMPT)
+        self.assertIn("... [RI XIII] H. 4 n. 1.", SYSTEM_PROMPT)
+        self.assertIn("Hänge keine nackten Regesta-Imperii-URLs an die Antwort an", SYSTEM_PROMPT)

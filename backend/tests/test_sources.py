@@ -4,6 +4,21 @@ from backend.sources import REJECTED_ANSWER, SourceCollection, cited_signatures,
 
 
 class SignatureTests(unittest.TestCase):
+    def test_detailed_regest_keeps_the_mcp_truncation_marker(self):
+        identifier = "[RI XIII] H. 4 n. 41"
+        sources = SourceCollection()
+        sources.add({"regest": {
+            "identifier": identifier,
+            "summary": "Gekürzter Regestentext…",
+            "summary_truncated": True,
+            "url": "https://www.regesta-imperii.de/id/1442-08-14_1_0_13_4_0_9611_41",
+        }})
+        _, records = sources.finalize(identifier)
+        self.assertEqual(records[0].text, "Gekürzter Regestentext…")
+        self.assertTrue(records[0].text_truncated)
+        self.assertEqual(records[0].url, "https://www.regesta-imperii.de/id/1442-08-14_1_0_13_4_0_9611_41")
+        self.assertTrue(records[0].cited)
+
     def test_normalizes_explicit_editions_and_markdown(self):
         reference = signature_key("[RI XIII] H. 4 n. 41a")
         for variant in (

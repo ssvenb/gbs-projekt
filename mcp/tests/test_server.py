@@ -393,6 +393,24 @@ async def test_get_regest_returns_chancery_and_witnesses(server, fake_db):
     assert regest["commentary"] is None and regest["recipient"] is None and regest["incipit"] is None
 
 
+async def test_get_regest_full_text_is_opt_in(server, fake_db):
+    answers, _ = fake_db
+    original = "Anfang [1] " + "x" * 4100 + " Ende"
+    answers["COLLECT {"] = [{
+        "item": {"uuid": "u", "identifier": "[RI XIII] H. 4 n. 41", "summary": original},
+        "texts": [], "entities": [],
+    }]
+    async with Client(server) as client:
+        short = payload(await client.call_tool("get_regest", {"identifier": "[RI XIII] H. 4 n. 41"}))["regest"]
+        full = payload(await client.call_tool("get_regest", {
+            "identifier": "[RI XIII] H. 4 n. 41", "full_text": True,
+        }))["regest"]
+    assert len(short["summary"]) == 4000 and short["summary_truncated"]
+    assert short["summary"].endswith("…")
+    assert full["summary"] == original.replace(" [1]", "")
+    assert full["summary_truncated"] is False
+
+
 async def test_co_recipients_all_roles_and_type(server, fake_db):
     answers, calls = fake_db
     answers["ri:isSubOf"] = [{"root": "u", "subs": []}]
