@@ -67,3 +67,22 @@ describe('inline citations', () => {
     expect(within(document.querySelector('.message-answer') as HTMLElement).queryByRole('button')).toBeNull()
   })
 })
+
+it('keeps compact agent activity before the answer and marks failed replies', () => {
+  render(<ChatMessage
+    message={{ id: 'answer', role: 'assistant', content: 'Antworttext', reasoning: 'Gedanke', completionStatus: 'failed' }}
+    showTokenUsage={false} showAgentActivity
+    onSelectSource={vi.fn()} onSelectMap={vi.fn()} onSelectTimeline={vi.fn()}
+  />)
+  const card = document.querySelector('.message.assistant')!
+  const answer = card.querySelector('.message-answer')!
+  const activity = card.querySelector('.agent-activity')!
+  expect(card.classList.contains('failed')).toBe(true)
+  expect(activity.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(activity.querySelector('summary')?.textContent).toContain('Agent-Aktivität · 1 Schritt')
+  expect((activity as HTMLDetailsElement).open).toBe(false)
+  fireEvent.click(activity.querySelector('summary')!)
+  expect((activity as HTMLDetailsElement).open).toBe(true)
+  expect(within(activity as HTMLElement).getByText('Schritt 1')).toBeTruthy()
+  expect(screen.queryByRole('group', { name: 'Quellen' })).toBeNull()
+})

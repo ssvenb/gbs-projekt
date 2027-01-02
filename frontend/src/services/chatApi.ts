@@ -2,6 +2,7 @@ import type { StreamEvent } from '../types/stream'
 import type { Source } from '../types/source'
 import type { Visualization } from '../types/visualization'
 import type { TokenUsage } from '../types/chat'
+import { ChatRequestError } from './chatErrors'
 
 export type ChatResponse = {
     answer: string
@@ -62,18 +63,24 @@ export async function streamChatMessage(
     onEvent: (event: StreamEvent) => void,
     signal?: AbortSignal
 ): Promise<void> {
-    const response = await fetch('/api/chat/stream', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'text/event-stream'
-        },
-        body: JSON.stringify({ message, session_id: sessionId }),
-        signal,
-    })
+    let response: Response
+    try {
+        response = await fetch('/api/chat/stream', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'text/event-stream'
+            },
+            body: JSON.stringify({ message, session_id: sessionId }),
+            signal,
+        })
+    } catch (error) {
+        if (error instanceof TypeError) throw new ChatRequestError('network', undefined, error)
+        throw error
+    }
 
     if (!response.ok) {
-        throw new Error(`Streaming request failed with status ${response.status}`)
+        throw new ChatRequestError('http', response.status)
     }
 
     if(!response.body) {

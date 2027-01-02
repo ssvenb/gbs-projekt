@@ -3,6 +3,13 @@ import { createPortal } from 'react-dom'
 import type { ChatSession } from '../types/chat'
 import { MAX_CHAT_TITLE_LENGTH, normalizeChatTitle } from '../services/chatTitles'
 
+const SIDEBAR_KEY = 'regesta-chatbot.sidebar-collapsed'
+
+function readSidebarCollapsed() {
+  try { return window.localStorage.getItem(SIDEBAR_KEY) === 'true' }
+  catch { return false }
+}
+
 function ChatDialog({ title, description, children, initialFocus, onCancel, restoreFocus }: {
   title: string; description?: string; children: ReactNode; initialFocus: string
   onCancel: () => void; restoreFocus: () => void
@@ -44,6 +51,7 @@ type Props = {
 }
 
 export function ChatManagement({ chats, activeId, exportError, onNew, onSelect, onRename, onDelete, onExport }: Props) {
+  const [collapsed, setCollapsed] = useState(readSidebarCollapsed)
   const [menu, setMenu] = useState<{ id: string; top: number; left: number } | null>(null)
   const [dialog, setDialog] = useState<{ kind: 'rename' | 'delete'; chat: ChatSession } | null>(null)
   const [draft, setDraft] = useState('')
@@ -85,19 +93,35 @@ export function ChatManagement({ chats, activeId, exportError, onNew, onSelect, 
   }
   const menuChat = chats.find((chat) => chat.id === menu?.id)
 
+  function toggleSidebar() {
+    setMenu(null)
+    setCollapsed((current) => {
+      const next = !current
+      try { window.localStorage.setItem(SIDEBAR_KEY, String(next)) }
+      catch { /* Keep the current layout when storage is unavailable. */ }
+      return next
+    })
+  }
+
   return (
-    <aside ref={sidebar} className="sidebar">
-      <h2>Regesta Chatbot</h2>
-      <button type="button" className="new-chat-button" onClick={() => { setMenu(null); onNew() }}><span aria-hidden="true">＋</span> Neuer Chat</button>
+    <aside ref={sidebar} className={`sidebar${collapsed ? ' sidebar-collapsed' : ''}`}>
+      <div className="sidebar-header">
+        <h2>Chatverlauf</h2>
+        <button type="button" className="sidebar-toggle" aria-label={collapsed ? 'Chatverlauf ausklappen' : 'Chatverlauf einklappen'}
+          title={collapsed ? 'Chatverlauf ausklappen' : 'Chatverlauf einklappen'} aria-expanded={!collapsed}
+          onClick={toggleSidebar}><span aria-hidden="true">{collapsed ? '»' : '«'}</span></button>
+      </div>
+      <button type="button" className="new-chat-button" title="Neuer Chat" aria-label="Neuer Chat"
+        onClick={() => { setMenu(null); onNew() }}><span aria-hidden="true">＋</span><span className="sidebar-button-text">Neuer Chat</span></button>
       <nav aria-label="Chats" className="chat-list">
         {chats.map((chat) => (
           <div key={chat.id} className={`chat-list-row${chat.id === activeId ? ' active' : ''}`}>
-            <button type="button" className="chat-select" title={chat.title}
+            <button type="button" className="chat-select" title={chat.title} aria-label={collapsed ? chat.title : undefined}
               aria-current={chat.id === activeId ? 'page' : undefined} onClick={() => { setMenu(null); onSelect(chat.id) }}>
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3H3V6a2 2 0 0 1 2-2Z" /></svg>
               <span className="chat-row-title">{chat.title}{chat.isLoading ? ' …' : ''}</span>
             </button>
-            <button type="button" className="chat-menu-trigger" aria-label={`Chat-Aktionen: ${chat.title}`}
+            <button type="button" className="chat-menu-trigger" title={`Chat-Aktionen: ${chat.title}`} aria-label={`Chat-Aktionen: ${chat.title}`}
               aria-haspopup="menu" aria-expanded={menu?.id === chat.id} aria-controls={menu?.id === chat.id ? 'chat-actions-menu' : undefined}
               onClick={(event) => {
                 origin.current = event.currentTarget
