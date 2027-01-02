@@ -20,6 +20,9 @@ const EXTRA = '[RI XIII] Suppl. 1 n. 147a'
 const INVENTED = '[RI XIII] H. 4 n. 99999'
 const REJECTED = 'Die Antwort konnte nicht ausgegeben werden, da sie nicht belegte Regestennummern enthält.'
 const URL = 'https://www.regesta-imperii.de/id/1442-05-30_1_0_13_0_0_558_558'
+const EXAMPLE = 'Welche Urkunden wurden 1471 in Regensburg ausgestellt? Nenne höchstens fünf Beispiele mit Quellen.'
+const GENERIC_ERROR = 'Die Antwort konnte nicht erstellt werden. Bitte versuche es erneut.'
+const SERVICE_ERROR = 'Der Chat-Dienst ist gerade nicht verfügbar. Bitte versuche es später erneut.'
 
 function source(identifier: string, fields: Partial<Source> = {}): Source {
   return {
@@ -127,6 +130,89 @@ describe('chat', () => {
     vi.restoreAllMocks()
   })
 
+  it('submits a focused example through the normal stream path only once while loading', async () => {
+    let controller!: ReadableStreamDefaultController<Uint8Array>
+    const fetch = stubChat(new Response(new ReadableStream({ start(c) { controller = c } })))
+    render(<App />)
+    const example = screen.getByRole<HTMLButtonElement>('button', { name: EXAMPLE })
+    expect(example.disabled).toBe(false)
+    example.focus()
+    expect(document.activeElement).toBe(example)
+    act(() => { example.click(); example.click() })
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(JSON.parse(fetch.mock.calls[0][1].body).message).toBe(EXAMPLE)
+    expect(screen.getByText(EXAMPLE, { selector: '.message.user p' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: EXAMPLE })).toBeNull()
+    expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(true)
+    await act(async () => {
+      controller.enqueue(new TextEncoder().encode(sseFrame('answer_delta', { text: 'Beispielantwort' }) + sseFrame('done', {})))
+      controller.close()
+    })
+    expect(await screen.findByText('Beispielantwort')).toBeTruthy()
+  })
+
+  it('shows examples again in a new empty chat and hides them in the earlier conversation', async () => {
+    stubChat(stream('Antwort', []))
+    render(<App />)
+    expect(screen.getAllByRole('button', { name: /Nenne/ }).length).toBe(3)
+    fireEvent.click(screen.getByRole('button', { name: EXAMPLE }))
+    await screen.findByText('Antwort')
+    fireEvent.click(screen.getByRole('button', { name: 'Neuer Chat' }))
+    expect(screen.getByRole('button', { name: EXAMPLE })).toBeTruthy()
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Chats' }))
+      .getByRole('button', { name: /^Welche Urkunden wurden 1471 in Regensburg/ }))
+    expect(screen.queryByRole('button', { name: EXAMPLE })).toBeNull()
+  })
+
+  it.each([
+    [503, SERVICE_ERROR],
+    [504, 'Die Anfrage hat zu lange gedauert. Bitte versuche es erneut.'],
+    [500, GENERIC_ERROR],
+  ])('shows a safe chat error for HTTP %s', async (status, expected) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    stubChat(new Response('private backend detail', { status }))
+    render(<App />)
+    send('Frage')
+    expect(await screen.findByText(expected)).toBeTruthy()
+    expect(screen.queryByText(/private backend detail/)).toBeNull()
+  })
+
+  it('distinguishes a fetch connection failure and keeps its diagnostic in the console', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    stubChat().mockRejectedValueOnce(new TypeError('private connection detail'))
+    render(<App />)
+    send('Frage')
+    expect(await screen.findByText(/Keine Verbindung zum Chat/)).toBeTruthy()
+    expect(logged).toHaveBeenCalledWith('Streaming request failed:', expect.objectContaining({ cause: expect.any(TypeError) }))
+  })
+
+  it('keeps an empty search answer as a completed reply, not a service error', async () => {
+    stubChat(stream('Für diese Suche wurden keine passenden Regesten gefunden.', []))
+    render(<App />)
+    send('Eng begrenzte Frage')
+    expect(await screen.findByText('Für diese Suche wurden keine passenden Regesten gefunden.')).toBeTruthy()
+    await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false))
+    const reply = vi.mocked(ChatMessage).mock.calls.map(([props]) => props.message)
+      .findLast((message) => message.content === 'Für diese Suche wurden keine passenden Regesten gefunden.')
+    expect(reply?.completionStatus).toBe('completed')
+  })
+
+  it('hides unknown stream details and allows a retry in the same chat', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const fetch = stubChat(new Response(sseFrame('error', { message: 'private database host' }) + sseFrame('done', {})),
+      stream('Antwort nach erneutem Versuch', []))
+    render(<App />)
+    send('Erste Frage')
+    expect(await screen.findByText(GENERIC_ERROR)).toBeTruthy()
+    expect(screen.queryByText('private database host')).toBeNull()
+    expect(logged).toHaveBeenCalledWith('Chat stream reported an error:', { message: 'private database host' })
+    await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox').disabled).toBe(false))
+    send('Erneute Frage')
+    expect(await screen.findByText('Antwort nach erneutem Versuch')).toBeTruthy()
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(JSON.parse(fetch.mock.calls[0][1].body).session_id).toBe(JSON.parse(fetch.mock.calls[1][1].body).session_id)
+  })
+
   it('shows the configured model in the header before a question and falls back safely', async () => {
     stubChat()
     const view = render(<App />)
@@ -217,7 +303,7 @@ describe('chat', () => {
       sseFrame('error', { message: 'Dienstfehler' }) + sseFrame('done', {})))
     render(<App />)
     send('Fehlerfrage')
-    await screen.findByText('Dienstfehler')
+    await screen.findByText(GENERIC_ERROR)
     expect(screen.getByText('Schritt 1').closest('details')!.open).toBe(false)
     expect(screen.getByText('search_regesta')).toBeTruthy()
   })
@@ -268,9 +354,9 @@ describe('chat', () => {
     stubChat(new Response(sseFrame('error', { message: 'Die Anfrage ist fehlgeschlagen.' }) + sseFrame('done', {})))
     render(<App />)
     send('Frage')
-    await screen.findByText('Die Anfrage ist fehlgeschlagen.')
+    await screen.findByText(GENERIC_ERROR)
     fireEvent.click(screen.getByRole('button', { name: 'Antwort kopieren' }))
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith('Die Anfrage ist fehlgeschlagen.'))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(GENERIC_ERROR))
   })
 
   it('combines duration and optional token usage on one muted line', async () => {
@@ -412,7 +498,7 @@ describe('chat', () => {
       stubChat(new Response(sseFrame('error', { message: 'Dienstfehler' }) + sseFrame('done', {})))
       render(<App />)
       send('Bitte erkläre mir Regesten?')
-      await screen.findByText('Dienstfehler')
+      await screen.findByText(GENERIC_ERROR)
       await waitFor(() => expect(snapshot().chats[0].isLoading).toBe(false))
       expect(snapshot().chats[0].title).toBe('Bitte erkläre mir Regesten?')
       expect(snapshot().chats[0].titleOrigin).toBe('provisional')
@@ -689,11 +775,11 @@ describe('chat', () => {
       stubChat(new Response(sseFrame('error', { message: 'Dienst nicht verfügbar.' }) + sseFrame('done', {})))
       const view = render(<App />)
       send('Fehlerfrage')
-      await screen.findByText('Dienst nicht verfügbar.')
+      await screen.findByText(GENERIC_ERROR)
       await waitFor(() => expect(snapshot().chats[0].messages.at(-1).completionStatus).toBe('failed'))
       view.unmount()
       render(<App />)
-      expect(screen.getByText('Dienst nicht verfügbar.')).toBeTruthy()
+      expect(screen.getByText(GENERIC_ERROR)).toBeTruthy()
       expect(screen.queryByText(/durch das Neuladen unterbrochen/)).toBeNull()
     })
 
@@ -910,7 +996,7 @@ describe('chat', () => {
         'event: metadata\ndata: broken\n\n' + sseFrame('error', { message: 'Fehler' }) + sseFrame('done', {})))
       render(<App />)
       send('Frage')
-      expect(await screen.findByText('Fehler')).toBeTruthy()
+      expect(await screen.findByText(GENERIC_ERROR)).toBeTruthy()
       expect(screen.queryByText(/ · .* s$/)).toBeNull()
     })
 
@@ -961,12 +1047,12 @@ describe('chat', () => {
         second.write(sseFrame('error', { message: 'Der Regestendienst ist derzeit nicht verfügbar.' }) + sseFrame('done', {}))
         second.close()
       })
-      expect(screen.queryByText('Der Regestendienst ist derzeit nicht verfügbar.')).toBeNull()
+      expect(screen.queryByText(SERVICE_ERROR)).toBeNull()
       send('Weitere Frage')
       await screen.findByText('Weitere Antwort')
       expect(JSON.parse(fetch.mock.calls[2][1].body).session_id).toBe(firstSession)
       fireEvent.click(screen.getByRole('button', { name: 'Zweite Unterhaltung' }))
-      expect(await screen.findByText('Der Regestendienst ist derzeit nicht verfügbar.')).toBeTruthy()
+      expect(await screen.findByText(SERVICE_ERROR)).toBeTruthy()
       expect(screen.queryByText('Erste Antwort')).toBeNull()
       expect(screen.queryByText('Weitere Antwort')).toBeNull()
     })
@@ -1116,7 +1202,7 @@ describe('chat', () => {
       render(<App />)
       fireEvent.click(openUsageSetting())
       send('Frage mit Dienstfehler')
-      expect(await screen.findByText(message)).toBeTruthy()
+      expect(await screen.findByText(SERVICE_ERROR)).toBeTruthy()
       await waitForChatToFinish()
       expect(screen.queryByText(formattedUsage)).toBeNull()
     })
@@ -1130,7 +1216,7 @@ describe('chat', () => {
       fireEvent.click(openUsageSetting())
       send('Frage mit Fehler')
 
-      expect(await screen.findByText('Die Anfrage ist fehlgeschlagen.')).toBeTruthy()
+      expect(await screen.findByText(GENERIC_ERROR)).toBeTruthy()
       await waitForChatToFinish()
       expect(screen.queryByText(formattedUsage)).toBeNull()
     })
@@ -1149,7 +1235,7 @@ describe('chat', () => {
       expect(await screen.findByText('Teilantwort')).toBeTruthy()
       await act(async () => pending.abort())
 
-      expect(await screen.findByText('Die Verbindung wurde unterbrochen.')).toBeTruthy()
+      expect(await screen.findByText('Die Anfrage wurde abgebrochen.')).toBeTruthy()
       await waitForChatToFinish()
       expect(screen.queryByText(formattedUsage)).toBeNull()
     })

@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { ChatMessage } from './components/ChatMessage'
 import { ChatInput } from './components/ChatInput'
+import { ExampleQuestions } from './components/ExampleQuestions'
 import { ChatManagement } from './components/ChatManagement'
 import { ResizableWorkspace } from './components/ResizableWorkspace'
 import { ChatSettings } from './components/ChatSettings'
@@ -11,6 +12,7 @@ import type { SourceSelection } from './types/source'
 import type { StreamEvent } from './types/stream'
 import type { VisualizationView } from './types/view'
 import { streamChatMessage } from './services/chatApi'
+import { friendlyRequestError, friendlyStreamError } from './services/chatErrors'
 import { restoreChats } from './services/chatStorage'
 import { useChatPersistence } from './services/useChatPersistence'
 import { automaticChatTitle, normalizeChatTitle } from './services/chatTitles'
@@ -255,6 +257,7 @@ function App() {
     ])
 
     function handleEvent(event: StreamEvent) {
+      if (event.event === 'error') console.error('Chat stream reported an error:', event.data)
       setMessages((prev) =>
         prev.map((message) => {
           if (message.id !== assistantId) {
@@ -338,8 +341,8 @@ function App() {
                 ...message,
                 completionStatus: 'failed',
                 content: message.content
-                  ? `${message.content}\n\n${event.data.message}`
-                  : event.data.message,
+                  ? `${message.content}\n\n${friendlyStreamError(event.data.message)}`
+                  : friendlyStreamError(event.data.message),
               }
 
             case 'done':
@@ -366,8 +369,8 @@ function App() {
             ? {
                 ...message,
                 content: message.content
-                  ? `${message.content}\n\nDie Verbindung wurde unterbrochen.`
-                  : 'Die Anfrage konnte nicht verarbeitet werden. Bitte versuche es erneut.',
+                  ? `${message.content}\n\n${friendlyRequestError(error)}`
+                  : friendlyRequestError(error),
                 isStreaming: false,
                 completionStatus: 'failed',
               }
@@ -431,6 +434,8 @@ function App() {
                 }}
               />
             ))}
+            {!messages.some((message) => message.role === 'user') &&
+              <ExampleQuestions onSelect={handleSend} disabled={isLoading} />}
           </section>
 
           {!isAtBottom && (
