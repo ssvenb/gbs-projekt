@@ -30,8 +30,15 @@ has() { grep -qF -- "$1" "$2" 2>/dev/null && echo yes || echo no; }
 
 start_neo4j() { # data dir
   docker run -d --name "$NAME" -e NEO4J_AUTH=neo4j/password -v "$(host "$1"):/data" "$IMAGE" >/dev/null
-  timeout 300 bash -c "until docker exec $NAME cypher-shell -u neo4j -p password 'RETURN 1' >/dev/null 2>&1; do sleep 2; done" \
-    || { docker logs --tail 20 "$NAME" >&2; echo "FAIL neo4j did not start"; exit 1; }
+  local deadline=$((SECONDS + 300))
+  until docker exec "$NAME" cypher-shell -u neo4j -p password 'RETURN 1' >/dev/null 2>&1; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      docker logs --tail 20 "$NAME" >&2
+      echo "FAIL neo4j did not start" >&2
+      exit 1
+    fi
+    sleep 2
+  done
 }
 stop_neo4j() { docker stop -t 60 "$NAME" >/dev/null; docker rm "$NAME" >/dev/null; }  # clean shutdown, else dump refuses
 q() { docker exec "$NAME" cypher-shell -u neo4j -p password --format plain "$1" | tail -n 1 | tr -d '"'; }
