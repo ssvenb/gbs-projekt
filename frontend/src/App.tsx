@@ -5,6 +5,7 @@ import { ChatInput } from './components/ChatInput'
 import { ExampleQuestions } from './components/ExampleQuestions'
 import { ChatManagement } from './components/ChatManagement'
 import { ResizableWorkspace } from './components/ResizableWorkspace'
+import { TransparencyNotice } from './components/TransparencyNotice'
 import { ChatSettings } from './components/ChatSettings'
 import { VisualizationPanel } from './components/visualizations/VisualizationPanel'
 import type { ChatSession, Message } from './types/chat'
@@ -413,6 +414,8 @@ function App() {
             <ChatSettings showTokenUsage={showTokenUsage} onShowTokenUsageChange={changeTokenUsageVisibility}
               showAgentActivity={showAgentActivity} onShowAgentActivityChange={changeAgentActivityVisibility} />
           </header>
+
+          <TransparencyNotice model={activeModel} />
 
           {storageWarning && <p role="status" className="storage-warning">{storageWarning}</p>}
 

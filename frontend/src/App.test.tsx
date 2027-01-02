@@ -109,6 +109,7 @@ describe('chat', () => {
       close: { configurable: true, value: function (this: HTMLDialogElement) { this.removeAttribute('open') } },
     })
     const storage = new Map<string, string>()
+    storage.set('regesta-chatbot.transparency-seen', 'true')
     vi.stubGlobal('localStorage', {
       getItem: vi.fn((key: string) => storage.get(key) ?? null),
       setItem: vi.fn((key: string, value: string) => storage.set(key, value)),
@@ -128,6 +129,33 @@ describe('chat', () => {
     vi.unstubAllGlobals()
     vi.mocked(ChatMessage).mockClear()
     vi.restoreAllMocks()
+  })
+
+  it('opens KI-Transparenz on first visit and keeps a small entry directly below the header', async () => {
+    localStorage.setItem('regesta-chatbot.transparency-seen', 'false')
+    stubChat()
+    const view = render(<App />)
+    const entry = screen.getByRole<HTMLButtonElement>('button', { name: 'Mehr erfahren' })
+    const note = entry.closest('.transparency-note')!
+    expect(note.previousElementSibling?.tagName).toBe('HEADER')
+    expect(note.textContent).toContain('KI-generierte Antworten können Fehler enthalten.')
+    const dialog = screen.getByRole('dialog', { name: 'KI-Transparenz' })
+    expect(within(dialog).getByText(/Regesta Imperii und LLM-Ergänzung/)).toBeTruthy()
+    expect(await within(dialog).findByText((_, element) => element?.tagName === 'P' &&
+      element.textContent === 'Aktives Modell: configured-model')).toBeTruthy()
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'KI-Transparenz' })).toBeNull()
+    expect(localStorage.getItem('regesta-chatbot.transparency-seen')).toBe('true')
+    expect(document.activeElement).toBe(entry)
+    view.unmount()
+    render(<App />)
+    expect(screen.queryByRole('dialog', { name: 'KI-Transparenz' })).toBeNull()
+    const reopen = screen.getByRole<HTMLButtonElement>('button', { name: 'Mehr erfahren' })
+    reopen.focus()
+    fireEvent.click(reopen)
+    expect(screen.getByRole('dialog', { name: 'KI-Transparenz' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Verstanden' }))
+    expect(document.activeElement).toBe(reopen)
   })
 
   it('submits a focused example through the normal stream path only once while loading', async () => {
