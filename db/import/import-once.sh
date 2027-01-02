@@ -13,14 +13,14 @@
 # no script but a fetch-error.txt next to it; this only matters for an empty
 # database, a complete one is skipped without it.
 #
-# For a clean reimport, stop the stack, delete the data folder and start again
-# (see CONTRIBUTING.md).
+# For a deliberate reimport, back up and move the data folder out of the
+# repository first (see CONTRIBUTING.md).
 set -euo pipefail
 
 IMPORT_SCRIPT="${IMPORT_SCRIPT:-/scripts/setup.cyp}"
 FETCH_ERROR="$(dirname "$IMPORT_SCRIPT")/fetch-error.txt"
 CS=(cypher-shell -a "${NEO4J_URI:-neo4j://neo4j:7687}" -u "${NEO4J_USER:-neo4j}" -p "${NEO4J_PASSWORD:-password}")
-REIMPORT_HINT="Für einen sauberen Neuimport: 'docker compose down', den Ordner db/neo4j-data löschen, 'docker compose up -d'."
+REIMPORT_HINT="Daten zuerst sichern und den Zustand prüfen. Ein bewusster Neuimport in ein leeres Verzeichnis ist in CONTRIBUTING.md beschrieben."
 
 fail() {
   echo "FEHLER: $*" >&2
