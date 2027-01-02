@@ -292,6 +292,68 @@ def cmd_export_payer(args, cfg) -> int:
     return 0
 
 
+def cmd_gold_sample(args, cfg) -> int:
+    from extraction import gold
+    from extraction.fetch import fetch_regests, list_hefte
+
+    out = Path(args.output)
+    people = [p.strip() for p in args.person]
+    if any(not p.isalnum() or p.lower() == "final" for p in people):
+        print("--person: nur Buchstaben und Ziffern, nicht 'final'")
+        return 2
+    existing = [p for p in out.glob("pruefung_*.csv")] + [p for p in out.glob("fehlend_*.csv")]
+    if existing and not args.force:
+        print(f"{out} enthält schon Prüflisten ({', '.join(p.name for p in existing)}); "
+              "nichts geschrieben. Mit --force überschreiben, dabei gehen Bewertungen verloren.")
+        return 1
+    with _driver(cfg) as driver, driver.session() as session:
+        hefte = gold.pick_hefte([h["heft"] for h in list_hefte(session)], args.extra, args.seed)
+        sample = []
+        for heft in hefte:
+            sample += gold.sample_regests(fetch_regests(session, heft), args.per_heft, args.seed)
+        rows = session.run(gold.ANNOTATIONS_QUERY, uuids=[r.uuid for r in sample]).data()
+    annotations = gold.annotations_from_rows(rows, sample)
+    review = [a.review_row() for r in sample for a in annotations.get(r.uuid, [])]
+    gold.write_csv(out / "stichprobe.csv", [{"regest": gold.short_id(r.identifier), "heft": r.heft, "uuid": r.uuid}
+                                            for r in sample], gold.SAMPLE_COLUMNS)
+    (out / "stichprobe.md").write_text(gold.render_markdown(sample, annotations, args.seed), encoding="utf-8")
+    for person in people + ["final"]:
+        gold.write_csv(out / f"pruefung_{person}.csv", review, gold.REVIEW_COLUMNS)
+        gold.write_csv(out / f"fehlend_{person}.csv", [], gold.MISSING_COLUMNS)
+    print(f"{out}: {len(sample)} Regesten aus H. {', '.join(hefte)}, {len(review)} LLM-Annotationen, "
+          f"Prüflisten für {', '.join(people)} und final")
+    return 0
+
+
+def cmd_gold_score(args, cfg) -> int:
+    from itertools import combinations
+
+    from extraction import gold
+
+    folder = Path(args.dir)
+    heft_of = {r["regest"]: r["heft"] for r in gold.read_csv(folder / "stichprobe.csv", gold.SAMPLE_COLUMNS)}
+    people = sorted(p.stem.removeprefix("pruefung_") for p in folder.glob("pruefung_*.csv")
+                    if p.stem != "pruefung_final")
+    target = args.person or "final"
+    try:
+        reviews = {p: gold.read_csv(folder / f"pruefung_{p}.csv", gold.REVIEW_COLUMNS) for p in people}
+        agree = [(f"{a} / {b}", *gold.agreement(reviews[a], reviews[b], (a, b))) for a, b in combinations(people, 2)
+                 if not args.person]
+        result = gold.score(gold.read_csv(folder / f"pruefung_{target}.csv", gold.REVIEW_COLUMNS),
+                            gold.read_csv(folder / f"fehlend_{target}.csv", gold.MISSING_COLUMNS), heft_of, target)
+    except (ValueError, FileNotFoundError) as exc:
+        print(f"Auswertung nicht möglich: {exc}")
+        return 1
+    text = gold.render_score(result, agree)
+    if args.person:
+        print(text)
+    else:
+        (folder / "auswertung.md").write_text(text, encoding="utf-8")
+        print(f"{folder / 'auswertung.md'}: Präzision {gold._pct(result.gesamt.precision)}, "
+              f"Trefferquote {gold._pct(result.gesamt.recall)}")
+    return 0
+
+
 def _heft_sort_key(stem: str) -> tuple[int, float, str]:
     """Dateiname (C, H4, S1) in Heftreihenfolge, damit die CSV-Dateien stabil sortiert sind."""
     if stem.startswith("H") and stem[1:].isdigit():
@@ -356,6 +418,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--limit", type=int, help="höchstens so viele neue Regesten bearbeiten")
     p.add_argument("--rpm", type=float, default=6, help="Anfragen pro Minute (GWDG: höchstens 400 pro Stunde)")
     p.add_argument("--dry-run", action="store_true", help="nur Kandidaten laden und zählen")
+    p = sub.add_parser("gold-sample", help="Stichprobe und Prüflisten für den Goldstandard (#40)")
+    p.add_argument("--person", action="append", required=True, help="Kürzel einer bewertenden Person (zweimal)")
+    p.add_argument("--extra", type=int, default=4, help="Hefte zusätzlich zu H. 4")
+    p.add_argument("--per-heft", type=int, default=30)
+    p.add_argument("--seed", type=int, default=40)
+    p.add_argument("--output", default="../db/goldstandard")
+    p.add_argument("--force", action="store_true", help="vorhandene Prüflisten überschreiben")
+    p = sub.add_parser("gold-score", help="Goldstandard auswerten: Übereinstimmung, Präzision, Trefferquote (#40)")
+    p.add_argument("--dir", default="../db/goldstandard")
+    p.add_argument("--person", help="nur die Liste dieser Person auswerten (Ausgabe auf der Konsole)")
     p = sub.add_parser("export-payer", help="geprüfte Zahler als roles_v2.1.csv für den Import")
     p.add_argument("--input", default=str(OUT / "payer_v2.1.jsonl"))
     p.add_argument("--output", default="../db/import/llm", help="Zielordner")
@@ -371,7 +443,8 @@ def main(argv: list[str] | None = None) -> int:
     cfg = settings(Path(args.env_file) if args.env_file else None)
     handler = {"hefte": cmd_hefte, "extract": cmd_extract, "extract-all": cmd_extract_all, "status": cmd_status, "validate": cmd_validate, "analyze": cmd_analyze,
                "to-cypher": cmd_to_cypher, "entity-ids": cmd_entity_ids, "export-csv": cmd_export_csv, "vocab-doc": cmd_vocab_doc,
-               "verify-payer": cmd_verify_payer, "export-payer": cmd_export_payer}
+               "verify-payer": cmd_verify_payer, "export-payer": cmd_export_payer,
+               "gold-sample": cmd_gold_sample, "gold-score": cmd_gold_score}
     return handler[args.cmd](args, cfg)
 
 

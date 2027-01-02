@@ -121,6 +121,17 @@ uv run python -m extraction.cli export-csv   # ../db/import/llm/legal_acts_v2.cs
 - Nach einem neuen Export die Tabellen in [VOKABULAR.md](VOKABULAR.md#vokabular-v2-vollständig) neu erzeugen: `uv run python -m extraction.cli vocab-doc --stand <datum> --update VOKABULAR.md` (Anzahl je Rechtsakt und Rolle aus den CSVs).
 - Den Import übernimmt `setup` in `docker-compose.yml` (siehe [CONTRIBUTING.md](../CONTRIBUTING.md), Abschnitt 1).
 
+## Goldstandard (#40)
+
+```bash
+uv run python -m extraction.cli gold-sample --person A --person B   # Stichprobe und Prüflisten nach ../db/goldstandard/
+uv run python -m extraction.cli gold-score                          # Übereinstimmung, Präzision, Trefferquote
+```
+
+- Stichprobe: H. 4 und 4 weitere Hefte (`--extra`), je 30 Regesten (`--per-heft`), Zufall mit festem Seed (`--seed 40`), ohne Chmel und Suppl. 1. Bewertet wird der Stand in Neo4j einschließlich der Korrekturen `v2.1`.
+- `gold-sample` überschreibt vorhandene Prüflisten nur mit `--force`.
+- Ablauf, Bewertungsregeln und Kennzahlen: [db/goldstandard/README.md](../db/goldstandard/README.md); Code in [`gold.py`](src/extraction/gold.py).
+
 ## Nachprüfung der Zahler (#154)
 
 In 323 von 776 Regesten mit Quittung hatte `v2` keinen Zahler (`payer`). Ein kurzer Prompt fragt nur nach dem Zahler unter den Registereinträgen ([`payer.py`](src/extraction/payer.py)); die Antwort durchläuft dieselbe Prüfung wie die Extraktion (Beleg wörtlich, Eintrag gehört zum Regest).
