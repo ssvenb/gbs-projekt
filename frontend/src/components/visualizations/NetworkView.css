@@ -1,0 +1,104 @@
+.network-view {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  font-size: 14px;
+}
+
+.network-question,
+.network-summary {
+  margin: 0;
+}
+
+.network-picker {
+  display: grid;
+  gap: 4px;
+  max-width: 380px;
+}
+
+.network-picker select {
+  min-width: 0;
+  padding: 6px;
+}
+
+.network-scroll {
+  overflow: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.network-canvas {
+  position: relative;
+}
+
+.network-edges {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.network-edges line {
+  stroke: #94a3b8;
+  opacity: .35;
+}
+
+.network-node {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  width: 130px;
+  min-height: 85px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: #172b4d;
+  cursor: pointer;
+  font: inherit;
+  text-align: center;
+}
+
+.network-node:focus-visible {
+  outline: 2px solid #24599b;
+  border-radius: 8px;
+}
+
+.network-node-mark {
+  display: grid;
+  place-items: center;
+  height: 50px;
+}
+
+.network-node-circle {
+  display: block;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px white;
+}
+
+.network-node-label {
+  max-width: 120px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.network-legend ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 0;
+  margin: 8px 0 0;
+  list-style: none;
+}
+
+.network-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.network-legend-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}

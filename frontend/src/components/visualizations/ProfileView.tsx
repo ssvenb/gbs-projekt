@@ -1,9 +1,11 @@
 import type { Source } from '../../types/source'
 import type { ExternalProfile, ProfileLink, ProfilePosition } from '../../types/visualization'
+import type { NetworkNode } from '../../types/visualization'
 
 type ProfileViewProps = {
   sources: Source[]
   externalProfiles: ExternalProfile[]
+  selectedPerson?: NetworkNode | null
 }
 
 function externalUrl(value: string | null, host: string, path: RegExp): string | null {
@@ -34,13 +36,24 @@ function linkedValues(label: string, entries: ProfileLink[] | ProfilePosition[])
   )
 }
 
-export function ProfileView({ sources, externalProfiles }: ProfileViewProps) {
+export function ProfileView({ sources, externalProfiles, selectedPerson }: ProfileViewProps) {
   const external = externalProfiles.filter((entry) => entry?.source?.name === 'Wikidata' && entry.source.external === true)
 
   return (
     <div className="profile-view">
       <section className="profile-section" aria-labelledby="profile-graph-title">
         <h3 id="profile-graph-title">Daten aus dem RI-Graphen</h3>
+        {selectedPerson && (
+          <article className="profile-record" data-person-uuid={selectedPerson.uuid}>
+            <h4>{selectedPerson.label || selectedPerson.uuid}</h4>
+            <dl>
+              <dt>Kennung im RI-Graphen</dt><dd>{selectedPerson.uuid}</dd>
+              {selectedPerson.pagerank !== null && <><dt>PageRank</dt><dd>{selectedPerson.pagerank}</dd></>}
+              {selectedPerson.degree !== null && <><dt>Kontakte</dt><dd>{selectedPerson.degree}</dd></>}
+              {selectedPerson.community !== null && <><dt>Community</dt><dd>{selectedPerson.community}</dd></>}
+            </dl>
+          </article>
+        )}
         {sources.length ? (
           <>
             <p>Regesten aus dieser Antwort</p>
@@ -60,7 +73,7 @@ export function ProfileView({ sources, externalProfiles }: ProfileViewProps) {
               ))}
             </ul>
           </>
-        ) : <p>Keine RI-Graph-Daten für diese Antwort verfügbar.</p>}
+        ) : !selectedPerson && <p>Keine RI-Graph-Daten für diese Antwort verfügbar.</p>}
       </section>
 
       <section className="profile-section profile-external" aria-labelledby="profile-external-title">

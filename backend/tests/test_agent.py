@@ -52,6 +52,13 @@ YEAR_COUNTS = {
         {"group": "unsicher 1449–1450", "regesta": 1, "source": None},
     ],
 }
+NETWORK = {
+    "query": {"heft": "4", "date_from": None, "date_to": None, "entity_uuid": None,
+              "include_subentries": True, "roles": None, "min_weight": 1, "limit": 30},
+    "nodes": [{"uuid": "person-1", "label": "Person A", "pagerank": 1.5, "degree": 2, "community": 7}],
+    "edges": [], "communities": [{"id": 7, "size": 1, "top_members": ["Person A"]}],
+    "stats": {"persons": 1, "pairs": 0, "communities": 1},
+}
 
 
 def tool_call(call_id, name, arguments):
@@ -306,7 +313,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
     def assert_answer(self, streaming, response, answer, sources=None, visualization=None):
         expected_sources = [source.model_dump() for source in sources or []]
-        expected_visualization = visualization or {"map": [], "timeline": []}
+        expected_visualization = {"map": [], "timeline": [], "network": [], **(visualization or {})}
         if streaming:
             self.assertEqual(
                 "".join(data["text"] for event, data in response if event == "answer_delta"),
@@ -491,7 +498,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(response, [
                         ("round_start", {"round": 1}),
                         ("error", {"message": INVALID_TOOL_CALL_MESSAGE}),
-                        ("visualization", {"visualization": {"map": [], "timeline": []}}),
+                        ("visualization", {"visualization": {"map": [], "timeline": [], "network": []}}),
                         ("metadata", response[-2][1]),
                         ("done", {}),
                     ])
@@ -1134,11 +1141,11 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     event, data = response[-4]
                     self.assertEqual(event, "error")
                     answer = data["message"]
-                    self.assertEqual(response[-3], ("visualization", {"visualization": {"map": [], "timeline": []}}))
+                    self.assertEqual(response[-3], ("visualization", {"visualization": {"map": [], "timeline": [], "network": []}}))
                 else:
                     answer = response["answer"]
                     self.assertEqual(response["sources"], [])
-                    self.assertEqual(response["visualization"], {"map": [], "timeline": []})
+                    self.assertEqual(response["visualization"], {"map": [], "timeline": [], "network": []})
                     self.assert_public_usage(False, response, 5 * calls, calls, calls)
                 self.assertIn("erlaubten Tool-Runden", answer)
                 self.assertIn(UNVERIFIED_ANSWER, answer)
@@ -1299,6 +1306,21 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 self.mcp.call_tool.return_value = CallToolResult(content=[], structured_content=result)
                 response, _ = await self.request_chat(streaming, reply)
                 self.assert_answer(streaming, response, answer, visualization={"map": [], "timeline": [result]})
+
+    async def test_person_network_reaches_json_and_streaming_visualization(self):
+        self.tools.append(Tool(name="person_network", input_schema={"type": "object"}))
+        answer = "Das Netzwerk enthält eine Person."
+
+        def reply(messages):
+            if len(messages) == 2:
+                return tool_turn(tool_call("network", "person_network", {"heft": "4"}))
+            return {"content": answer}
+
+        for streaming in (False, True):
+            with self.subTest(streaming=streaming):
+                self.mcp.call_tool.return_value = CallToolResult(content=[], structured_content=NETWORK)
+                response, _ = await self.request_chat(streaming, reply)
+                self.assert_answer(streaming, response, answer, visualization={"network": [NETWORK]})
 
     async def test_session_log_records_both_endpoints_in_one_file(self):
         session = "3f2b8c1e-5d6a-4e7f-9a0b-1c2d3e4f5a6b"

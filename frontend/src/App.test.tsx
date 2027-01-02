@@ -7,6 +7,7 @@ import type { Source } from './types/source'
 import type { StreamEvent } from './types/stream'
 import type { TimelineBucket, TimelineLookupResponse, TimelineRegest, TimelineResult, Visualization } from './types/visualization'
 import { wikidataProfile } from './test/profileFixture'
+import { personNetwork } from './test/networkFixture'
 
 vi.mock(import('./components/ChatMessage'), async (importOriginal) => {
   const actual = await importOriginal()
@@ -1811,5 +1812,27 @@ describe('chat', () => {
     expect(within(sourcesPanel()).getByText('Abgerufen')).toBeTruthy()
     expect(within(sourcesPanel()).getByRole('heading', { name: FIRST })).toBeTruthy()
     expect(within(sourcesPanel()).queryByRole('heading', { name: INVENTED })).toBeNull()
+  })
+
+  it('opens the clicked network UUID in Steckbrief without assigning unrelated Wikidata data', async () => {
+    const secondNetwork = { ...personNetwork, nodes: personNetwork.nodes.map((node) =>
+      node.uuid === 'person-b' ? { ...node, pagerank: 0.99 } : node) }
+    stubChat(stream('Personen im Netzwerk', [], {
+      map: [], timeline: [], network: [personNetwork, secondNetwork], profile: [wikidataProfile],
+    }))
+    render(<App />)
+    send('Zeige das Personennetzwerk')
+    await screen.findByText('Personen im Netzwerk')
+    fireEvent.click(screen.getByRole('tab', { name: 'Personennetzwerk' }))
+    const network = within(screen.getByRole('tabpanel', { name: 'Personennetzwerk' }))
+    fireEvent.change(network.getByRole('combobox', { name: 'Netzwerkergebnis' }), { target: { value: '1' } })
+    expect(network.getByText(/2 von 2 Personen/)).toBeTruthy()
+    fireEvent.click(network.getByRole('button', { name: /person-b/ }))
+    expect(screen.getByRole('tab', { name: 'Steckbrief' }).getAttribute('aria-selected')).toBe('true')
+    const profile = within(screen.getByRole('tabpanel', { name: 'Steckbrief' }))
+    expect(profile.getByText('person-b')).toBeTruthy()
+    expect(profile.getByText('0.99')).toBeTruthy()
+    expect(profile.getByText('Keine externen Steckbriefdaten verfügbar.')).toBeTruthy()
+    expect(profile.queryByRole('link', { name: 'Wikidata-Eintrag' })).toBeNull()
   })
 })

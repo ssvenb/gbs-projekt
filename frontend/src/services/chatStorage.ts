@@ -45,6 +45,19 @@ const externalProfile = object({
     located_in: array(profileLink), latitude: nullable(number), longitude: nullable(number),
   }),
 })
+const network = object({
+  query: object({ heft: nullable(text), date_from: nullable(text), date_to: nullable(text),
+    entity_uuid: nullable(text), include_subentries: bool, roles: nullable(array(text)),
+    min_weight: count, limit: count }),
+  nodes: array(object({ uuid: text, label: nullable(text), pagerank: nullable(number),
+    degree: nullable(count), community: nullable(number) })),
+  edges: array(object({ source: text, target: text, weight: count,
+    regesta: array(object({ identifier: text, exchangeIdentifier: nullable(text), urn: nullable(text), url: nullable(text) })),
+    roles: array(object({ source_role: text, source_origin: choices('llm', 'register'),
+      target_role: text, target_origin: choices('llm', 'register'), count })) })),
+  communities: array(object({ id: number, size: count, top_members: array(text) })),
+  stats: object({ persons: count, pairs: count, communities: count }),
+})
 const visualization = object({
   map: array(object({ ...page, query: object(query), without_place: count,
     items: array(object({ place: text, regesta: count, inferred: count, first_date: nullable(text),
@@ -55,6 +68,7 @@ const visualization = object({
     items: array(object({ group: text, regesta: count, source: nullable(text), start_year: nullable(number),
       end_year: nullable(number), uncertain: nullable(bool) })) })),
   profile: optional(array(externalProfile)),
+  network: optional(array(network)),
 })
 const activity = object({ id: text, toolName: text, description: optional(text), status: choices('running', 'success', 'error') })
 const step = object({ round: count, reasoning: text, activities: array(activity) })
