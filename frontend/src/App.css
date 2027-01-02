@@ -412,6 +412,76 @@ button.source-link {
   flex-shrink: 0;
 }
 
+.profile-view {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+
+.profile-section {
+  padding: 16px;
+  border: 1px solid #d5dfeb;
+  border-radius: 12px;
+  background: white;
+}
+
+.profile-external {
+  border-color: #b6d7ce;
+  background: #f2faf7;
+}
+
+.profile-section h3,
+.profile-record h4 {
+  margin: 0 0 10px;
+}
+
+.profile-records,
+.profile-record dl {
+  margin: 0;
+}
+
+.profile-records {
+  padding-left: 20px;
+}
+
+.profile-records li,
+.profile-record {
+  margin-top: 12px;
+}
+
+.profile-records li > span,
+.profile-records li > a {
+  display: block;
+}
+
+.profile-record {
+  padding-top: 12px;
+  border-top: 1px solid #b6d7ce;
+}
+
+.profile-record dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 12px;
+}
+
+.profile-relation {
+  display: contents;
+}
+
+.profile-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+
+.profile-attribution {
+  margin-bottom: 0;
+  font-size: 13px;
+}
+
 .source-view {
   display: grid;
   gap: 12px;

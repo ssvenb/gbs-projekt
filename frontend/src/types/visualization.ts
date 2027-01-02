@@ -94,18 +94,89 @@ export interface EntityProfileData {
   sourceUrl?: string;
 }
 
+export interface ProfileLink {
+  qid: string;
+  label: string | null;
+  url: string;
+}
+
+export interface ProfilePosition extends ProfileLink {
+  start: string | null;
+  end: string | null;
+}
+
+/** External data from PR #165; never a Regesta citation. */
+export interface ExternalProfile {
+  source: {
+    name: 'Wikidata';
+    external: true;
+    url: string;
+    license: string;
+    note: string;
+  };
+  profile: {
+    qid: string;
+    kind: 'person' | 'place' | 'other';
+    label: string | null;
+    description: string | null;
+    url: string;
+    wikipedia: string | null;
+    image: string | null;
+    gnd: string | null;
+    birth: string | null;
+    death: string | null;
+    birth_place: ProfileLink[];
+    death_place: ProfileLink[];
+    positions: ProfilePosition[];
+    occupations: ProfileLink[];
+    father: ProfileLink[];
+    mother: ProfileLink[];
+    spouses: ProfileLink[];
+    children: ProfileLink[];
+    country: ProfileLink[];
+    located_in: ProfileLink[];
+    latitude: number | null;
+    longitude: number | null;
+  };
+}
+
 export interface NetworkNode {
-  id: string;
-  label: string;
+  uuid: string;
+  label: string | null;
+  pagerank: number | null;
+  degree: number | null;
+  community: number | null;
 }
 
 export interface NetworkEdge {
   source: string;
   target: string;
-  label?: string;
+  weight: number;
+  regesta: { identifier: string; exchangeIdentifier: string | null; urn: string | null; url: string | null }[];
+  roles: { source_role: string; source_origin: 'llm' | 'register'; target_role: string;
+    target_origin: 'llm' | 'register'; count: number }[];
+}
+
+export interface PersonNetworkResult {
+  query: {
+    heft: string | null;
+    date_from: string | null;
+    date_to: string | null;
+    entity_uuid: string | null;
+    include_subentries: boolean;
+    roles: string[] | null;
+    min_weight: number;
+    limit: number;
+  };
+  nodes: NetworkNode[];
+  edges: NetworkEdge[];
+  communities: { id: number; size: number; top_members: string[] }[];
+  stats: { persons: number; pairs: number; communities: number };
 }
 
 export interface Visualization {
   map: ItineraryResult[];
   timeline: TimelineResult[];
+  network?: PersonNetworkResult[];
+  profile?: ExternalProfile[];
 }

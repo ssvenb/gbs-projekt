@@ -61,6 +61,7 @@ function App() {
   const [activeModel, setActiveModel] = useState<string | null>(null)
   const [activeView, setActiveView] = useState<VisualizationView>('map')
   const [sourceSelection, setSourceSelection] = useState<SourceSelection | null>(null)
+  const [networkSelection, setNetworkSelection] = useState<{ messageId: string; uuid: string; resultIndex: number } | null>(null)
   const [mapMessageId, setMapMessageId] = useState<string | null>(null)
   const [timelineMessageId, setTimelineMessageId] = useState<string | null>(null)
   const [isAtBottom, setIsAtBottom] = useState(true)
@@ -89,6 +90,11 @@ function App() {
     : messages.findLast((message) => message.sources?.length)
 
   const latestAssistantIndex = messages.findLastIndex((message) => message.role === 'assistant')
+  const latestAssistant = messages[latestAssistantIndex]
+  const networkData = latestAssistant?.visualization?.network ?? []
+  const selectedPerson = networkSelection?.messageId === latestAssistant?.id
+    ? networkData[networkSelection.resultIndex]?.nodes.find((node) => node.uuid === networkSelection.uuid) ?? null
+    : null
   const mapMessageIndex = mapMessageId
     ? messages.findIndex((message) => message.id === mapMessageId)
     : latestAssistantIndex
@@ -104,6 +110,12 @@ function App() {
   function selectSource(messageId: string, identifier: string) {
     setSourceSelection({ messageId, identifier })
     setActiveView('sources')
+  }
+
+  function selectNetworkPerson(uuid: string, resultIndex: number) {
+    if (!latestAssistant) return
+    setNetworkSelection({ messageId: latestAssistant.id, uuid, resultIndex })
+    setActiveView('profile')
   }
 
   function changeTokenUsageVisibility(visible: boolean) {
@@ -160,6 +172,7 @@ function App() {
   function selectChat(id: string) {
     setSelectedId(id)
     setSourceSelection(null)
+    setNetworkSelection(null)
     setMapMessageId(null)
     setTimelineMessageId(null)
     setActiveView('map')
@@ -212,6 +225,7 @@ function App() {
     followLatest.current = true
     setIsAtBottom(true)
     setIsLoading(true)
+    setNetworkSelection(null)
     setMapMessageId(null)
     setTimelineMessageId(null)
 
@@ -442,6 +456,15 @@ function App() {
           timelineMessageId={timelineMessage?.id}
           timelineQuestion={timelineQuestion?.role === 'user' ? timelineQuestion.content : undefined}
           timelinePending={timelineMessage?.isStreaming ?? false}
+          profileData={selectedPerson ? [] : messages[latestAssistantIndex]?.visualization?.profile ?? []}
+          profileSources={messages[latestAssistantIndex]?.sources ?? []}
+          selectedPerson={selectedPerson}
+          networkData={networkData}
+          networkMessageId={latestAssistant?.id}
+          networkQuestion={messages[latestAssistantIndex - 1]?.role === 'user'
+            ? messages[latestAssistantIndex - 1].content : undefined}
+          networkPending={latestAssistant?.isStreaming ?? false}
+          onSelectPerson={selectNetworkPerson}
         />
       </main>
     </div>
