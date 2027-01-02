@@ -3,6 +3,7 @@ import { useState, useRef, useEffect } from 'react'
 import { ChatMessage } from './components/ChatMessage'
 import { ChatInput } from './components/ChatInput'
 import { ChatManagement } from './components/ChatManagement'
+import { ResizableWorkspace } from './components/ResizableWorkspace'
 import { ChatSettings } from './components/ChatSettings'
 import { VisualizationPanel } from './components/visualizations/VisualizationPanel'
 import type { ChatSession, Message } from './types/chat'
@@ -398,7 +399,7 @@ function App() {
       <ChatManagement chats={chats} activeId={activeChat.id} exportError={exportError}
         onNew={newChat} onSelect={selectChat} onRename={renameChat} onDelete={deleteChat} onExport={downloadChat} />
 
-      <main className="workspace">
+      <ResizableWorkspace>
         <section className="chat-container" aria-labelledby="chat-title">
           <header className="chat-header">
             <div>
@@ -466,7 +467,7 @@ function App() {
           networkPending={latestAssistant?.isStreaming ?? false}
           onSelectPerson={selectNetworkPerson}
         />
-      </main>
+      </ResizableWorkspace>
     </div>
   )
 }
