@@ -5,6 +5,10 @@ import type { TokenUsage } from './chat';
 
 export type StreamEvent =
   | {
+      event: 'round_start';
+      data: { round: number };
+    }
+  | {
       event: 'reasoning_delta';
       data: { text: string };
     }
@@ -17,6 +21,7 @@ export type StreamEvent =
       data: {
         id: string;
         name: string;
+        arguments?: Record<string, unknown>;
       };
     }
   | {
@@ -24,6 +29,7 @@ export type StreamEvent =
       data: {
         id: string;
         status: 'success' | 'error';
+        summary?: Record<string, unknown>;
       };
     }
   | {
@@ -37,6 +43,10 @@ export type StreamEvent =
   | {
       event: 'usage';
       data: TokenUsage;
+    }
+  | {
+      event: 'metadata';
+      data: { model: string; duration_seconds: number };
     }
   | {
       event: 'error';

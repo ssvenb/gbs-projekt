@@ -75,7 +75,7 @@ services:
       - "7474:7474"
       - "7687:7687"
     environment:
-      NEO4J_AUTH: neo4j/password
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-password}
       # Graph Data Science for the person network (#41), computed per request by the
       # MCP server in read transactions (db/README.md, section Personennetzwerk).
       NEO4J_PLUGINS: '["apoc", "graph-data-science"]'
@@ -92,7 +92,7 @@ services:
       # read with LOAD CSV from the import folder.
       - ./db/import/llm:/import/llm:ro
     healthcheck:
-      test: ["CMD", "cypher-shell", "-u", "neo4j", "-p", "password", "RETURN 1"]
+      test: ["CMD", "cypher-shell", "-u", "neo4j", "-p", "${NEO4J_PASSWORD:-password}", "RETURN 1"]
       interval: 10s
       retries: 30
 
@@ -104,7 +104,8 @@ services:
   # earlier import broke off, setup exits with an error and creates nothing.
   # Then it imports the checked LLM extraction (db/import/import-llm-once.sh),
   # once per version, with its own marker (:ImportStatus {name:'llm-import'}).
-  # Clean reimport: docker compose down, delete db/neo4j-data, docker compose up -d
+  # A deliberate reimport requires a backup and an empty database directory;
+  # never remove db/neo4j-data as part of normal Compose maintenance.
   setup:
     image: neo4j:5.26
     depends_on:
@@ -124,8 +125,9 @@ services:
       - ./db/import/create-indexes.sh:/create-indexes.sh:ro
       - ./db/import/create-mcp-user.sh:/create-mcp-user.sh:ro
     environment:
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-password}
       MCP_NEO4J_USER: mcp
-      MCP_NEO4J_PASSWORD: mcp-password
+      MCP_NEO4J_PASSWORD: ${MCP_NEO4J_PASSWORD:-mcp-password}
     # Second step: the checked LLM extraction, once per version (import-llm-once.sh).
     # Third step: corrections of the LLM extraction, once per version (fix-llm-once.sh, #154).
     # Fourth step: coordinates of the places of issue (fix-places.sh, #25, on every start).
@@ -145,9 +147,15 @@ services:
       # Own user from setup (create-mcp-user.sh). Community Edition has no read-only
       # role; the MCP server only runs read transactions, Neo4j rejects writes in them.
       NEO4J_USER: mcp
-      NEO4J_PASSWORD: mcp-password
+      NEO4J_PASSWORD: ${MCP_NEO4J_PASSWORD:-mcp-password}
       MCP_HOST: 0.0.0.0
       MCP_PORT: "8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import http.client,sys; c=http.client.HTTPConnection('127.0.0.1',8001,timeout=3); c.request('GET','/mcp/'); sys.exit(c.getresponse().status not in (200,400,405,406))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
 
   # Second MCP server from the same image: external data from Wikidata (#44).
   wikidata:
@@ -160,14 +168,23 @@ services:
       WIKIDATA_MCP_PORT: "8002"
       # Optional, e.g. with a contact address: Wikimedia then allows more requests.
       WIKIDATA_USER_AGENT: ${WIKIDATA_USER_AGENT:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import http.client,sys; c=http.client.HTTPConnection('127.0.0.1',8002,timeout=3); c.request('GET','/mcp/'); sys.exit(c.getresponse().status not in (200,400,405,406))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
 
   # LLM settings come from backend/.env (see backend/.env.example). An LLM
   # running on this machine is reached as http://host.docker.internal:<port>/v1.
   backend:
     build: ./backend
     depends_on:
-      - mcp
-      - wikidata
+      mcp:
+        condition: service_healthy
+      # Optional: the chat also works while Wikidata is unreachable.
+      wikidata:
+        condition: service_started
     ports:
       - "8000:8000"
     env_file:
@@ -181,15 +198,28 @@ services:
       - ./logs/sessions:/app/logs/sessions
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health',timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
 
   frontend:
     build: ./frontend
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     ports:
       - "5173:5173"
     environment:
       API_URL: http://backend:8000
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
 
 volumes:
   plugins:

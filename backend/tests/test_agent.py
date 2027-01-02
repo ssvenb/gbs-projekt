@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, call, patch
 
 import httpx
+import httpx2
 from mcp.types import CallToolResult, TextContent, Tool
 from openai import AsyncOpenAI, BadRequestError
 from starlette.requests import ClientDisconnect
@@ -50,6 +51,13 @@ YEAR_COUNTS = {
         {"group": "1442", "regesta": 19, "source": None},
         {"group": "unsicher 1449–1450", "regesta": 1, "source": None},
     ],
+}
+NETWORK = {
+    "query": {"heft": "4", "date_from": None, "date_to": None, "entity_uuid": None,
+              "include_subentries": True, "roles": None, "min_weight": 1, "limit": 30},
+    "nodes": [{"uuid": "person-1", "label": "Person A", "pagerank": 1.5, "degree": 2, "community": 7}],
+    "edges": [], "communities": [{"id": 7, "size": 1, "top_members": ["Person A"]}],
+    "stats": {"persons": 1, "pairs": 0, "communities": 1},
 }
 
 
@@ -143,7 +151,117 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         model.start()
         self.addCleanup(model.stop)
 
-    async def request_chat(self, streaming, reply, *, usage_by_round=(), fallback_first_round=False, session_id=None):
+    async def test_tool_activity_sse_contains_arguments_and_bounded_result(self):
+        from backend.tool_activity import MAX_ARGUMENT_BYTES, MAX_SUMMARY_BYTES, public_arguments, public_summary
+        record = {"identifier": "[RI XIII] H. 4 n. 41"}
+        large = {"total": 9999, "offset": 0, "limit": 25, "truncated": True,
+                 "items": [record] * 500, "private_payload": "secret" * 10000}
+        self.assertEqual(public_summary(json.dumps(large), "success"), {
+            "total": 9999, "offset": 0, "limit": 25, "truncated": True,
+            "items_returned": 500, "signatures": [record["identifier"]] * 3,
+        })
+        summary_json = json.dumps(public_summary(json.dumps(large), "success"))
+        self.assertLessEqual(len(summary_json.encode()), MAX_SUMMARY_BYTES)
+        self.assertNotIn("secret", summary_json)
+        self.assertLessEqual(len(json.dumps(public_arguments(json.dumps({"date_from": "1442", "api_key": "secret"}))).encode()), MAX_ARGUMENT_BYTES)
+        self.assertEqual(public_arguments(json.dumps({"date_from": "1442", "api_key": "secret"})), {"date_from": "1442"})
+
+        def reply(messages):
+            if len(messages) == 2:
+                return tool_turn(tool_call("call-search", "load_records", {"date_from": "1442"}))
+            return {"content": "Siehe [RI XIII] H. 4 n. 41."}
+        self.mcp.call_tool.return_value = CallToolResult(content=[], structured_content=large)
+        response, _ = await self.request_chat(True, reply)
+        starts = [data for event, data in response if event == "tool_start"]
+        ends = [data for event, data in response if event == "tool_end"]
+        self.assertEqual(starts, [{"id": "call-search", "name": "load_records", "arguments": {"date_from": "1442"}}])
+        self.assertEqual(len(ends), 1)
+        self.assertEqual(ends[0]["id"], starts[0]["id"])
+        self.assertEqual(ends[0]["summary"]["items_returned"], 500)
+        self.assertLessEqual(len(json.dumps(ends[0]["summary"]).encode()), MAX_SUMMARY_BYTES)
+        self.assertLess(response.index(("tool_start", starts[0])), response.index(("tool_end", ends[0])))
+
+    async def test_recoverable_tool_error_sse_has_public_details(self):
+        error = {"error": {"code": "invalid_parameter", "message": "Ungültiges Datum.", "parameter": "date_from"}}
+        def reply(messages):
+            if len(messages) == 2:
+                return tool_turn(tool_call("bad", "load_records", {"date_from": "wrong"}))
+            return {"content": "Keine Treffer."}
+        self.mcp.call_tool.return_value = CallToolResult(content=[], structured_content=error, is_error=True)
+        response, _ = await self.request_chat(True, reply)
+        end = next(data for event, data in response if event == "tool_end")
+        self.assertEqual(end, {"id": "bad", "status": "error", "summary": error})
+        self.assertEqual(response[-1], ("done", {}))
+
+    async def test_active_model_endpoint_exposes_only_configured_model(self):
+        with patch.object(agent.llm, "model", "configured-model"):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://backend.test") as client:
+                response = await client.get("/api/model")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"model": "configured-model"})
+        self.assertNotIn("test-key", response.text)
+        self.mcp.list_tools.assert_not_awaited()
+
+    async def test_llm_transport_failures_are_safe(self):
+        from backend.llm_errors import LLM_FAILURE_MESSAGE
+
+        class BrokenStream(httpx.AsyncByteStream):
+            async def __aiter__(self):
+                yield b'data: {"id":"x","object":"chat.completion.chunk","created":0,"model":"test","choices":[{"index":0,"delta":{"content":"partial"}}]}\n\n'
+                raise httpx.ReadError("secret-provider-detail")
+
+        for failure in (httpx.ConnectError, httpx.ReadError, httpx.ReadTimeout):
+            for streaming in (False, True):
+                for during in ((False, True) if streaming else (False,)):
+                    with self.subTest(failure=failure, streaming=streaming, during=during):
+                        def respond(request):
+                            if during:
+                                return httpx.Response(200, stream=BrokenStream(), headers={"Content-Type": "text/event-stream"})
+                            raise failure("secret-provider-detail", request=request)
+
+                        async with AsyncOpenAI(base_url="http://llm.test/v1", api_key="test-key", max_retries=0,
+                                               http_client=httpx.AsyncClient(transport=httpx.MockTransport(respond))) as llm:
+                            with patch.object(agent.llm, "client", llm), patch.object(agent, "mcp", self.mcp):
+                                with self.assertLogs("backend.agent", level="ERROR"):
+                                    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://backend.test") as client:
+                                        response = await client.post("/api/chat/stream" if streaming else "/api/chat", json={"message": QUESTION})
+                        self.assertNotIn("secret-provider-detail", response.text)
+                        self.assertNotIn("partial", response.text)
+                        if streaming:
+                            events = self.parse_stream(response)
+                            self.assertIn(("error", {"message": LLM_FAILURE_MESSAGE}), events)
+                            self.assertNotIn("answer_delta", [name for name, _ in events])
+                            self.assertEqual(events[-2][0], "metadata")
+                        else:
+                            self.assertEqual(response.status_code, 503)
+                            self.assertEqual(response.json(), {"detail": LLM_FAILURE_MESSAGE})
+
+    async def test_request_metadata_uses_configured_model_and_monotonic_elapsed_time(self):
+        from backend.chat_usage import ChatUsage
+        with patch("backend.chat_usage.time.monotonic", side_effect=[100.0, 112.4]):
+            usage = ChatUsage("streaming", "configured-model")
+            metadata = usage.metadata()
+        self.assertEqual(metadata.model, "configured-model")
+        self.assertAlmostEqual(metadata.duration_seconds, 12.4)
+
+    async def test_success_metadata_matches_model_for_both_endpoints(self):
+        with patch.object(agent.llm, "model", "configured-model"):
+            for streaming in (False, True):
+                self.mcp.call_tool.return_value = CallToolResult(content=[], structured_content={"total": 0})
+                def reply(messages):
+                    if len(messages) == 2:
+                        return tool_turn(tool_call("lookup", "load_records", {}))
+                    return {"content": "Keine Treffer."}
+                response, _ = await self.request_chat(streaming, reply, expected_model="configured-model")
+                metadata = response[-2][1] if streaming else response
+                self.assertEqual(metadata["model"], "configured-model")
+                self.assertGreaterEqual(metadata["duration_seconds"], 0)
+                if streaming:
+                    self.assertEqual([name for name, _ in response].count("metadata"), 1)
+                    self.assertEqual([name for name, _ in response].count("usage"), 1)
+                    self.assertEqual(response[-1], ("done", {}))
+
+    async def request_chat(self, streaming, reply, *, usage_by_round=(), fallback_first_round=False, session_id=None, expected_status=200, expected_model="test-model"):
         requests = []
 
         def respond(request):
@@ -173,24 +291,29 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     payload = {"message": QUESTION} | ({"session_id": session_id} if session_id else {})
                     response = await client.post(path, json=payload)
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, expected_status)
         self.mcp.list_tools.assert_awaited_once()
         if not streaming:
             return response.json(), requests
-        return self.parse_stream(response), requests
+        return self.parse_stream(response, expected_model=expected_model), requests
 
-    def parse_stream(self, response):
+    def parse_stream(self, response, *, expected_model="test-model"):
         self.assertIn("text/event-stream", response.headers["content-type"])
         events = []
         for block in response.text.strip().split("\n\n"):
             event, data = block.splitlines()
             events.append((event.removeprefix("event: "), json.loads(data.removeprefix("data: "))))
         self.assertEqual(events[-1], ("done", {}))
+        metadata = [data for event, data in events if event == "metadata"]
+        self.assertEqual(len(metadata), 1)
+        self.assertEqual(events[-2], ("metadata", metadata[0]))
+        self.assertEqual(metadata[0]["model"], expected_model)
+        self.assertGreaterEqual(metadata[0]["duration_seconds"], 0)
         return events
 
     def assert_answer(self, streaming, response, answer, sources=None, visualization=None):
         expected_sources = [source.model_dump() for source in sources or []]
-        expected_visualization = visualization or {"map": [], "timeline": [], "profile": []}
+        expected_visualization = {"map": [], "timeline": [], "network": [], "profile": [], **(visualization or {})}
         if streaming:
             self.assertEqual(
                 "".join(data["text"] for event, data in response if event == "answer_delta"),
@@ -205,8 +328,10 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 [expected_visualization],
             )
         else:
-            self.assertEqual(set(response), {"answer", "sources", "visualization", "usage"})
-            self.assertEqual({key: value for key, value in response.items() if key != "usage"}, {
+            self.assertEqual(set(response), {"answer", "sources", "visualization", "usage", "model", "duration_seconds"})
+            self.assertEqual(response["model"], "test-model")
+            self.assertGreaterEqual(response["duration_seconds"], 0)
+            self.assertEqual({key: value for key, value in response.items() if key not in ("usage", "model", "duration_seconds")}, {
                 "answer": answer, "sources": expected_sources, "visualization": expected_visualization,
             })
 
@@ -214,7 +339,9 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         expected = {"input_tokens": input_tokens, "output_tokens": output_tokens, "llm_calls": llm_calls}
         if streaming:
             self.assertEqual([data for event, data in response if event == "usage"], [expected])
-            self.assertEqual(response[-2:], [("usage", expected), ("done", {})])
+            self.assertEqual(response[-3], ("usage", expected))
+            self.assertEqual(response[-2][0], "metadata")
+            self.assertEqual(response[-1], ("done", {}))
         else:
             self.assertEqual(response["usage"], expected)
 
@@ -314,8 +441,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 ])
                 if streaming:
                     self.assertEqual([event for event, _ in response], [
-                        "tool_start", "tool_end", "tool_start", "tool_end", "answer_delta", "sources",
-                        "visualization", "usage", "done",
+                        "round_start", "tool_start", "tool_end", "round_start", "tool_start", "tool_end", "round_start", "answer_delta", "sources",
+                        "visualization", "usage", "metadata", "done",
                     ])
 
     async def test_missing_and_empty_evidence_produces_unverified_answer(self):
@@ -349,20 +476,6 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(message["tool_call_id"], "call-empty")
                         self.assertIn("keine verwertbaren Treffer", message["content"])
 
-    async def test_no_discovered_tools_produces_unverified_answer(self):
-        self.mcp.list_tools.return_value = []
-        for streaming in (False, True):
-            with self.subTest(streaming=streaming):
-                with self.assertLogs(USAGE_LOGGER, level="INFO") as logs:
-                    response, requests = await self.request_chat(
-                        streaming, lambda _: {"content": UNSUPPORTED_TEXT},
-                    )
-                self.assert_usage(logs.records, streaming, [], (0, 0, 0))
-                self.assert_answer(streaming, response, UNVERIFIED_ANSWER)
-                self.assert_public_usage(streaming, response, 0, 0, 0)
-                self.assertEqual(requests, [])
-                self.mcp.call_tool.assert_not_awaited()
-
     async def test_invalid_tool_call_preserves_error_and_logs_without_stream_usage(self):
         def reply(_):
             return tool_turn(tool_call("", "load_records", {}))
@@ -383,8 +496,10 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 self.assert_usage(logs.records, streaming, [(30, 5, 35, attempts)], (30, 5, 35), outcome="failed")
                 if streaming:
                     self.assertEqual(response, [
+                        ("round_start", {"round": 1}),
                         ("error", {"message": INVALID_TOOL_CALL_MESSAGE}),
-                        ("visualization", {"visualization": {"map": [], "timeline": [], "profile": []}}),
+                        ("visualization", {"visualization": {"map": [], "timeline": [], "network": [], "profile": []}}),
+                        ("metadata", response[-2][1]),
                         ("done", {}),
                     ])
                 else:
@@ -514,8 +629,9 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs(USAGE_LOGGER, level="INFO") as logs, self.assertLogs("backend.agent", level="ERROR"):
             events, _ = await self.request_chat(True, reply)
 
-        self.assertEqual(events[0], ("error", {"message": "Die LLM-Anfrage ist fehlgeschlagen."}))
-        self.assertEqual([event for event, _ in events], ["error", "visualization", "done"])
+        self.assertEqual(events[0], ("round_start", {"round": 1}))
+        self.assertEqual(events[1], ("error", {"message": "Der KI-Dienst ist derzeit nicht verfügbar. Bitte versuche es später erneut."}))
+        self.assertEqual([event for event, _ in events], ["round_start", "error", "visualization", "metadata", "done"])
         self.assert_usage(logs.records, True, [(13, "unknown", "unknown", 1)],
                           (13, "unknown", "unknown"), outcome="failed")
 
@@ -731,8 +847,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     # A rejected draft gets one correction attempt.
                     self.assertEqual(len(requests), 2 if accepted else 3)
                     if streaming:
-                        self.assertEqual([event for event, _ in response[-5:]], [
-                            "answer_delta", "sources", "visualization", "usage", "done",
+                        self.assertEqual([event for event, _ in response[-6:]], [
+                            "answer_delta", "sources", "visualization", "usage", "metadata", "done",
                         ])
 
     async def test_unsupported_citation_is_corrected_before_publishing(self):
@@ -862,30 +978,100 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 response, _ = await self.request_chat(streaming, reply)
                 self.assert_answer(streaming, response, REJECTED_ANSWER)
 
-    async def test_error_result_and_exception_are_not_evidence(self):
-        def reply(messages):
-            if len(messages) == 2:
-                return tool_turn(tool_call("call-error", "load_records", {}))
-            return {"content": UNSUPPORTED_TEXT}
-
-        failures = [
-            CallToolResult(content=[], structured_content={"items": [UNSUPPORTED_TEXT]}, is_error=True),
-            ConnectionError("test transport failure"),
-        ]
+    async def test_recoverable_error_is_corrected_and_traced(self):
         for streaming in (False, True):
-            for failure in failures:
-                with self.subTest(streaming=streaming, failure=type(failure).__name__):
-                    self.mcp.call_tool.side_effect = [failure]
-                    with self.assertLogs("backend.agent", level="ERROR"):
-                        response, requests = await self.request_chat(streaming, reply)
-                    self.assert_answer(streaming, response, UNVERIFIED_ANSWER)
-                    message = requests[-1]["messages"][-1]
-                    self.assertEqual(message["role"], "tool")
-                    self.assertEqual(message["tool_call_id"], "call-error")
-                    self.assertIn("fehlgeschlagen", message["content"])
-                    self.assertNotIn(UNSUPPORTED_TEXT, message["content"])
+            for parameter in ("date_from", "heft"):
+                error = {"error": {"code": "invalid_parameter", "message": "Ungültiger Wert", "parameter": parameter}}
+                def reply(messages):
+                    if len(messages) == 2:
+                        return tool_turn(tool_call("bad", "load_records", {parameter: "bad"}))
+                    if len(messages) == 4:
+                        self.assertEqual(messages[-1]["tool_call_id"], "bad")
+                        self.assertEqual(json.loads(messages[-1]["content"]), error)
+                        return tool_turn(tool_call("fixed", "load_records", {}))
+                    return {"content": "Die Abfrage ergab null Regesten."}
+                self.mcp.call_tool.side_effect = [
+                    CallToolResult(content=[TextContent(type="text", text=json.dumps(error))],
+                                   structured_content=error if parameter == "heft" else None, is_error=True),
+                    CallToolResult(content=[], structured_content={"total": 0}),
+                ]
+                with tempfile.TemporaryDirectory() as tmp, patch.object(settings, "session_log", True), patch.object(settings, "session_log_dir", tmp):
+                    response, requests = await self.request_chat(streaming, reply, session_id="error-test")
+                    entry = json.loads(next(Path(tmp).rglob("*.json")).read_text())["questions"][0]
+                self.assertEqual(len(requests), 3)
+                self.assertEqual([c["id"] for c in entry["tool_calls"]], ["bad", "fixed"])
+                self.assertEqual(entry["tool_calls"][0]["result"], error)
+                self.assertEqual(entry["tool_calls"][0]["status"], "error")
+                self.assert_answer(streaming, response, "Die Abfrage ergab null Regesten.")
+
+    async def test_mcp_discovery_failures_and_empty_registry(self):
+        from backend.agent import MCP_FAILURE_MESSAGE
+        failures = (
+            httpx2.ConnectError("[Errno -2] Name or service not known: private-secret"),
+            ExceptionGroup("transport", [httpx2.ConnectError("private-secret")]),
+            None,  # Successful discovery of an empty registry is a distinct service failure.
+        )
+        for failure in failures:
+            for streaming in (False, True):
+                with self.subTest(failure=type(failure).__name__, streaming=streaming):
+                    self.mcp.list_tools.side_effect = failure
+                    self.mcp.list_tools.return_value = []
+                    with tempfile.TemporaryDirectory() as tmp, patch.object(settings, "session_log", True), \
+                            patch.object(settings, "session_log_dir", tmp), \
+                            patch.object(agent.llm, "complete", new_callable=AsyncMock) as complete, \
+                            patch.object(agent.llm, "stream") as stream, \
+                            self.assertLogs(USAGE_LOGGER, level="INFO") as logs, \
+                            self.assertLogs("backend.agent", level="ERROR") as diagnostics:
+                        response, requests = await self.request_chat(
+                            streaming, lambda _: self.fail("LLM must not be invoked"),
+                            session_id="discovery-test", expected_status=200 if streaming else 503,
+                        )
+                        entry = json.loads(next(Path(tmp).rglob("*.json")).read_text())["questions"][0]
+                    complete.assert_not_awaited()
+                    stream.assert_not_called()
+                    self.assertEqual(requests, [])
+                    self.mcp.call_tool.assert_not_awaited()
+                    self.assert_usage(logs.records, streaming, [], (0, 0, 0), outcome="failed")
+                    self.assertEqual(entry["outcome"], "failed")
+                    self.assertEqual(entry["error"], MCP_FAILURE_MESSAGE)
+                    self.assertIsNone(entry["answer"])
+                    self.assertEqual(entry["usage"]["llm_calls"], 0)
+                    self.assertNotIn("private-secret", json.dumps(response))
+                    self.assertIn("returned no tools" if failure is None else "discovery failed", diagnostics.output[0])
                     if streaming:
-                        self.assertIn(("tool_end", {"id": "call-error", "status": "error"}), response)
+                        self.assertEqual([event for event, _ in response], ["error", "visualization", "metadata", "done"])
+                        self.assertEqual(response[0], ("error", {"message": MCP_FAILURE_MESSAGE}))
+                    else:
+                        self.assertEqual(response, {"detail": MCP_FAILURE_MESSAGE})
+
+    async def test_mcp_infrastructure_failure_stops_and_is_traced(self):
+        from backend.agent import MCP_FAILURE_MESSAGE
+        for streaming in (False, True):
+            for failure in (ConnectionError("private-url-secret"), CallToolResult(content=[], is_error=True,
+                    structured_content={"error": {"code": "db_unavailable", "message": "Datenbank nicht verfügbar", "parameter": None}})):
+                self.mcp.call_tool.side_effect = [failure]
+                def reply(messages):
+                    self.assertEqual(len(messages), 2)
+                    return tool_turn(tool_call("failed", "load_records", {}))
+                with tempfile.TemporaryDirectory() as tmp, patch.object(settings, "session_log", True), patch.object(settings, "session_log_dir", tmp):
+                    response, requests = await self.request_chat(streaming, reply, session_id="infra-test", expected_status=200 if streaming else 503)
+                    entry = json.loads(next(Path(tmp).rglob("*.json")).read_text())["questions"][0]
+                self.assertEqual(len(requests), 1)
+                self.assertEqual(entry["outcome"], "failed")
+                self.assertEqual(entry["tool_calls"][0]["id"], "failed")
+                self.assertEqual(entry["tool_calls"][0]["status"], "error")
+                self.assertNotIn("private-url-secret", json.dumps(entry))
+                if streaming:
+                    tool_end = next(data for event, data in response if event == "tool_end")
+                    self.assertEqual(tool_end["id"], "failed")
+                    self.assertEqual(tool_end["status"], "error")
+                    self.assertEqual(tool_end["summary"], {"error": {"message": MCP_FAILURE_MESSAGE}})
+                    self.assertNotIn("private-url-secret", json.dumps(response))
+                    self.assertIn(("error", {"message": MCP_FAILURE_MESSAGE}), response)
+                    self.assertEqual(response[-2][0], "metadata")
+                    self.assertNotIn("answer_delta", [name for name, _ in response])
+                else:
+                    self.assertEqual(response, {"detail": MCP_FAILURE_MESSAGE})
 
     async def test_error_does_not_skip_other_calls_in_the_round(self):
         answer = "Die Abfrage ergab null Regesten."
@@ -919,6 +1105,14 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     "call-error", "call-count",
                 ])
                 self.assertEqual(json.loads(tool_messages[-1]["content"]), count)
+                if streaming:
+                    self.assertEqual([(event, data) for event, data in response if event == "round_start"], [
+                        ("round_start", {"round": 1}), ("round_start", {"round": 2}),
+                    ])
+                    first_round = response.index(("round_start", {"round": 1}))
+                    second_round = response.index(("round_start", {"round": 2}))
+                    self.assertEqual([data["id"] for event, data in response[first_round:second_round] if event == "tool_start"],
+                                     ["call-error", "call-count"])
 
     async def test_round_limit_terminates_without_a_partial_answer(self):
         def reply(messages):
@@ -944,14 +1138,14 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 if streaming:
                     self.assertNotIn("answer_delta", [event for event, _ in response])
                     self.assertNotIn("usage", [event for event, _ in response])
-                    event, data = response[-3]
+                    event, data = response[-4]
                     self.assertEqual(event, "error")
                     answer = data["message"]
-                    self.assertEqual(response[-2], ("visualization", {"visualization": {"map": [], "timeline": [], "profile": []}}))
+                    self.assertEqual(response[-3], ("visualization", {"visualization": {"map": [], "timeline": [], "network": [], "profile": []}}))
                 else:
                     answer = response["answer"]
                     self.assertEqual(response["sources"], [])
-                    self.assertEqual(response["visualization"], {"map": [], "timeline": [], "profile": []})
+                    self.assertEqual(response["visualization"], {"map": [], "timeline": [], "network": [], "profile": []})
                     self.assert_public_usage(False, response, 5 * calls, calls, calls)
                 self.assertIn("erlaubten Tool-Runden", answer)
                 self.assertIn(UNVERIFIED_ANSWER, answer)
@@ -1112,7 +1306,25 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(streaming=streaming):
                 self.mcp.call_tool.return_value = CallToolResult(content=[], structured_content=result)
                 response, _ = await self.request_chat(streaming, reply)
-                self.assert_answer(streaming, response, answer, visualization={"map": [], "timeline": [result], "profile": []})
+                self.assert_answer(streaming, response, answer, visualization={"map": [], "timeline": [result]})
+
+    async def test_person_network_reaches_json_and_streaming_visualization(self):
+        self.tools.append(Tool(name="person_network", input_schema={"type": "object"}))
+        answer = "Das Netzwerk enthält eine Person."
+
+        def reply(messages):
+            if len(messages) == 2:
+                return tool_turn(tool_call("network", "person_network", {"heft": "4"}))
+            return {"content": answer}
+
+        for streaming in (False, True):
+            with self.subTest(streaming=streaming):
+                # The live MCP response includes both a text block and structured content.
+                self.mcp.call_tool.return_value = CallToolResult(
+                    content=[TextContent(type="text", text=json.dumps(NETWORK))], structured_content=NETWORK,
+                )
+                response, _ = await self.request_chat(streaming, reply)
+                self.assert_answer(streaming, response, answer, visualization={"network": [NETWORK]})
 
     async def test_session_log_records_both_endpoints_in_one_file(self):
         session = "3f2b8c1e-5d6a-4e7f-9a0b-1c2d3e4f5a6b"
@@ -1141,10 +1353,11 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(question["answer"], answer)
             self.assertEqual(question["reasoning"], "Quelle zitieren.")
             self.assertEqual(question["model"], "test-model")
+            self.assertGreaterEqual(question["duration_s"], 0)
             self.assertEqual(question["outcome"], "completed")
             self.assertEqual(question["tool_calls"], [
                 {"name": "load_records", "arguments": {"heft": "4"}, "status": "success",
-                 "result": {"items": [source]}},
+                 "result": {"items": [source]}, "id": "records"},
             ])
             self.assertEqual(question["sources"], [{**source, "cited": True}])
             self.assertEqual(question["usage"]["llm_calls"], 2)

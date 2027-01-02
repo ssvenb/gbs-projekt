@@ -9,4 +9,6 @@ export interface AgentActivity {
   toolName: string;
   description?: string;
   status: AgentActivityStatus;
+  arguments?: Record<string, unknown>;
+  summary?: Record<string, unknown>;
 }

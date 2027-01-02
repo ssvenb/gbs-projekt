@@ -69,7 +69,7 @@ class ExternalTests(unittest.IsolatedAsyncioTestCase):
                 answer = "[RI XIII] H. 4 n. 41 nennt ihn. Externe Quelle: Wikidata: Kanzler."
                 response, requests = await self.ask(streaming, answer, "load_records", "wikidata_profile")
                 self.assertEqual(response["answer"], answer)
-                self.assertEqual(response["visualization"], {"map": [], "timeline": [], "profile": [EXPECTED]})
+                self.assertEqual(response["visualization"], {"map": [], "timeline": [], "network": [], "profile": [EXPECTED]})
                 self.assertIs(response["visualization"]["profile"][0]["source"]["external"], True)
                 self.assertEqual([s["identifier"] for s in response["sources"]], ["[RI XIII] H. 4 n. 41"])
                 self.assertEqual(
@@ -119,10 +119,42 @@ class ExternalTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(len(requests[0]["tools"]), 2)
                     self.assertNotIn("search_wikidata", requests[0]["messages"][0]["content"])
 
-    async def test_no_answer_without_the_regesta_tools(self):
+    async def test_wikidata_failure_does_not_stop_the_answer(self):
+        limited = CallToolResult(content=[], is_error=True, structured_content={"error": {
+            "code": "wikidata_unavailable", "message": "Erneut möglich in 46 s.", "parameter": None,
+        }})
+        for failure, text in ((limited, "46 s"), (ConnectionError("private-url"), "nicht erreichbar")):
+            for streaming in (False, True):
+                with self.subTest(failure=text, streaming=streaming):
+                    self.mcp.call_tool.return_value = CallToolResult(content=[], structured_content=REGEST)
+                    self.wikidata.call_tool.side_effect = [failure]
+                    with self.assertLogs("backend.agent", level="ERROR"):
+                        response, requests = await self.ask(
+                            streaming, "Ein Treffer.", "wikidata_profile", "load_records",
+                        )
+                    self.assertEqual(response["answer"], "Ein Treffer.")
+                    self.assertEqual(len(response["sources"]), 1)
+                    self.assertEqual(response["visualization"]["profile"], [])
+                    result = requests[1]["messages"][3]["content"]
+                    self.assertIn("wikidata_unavailable", result)
+                    self.assertIn(text, result)
+                    self.assertNotIn("private-url", result)
+
+    async def test_zero_count_does_not_hide_the_external_note(self):
+        self.mcp.call_tool.return_value = CallToolResult(
+            content=[], structured_content={"total": 0, "total_regesta": 0, "items": []},
+        )
+        response, _ = await self.ask(False, "Er war Kanzler.", "load_records", "wikidata_profile")
+        self.assertEqual(response["answer"], EXTERNAL_ONLY_NOTE + "Er war Kanzler.")
+        response, _ = await self.ask(False, "Es sind 0 Regesten.", "load_records")
+        self.assertEqual(response["answer"], "Es sind 0 Regesten.")
+
+    async def test_wikidata_alone_does_not_replace_the_regesta_service(self):
         self.mcp.list_tools.return_value = []
-        response, requests = await self.ask(False, "Er war Kanzler.")
-        self.assertEqual((response["answer"], requests), (UNVERIFIED_ANSWER, []))
+        with self.assertLogs("backend.agent", level="ERROR"):
+            _, requests = await self.request_chat(False, lambda _: {"content": "x"}, expected_status=503)
+        self.assertEqual(requests, [])
+        self.wikidata.list_tools.assert_not_awaited()
 
 
 class CollectProfileTests(unittest.TestCase):

@@ -13,8 +13,10 @@ import { SourceView } from './SourceView'
 import { VisualizationPlaceholder } from './VisualizationPlaceholder'
 import { MapView } from './MapView'
 import { TimelineView } from './TimelineView'
+import { ProfileView } from './ProfileView'
+import { NetworkView } from './NetworkView'
 import { lookupTimelineRegesta } from '../../services/timelineApi'
-import type { ItineraryResult, TimelineResult } from '../../types/visualization'
+import type { ExternalProfile, ItineraryResult, NetworkNode, PersonNetworkResult, TimelineResult } from '../../types/visualization'
 
 const views = [
   {
@@ -61,11 +63,21 @@ type VisualizationPanelProps = {
   timelineMessageId?: string
   timelineQuestion?: string
   timelinePending: boolean
+  profileData: ExternalProfile[]
+  profileSources: Source[]
+  selectedPerson: NetworkNode | null
+  networkData: PersonNetworkResult[]
+  networkMessageId?: string
+  networkQuestion?: string
+  networkPending: boolean
+  onSelectPerson: (uuid: string, resultIndex: number) => void
 }
 
 export function VisualizationPanel({
   activeView, onViewChange, sources, sourceMessageId, sourceSelection, mapData, mapMessageId, mapQuestion, mapPending,
   timelineData, timelineMessageId, timelineQuestion, timelinePending,
+  profileData, profileSources,
+  selectedPerson, networkData, networkMessageId, networkQuestion, networkPending, onSelectPerson,
 }: VisualizationPanelProps) {
   const panelId = useId()
   const tabRefs = useRef<Partial<Record<VisualizationView, HTMLButtonElement | null>>>({})
@@ -98,6 +110,7 @@ export function VisualizationPanel({
 
   return (
     <section className="visualization-panel" aria-label="Visualisierungen">
+      <h2 className="visualization-heading">Quellen und Visualisierungen</h2>
       <div className="visualization-tabs" role="tablist" aria-label="Ansichten">
         {views.map((view, index) => (
           <button
@@ -142,6 +155,9 @@ export function VisualizationPanel({
               active={activeView === 'timeline'}
               lookupRegesta={lookupTimelineRegesta}
             />
+          ) : view.id === 'network' ? (
+            <NetworkView key={networkMessageId} data={networkData} question={networkQuestion} pending={networkPending}
+              onSelectPerson={onSelectPerson} />
           ) : view.id === 'sources' && sources.length > 0 ? (
             <SourceView
               key={sourceMessageId}
@@ -149,6 +165,8 @@ export function VisualizationPanel({
               selection={sourceSelection}
               active={activeView === view.id}
             />
+          ) : view.id === 'profile' ? (
+            <ProfileView sources={profileSources} externalProfiles={profileData} selectedPerson={selectedPerson} />
           ) : (
             <VisualizationPlaceholder
               icon={view.icon}

@@ -6,6 +6,8 @@ from mcp.types import CallToolResult, Tool
 
 from backend.config import settings
 
+NETWORK_MAX_SSE_EVENT_SIZE = 2 * 1024 * 1024
+
 
 class MCPClient:
     def __init__(self, server_url: str | None = None):
@@ -26,7 +28,10 @@ class MCPClient:
         name: str,
         arguments: dict[str, Any],
     ) -> CallToolResult:
-        async with streamable_http_client(self.server_url) as (
+        # A full-corpus network with 30 nodes can exceed the SDK's 1 MiB SSE
+        # event limit. Keep the larger bound specific to this tool.
+        transport_options = {"max_sse_event_size": NETWORK_MAX_SSE_EVENT_SIZE} if name == "person_network" else {}
+        async with streamable_http_client(self.server_url, **transport_options) as (
             read,
             write,
         ):

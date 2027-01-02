@@ -86,6 +86,14 @@ export interface TimelineLookupResponse extends Page {
   items: TimelineRegest[];
 }
 
+export interface EntityProfileData {
+  id: string;
+  name: string;
+  description?: string;
+  properties: Record<string, string>;
+  sourceUrl?: string;
+}
+
 export interface ProfileLink {
   qid: string;
   label: string | null;
@@ -97,7 +105,7 @@ export interface ProfilePosition extends ProfileLink {
   end: string | null;
 }
 
-/** Data from Wikidata, not from the Regesta Imperii: always show it with its source (#45). */
+/** External data from PR #165; never a Regesta citation. */
 export interface ExternalProfile {
   source: {
     name: 'Wikidata';
@@ -133,18 +141,42 @@ export interface ExternalProfile {
 }
 
 export interface NetworkNode {
-  id: string;
-  label: string;
+  uuid: string;
+  label: string | null;
+  pagerank: number | null;
+  degree: number | null;
+  community: number | null;
 }
 
 export interface NetworkEdge {
   source: string;
   target: string;
-  label?: string;
+  weight: number;
+  regesta: { identifier: string; exchangeIdentifier: string | null; urn: string | null; url: string | null }[];
+  roles: { source_role: string; source_origin: 'llm' | 'register'; target_role: string;
+    target_origin: 'llm' | 'register'; count: number }[];
+}
+
+export interface PersonNetworkResult {
+  query: {
+    heft: string | null;
+    date_from: string | null;
+    date_to: string | null;
+    entity_uuid: string | null;
+    include_subentries: boolean;
+    roles: string[] | null;
+    min_weight: number;
+    limit: number;
+  };
+  nodes: NetworkNode[];
+  edges: NetworkEdge[];
+  communities: { id: number; size: number; top_members: string[] }[];
+  stats: { persons: number; pairs: number; communities: number };
 }
 
 export interface Visualization {
   map: ItineraryResult[];
   timeline: TimelineResult[];
+  network?: PersonNetworkResult[];
   profile?: ExternalProfile[];
 }

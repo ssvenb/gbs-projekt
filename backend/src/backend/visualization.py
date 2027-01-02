@@ -1,6 +1,6 @@
 import logging
 import re
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, FiniteFloat, NonNegativeInt, ValidationError
 
@@ -85,9 +85,46 @@ class TimelineResult(Page):
     items: list[TimelineBucket]
 
 
+class NetworkNode(BaseModel):
+    uuid: str
+    label: str | None
+    pagerank: FiniteFloat | None = None
+    degree: NonNegativeInt | None = None
+    community: int | None = None
+
+
+class NetworkEdge(BaseModel):
+    source: str
+    target: str
+    weight: NonNegativeInt
+    regesta: list[dict[str, Any]] = Field(default_factory=list)
+    roles: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class NetworkCommunity(BaseModel):
+    id: int
+    size: NonNegativeInt
+    top_members: list[str]
+
+
+class NetworkStats(BaseModel):
+    persons: NonNegativeInt
+    pairs: NonNegativeInt
+    communities: NonNegativeInt
+
+
+class PersonNetworkResult(BaseModel):
+    query: dict[str, Any]
+    nodes: list[NetworkNode]
+    edges: list[NetworkEdge]
+    communities: list[NetworkCommunity]
+    stats: NetworkStats
+
+
 class Visualization(BaseModel):
     map: list[ItineraryResult] = Field(default_factory=list)
     timeline: list[TimelineResult] = Field(default_factory=list)
+    network: list[PersonNetworkResult] = Field(default_factory=list)
     # External data, not from the Regesta Imperii; every entry carries source.external.
     profile: list[ExternalProfile] = Field(default_factory=list)
 
@@ -96,7 +133,7 @@ def collect_visualization(visualization: Visualization, tool_name: str, data: ob
     if tool_name == "wikidata_profile":
         collect_profile(visualization.profile, data)
         return
-    if tool_name not in ("itinerary", "count_regesta"):
+    if tool_name not in ("itinerary", "count_regesta", "person_network"):
         return
 
     # Text-only MCP results may supply one JSON object per content block.
@@ -104,7 +141,11 @@ def collect_visualization(visualization: Visualization, tool_name: str, data: ob
         if not isinstance(payload, dict):
             continue
         try:
-            if tool_name == "itinerary":
+            if tool_name == "person_network":
+                network = PersonNetworkResult.model_validate(payload, strict=True)
+                if network.nodes:
+                    visualization.network.append(network)
+            elif tool_name == "itinerary":
                 itinerary = ItineraryResult.model_validate(payload, strict=True)
                 if itinerary.items or itinerary.without_place:
                     visualization.map.append(itinerary)

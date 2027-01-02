@@ -90,7 +90,7 @@ event: sources
 data: {"sources":[]}
 
 event: visualization
-data: {"visualization":{"map":[],"timeline":[],"profile":[]}}
+data: {"visualization":{"map":[],"timeline":[],"network":[],"profile":[]}}
 
 event: usage
 data: {"input_tokens":null,"output_tokens":null,"llm_calls":1}
@@ -116,7 +116,7 @@ Weitere unterstützte Events:
 
 ### Kartendaten und Zeitreihen
 
-`visualization` hat die Form `{"map": [], "timeline": [], "profile": []}` mit einer Liste von Ergebnissen je Ansicht. Jedes Ergebnis entspricht einer nutzbaren Seite eines erfolgreichen Tool-Aufrufs. Werkzeugreihenfolge, Zeilenreihenfolge, Filter in `query` sowie `total`, `limit`, `offset` und `truncated` bleiben erhalten. Unbrauchbare oder fehlgeschlagene Ergebnisse liefern keine Seite. Bei einer verworfenen Antwort oder vorzeitigem Abbruch bleiben alle Listen leer. `profile` beschreibt der Abschnitt [Externe Angaben](#externe-angaben-aus-wikidata-45).
+`visualization` hat die Form `{"map": [], "timeline": [], "network": [], "profile": []}` mit einer Liste von Ergebnissen je Ansicht. Jedes Ergebnis entspricht einer nutzbaren Seite eines erfolgreichen Tool-Aufrufs. Werkzeugreihenfolge, Zeilenreihenfolge, Filter in `query` sowie `total`, `limit`, `offset` und `truncated` bleiben erhalten. Unbrauchbare oder fehlgeschlagene Ergebnisse liefern keine Seite. Bei einer verworfenen Antwort oder vorzeitigem Abbruch bleiben alle Listen leer. `profile` beschreibt der Abschnitt [Externe Angaben](#externe-angaben-aus-wikidata-45).
 
 | Feld | Inhalt |
 | --- | --- |
@@ -213,7 +213,8 @@ Das Beispiel ist gekürzt; alle Felder stehen in `external.py`.
 
 - **Kennzeichnung:** Ergebnisse ohne `external: true` oder mit Links, die nicht auf Wikidata, Wikipedia oder Wikimedia Commons führen, werden verworfen.
 - **Kein Beleg:** Wikidata-Ergebnisse erscheinen nie in `sources` und belegen keine Signatur.
-- **Nur Wikidata:** Hat eine Antwort außer Wikidata keine Daten, stellt das Backend ihr den Hinweis „Externe Quelle: Diese Antwort stützt sich nur auf Wikidata, nicht auf die Regesta Imperii.“ voran.
+- **Ausfall:** Antwortet Wikidata während einer Anfrage nicht oder sperrt es, bekommt das LLM den Fehler `wikidata_unavailable` und antwortet aus den Regesten weiter. Nur ein Ausfall des Regestendienstes bricht die Anfrage ab.
+- **Nur Wikidata:** Hat eine Antwort außer Wikidata keine Daten (auch: nur Zählungen mit 0 Regesten), stellt das Backend ihr den Hinweis „Externe Quelle: Diese Antwort stützt sich nur auf Wikidata, nicht auf die Regesta Imperii.“ voran.
 - **Gemischte Antworten:** Der Systemprompt verlangt für Wikidata einen eigenen Absatz „Externe Quelle: Wikidata“. Das Backend prüft diesen Absatz nicht.
 
 ### Quellenprüfung
@@ -334,7 +335,7 @@ Beide Chat-Endpunkte wurden mit simulierten Modellantworten gegen den projektspe
 
 **Noch ausstehend:**
 
-- Aufbereitung von Netzwerkdaten und Registerdaten für den Steckbrief
+- Aufbereitung von Registerdaten für den Steckbrief
 - Erweiterte Tests und Absicherung der Agent-Orchestrierung
 - Unterstützung weiterer modellabhängiger Reasoning-Formate
 

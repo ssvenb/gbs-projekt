@@ -576,6 +576,7 @@ async def test_person_network_with_evidence_per_edge():
     data = await call("person_network", heft="4", entity_uuid=weltzli, limit=10)
     assert weltzli in {n["uuid"] for n in data["nodes"]}
     assert data["edges"] and all(1 <= len(e["regesta"]) <= min(3, e["weight"]) for e in data["edges"])
+    assert all(1 <= len(e["roles"]) <= 3 and e["roles"][0]["count"] <= e["weight"] for e in data["edges"])
     edge = data["edges"][0]
     both = [
         {i["identifier"] for i in await all_items("regesta_by_entity", entity_uuid=uuid, heft="4")}

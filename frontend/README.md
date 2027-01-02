@@ -54,7 +54,7 @@ Der bisherige Endpunkt `POST /api/chat` bleibt im Backend verfügbar. Sein typis
 
 Während der lokalen Entwicklung leitet der Vite-Proxy Anfragen mit dem Präfix `/api` an `http://127.0.0.1:8000` weiter.
 
-Beide Chat-Endpunkte erhalten `{ "message": …, "session_id": … }`. Die Sitzungs-ID entsteht einmal pro Seitenaufruf mit `crypto.randomUUID()` (`src/services/chatApi.ts`) und bleibt für alle Fragen gleich, bis die Seite neu geladen wird. Das Backend nutzt sie nur für das Sitzungsprotokoll (`SESSION_LOG`, siehe [Backend](../backend/README.md#sitzungsprotokoll), #116); ohne eingeschaltetes Protokoll wird sie nicht gespeichert.
+Beide Chat-Endpunkte erhalten `{ "message": …, "session_id": … }`. Jeder Chat erhält eine eigene Sitzungs-ID mit `crypto.randomUUID()`; sie bleibt für alle Fragen und nach dem Wiederherstellen aus Local Storage gleich. Das Backend nutzt sie nur für das Sitzungsprotokoll (`SESSION_LOG`, siehe [Backend](../backend/README.md#sitzungsprotokoll), #116); ohne eingeschaltetes Protokoll wird sie nicht gespeichert.
 
 Unterstützte SSE-Events:
 
@@ -78,7 +78,7 @@ Das `usage`-Event enthält direkt `{ "input_tokens": 25461, "output_tokens": 146
 
 Beim `visualization`-Event ordnet das Frontend `map` und `timeline` der zugehörigen Assistentennachricht zu. Beide Listen stehen im selben Format in der JSON-Antwort. Jedes Werkzeugergebnis enthält seine eigenen Filter und Angaben zur Paginierung.
 
-`profile` enthält Steckbriefe aus Wikidata (#45). Jeder Eintrag trägt `source.external: true` und darf nur mit dieser Herkunft angezeigt werden. Der Reiter **Steckbrief** stellt sie noch nicht dar (#49).
+`profile` enthält Steckbriefe aus Wikidata (#45). Jeder Eintrag trägt `source.external: true` und darf nur mit dieser Herkunft angezeigt werden. Der Reiter **Steckbrief** zeigt sie getrennt von den Daten aus dem RI-Graphen (#49).
 
 ### Karte der Ausstellungsorte
 
@@ -87,7 +87,7 @@ Beim `visualization`-Event ordnet das Frontend `map` und `timeline` der zugehör
 - Ein Klick auf einen Kreis zeigt Ort, Regestenzahl, Zahl der Regesten mit erschlossenem Ausstellungsort und vorhandene Datumsgrenzen. Beim Wechsel der Ergebnisseite richtet sich der Ausschnitt an ihren Koordinaten aus.
 - **Regesten ohne Ausstellungsort** sind die Gesamtzahl `without_place` für die Abfrage. **Ausstellungsorte ohne verfügbare Koordinaten** werden mit ihren Regestenzahlen für die aktuelle Seite aufgelistet. Diese Ortszeilen bleiben als Lücken sichtbar.
 - Bei mehreren Ergebnissen wählt man eine Seite mit ihren eigenen Heft- und Datumsfiltern aus. Teilseiten zeigen den Bereich der Ortszeilen und die Gesamtzahl. Weitere Seiten müssen bereits in der Antwort vorliegen. Die Karte führt keine zusätzlichen Tool-Aufrufe aus.
-- Die Karte braucht vorhandene `itinerary`-Ergebnisse und für den Kartenhintergrund Zugriff auf OpenStreetMap. `itinerary` liefert Ortsaggregate. Einzelregesten und ihre Links stehen in der Quellenliste der Antwort.
+- Die Karte braucht vorhandene `itinerary`-Ergebnisse und für den Kartenhintergrund Zugriff auf OpenStreetMap. `itinerary` liefert Ortsaggregate. Einzelregesten und ihre Links stehen in der rechten Quellenansicht.
 
 ### Zeitleiste der Regesten
 
@@ -122,17 +122,19 @@ npm run build
 
 ## Oberfläche
 
-Auf breiten Bildschirmen steht der Chat links und der Ansichtenbereich rechts. Der Nachrichtenverlauf und die aktive Ansicht lassen sich unabhängig voneinander scrollen. Auf schmalen Bildschirmen stehen die Ansichten unter dem Chat und sind über die Seite erreichbar.
+Links steht der ein- und ausklappbare Chatverlauf, in der Mitte die Unterhaltung und rechts der Bereich **Quellen und Visualisierungen**. Die Trennlinie zwischen Chat und rechter Ansicht lässt sich mit der Maus ziehen oder mit den Pfeiltasten verschieben. Chat und aktive Ansicht lassen sich unabhängig voneinander scrollen. Auf schmalen Bildschirmen stehen Chat und Ansichten untereinander; der Trenner entfällt. Lange Texte brechen innerhalb ihrer Karten um.
 
-Der Ansichtenbereich startet mit **Karte**. Über die Reiter **Zeitleiste**, **Personennetzwerk**, **Steckbrief** und **Quellenansicht** lässt sich die Ansicht wechseln. Die Reiter sind auch mit der Tastatur bedienbar.
+Der Ansichtenbereich startet mit **Karte**. Über die Reiter **Zeitleiste**, **Personennetzwerk**, **Steckbrief** und **Quellenansicht** lässt sich die Ansicht wechseln. Die Reiter sind auch mit der Tastatur bedienbar. Nutzerfragen erscheinen als blaue Nachrichten, KI-Antworten als helle Karten. Laufende und fehlgeschlagene Antworten sind am Rand gekennzeichnet. Die kompakte **Agent-Aktivität** steht vor dem Antworttext und zeigt die Anzahl der Schritte; nach Abschluss ist sie standardmäßig eingeklappt. Eine manuelle Auf- oder Zuklappwahl bleibt während des Streamings erhalten. Der diskrete Hinweis zur **KI-Transparenz** steht direkt unter dem Chatkopf.
 
-Der Chat zeigt Antworten als Markdown und führt die **Quellenliste** direkt unter der jeweiligen Antwort. Ein Klick auf eine Signatur öffnet die **Quellenansicht** mit den Quellen dieser Antwort und springt zum ausgewählten Regest. Die Ansicht zeigt die vom MCP-Server gelieferten Datums- und Ortsangaben, Regestentexte und weiteren Metadaten. Zitierte und zusätzlich abgerufene Regesten sind gekennzeichnet. Die Pfeile in der Quellenliste öffnen vorhandene Links zu den Originaleinträgen.
+Der Chat zeigt Antworten als Markdown ohne Quellenliste unter der Nachricht. Ein Klick auf eine zitierte Signatur öffnet die **Quellenansicht** mit allen Quellen dieser Antwort und springt zum ausgewählten Regest. Die Ansicht zeigt die vom MCP-Server gelieferten Datums- und Ortsangaben, Regestentexte und weiteren Metadaten. Zitierte und zusätzlich abgerufene Regesten sind gekennzeichnet; vorhandene Links öffnen die Originaleinträge.
+
+Das in Issue #55 erwähnte ursprüngliche UI-Mockup liegt nicht im Repository. `docs/bilder/` enthält ein Architekturdiagramm, aber keinen Oberflächenentwurf. Eine Übereinstimmung mit dem Original-Mockup ist daher nicht verifiziert.
 
 ### Token-Verbrauch anzeigen
 
 Im Chatkopf öffnet **Einstellungen** die Option **Token-Verbrauch anzeigen**. Sie ist standardmäßig ausgeschaltet. Die Beschreibung lautet: „Zeigt den Token-Verbrauch und die Anzahl der LLM-Aufrufe unter jeder Antwort an.“
 
-Bei eingeschalteter Option steht eine kleine, zurückhaltende Textzeile am Ende jeder erfolgreich abgeschlossenen Assistentenantwort, nach der Quellenliste und vorhandenen Aktionen **Karte anzeigen** bzw. **Zeitleiste anzeigen**. Sie kann auf schmalen Bildschirmen umbrechen. Formatbeispiel:
+Bei eingeschalteter Option steht eine kleine, zurückhaltende Textzeile am Ende jeder erfolgreich abgeschlossenen Assistentenantwort, nach vorhandenen Aktionen **Karte anzeigen** bzw. **Zeitleiste anzeigen**. Sie kann auf schmalen Bildschirmen umbrechen. Formatbeispiel:
 
 ```text
 25.461 Input-Tokens · 1.464 Output-Tokens · 3 LLM-Aufrufe
@@ -143,7 +145,7 @@ Bei eingeschalteter Option steht eine kleine, zurückhaltende Textzeile am Ende 
 - **LLM-Aufrufe** zählt logische Modellaufrufe einschließlich Tool-Runden. Es zählt weder einzelne SSE-Chunks noch MCP-Werkzeuge oder HTTP-Wiederholungen. Bei einem Aufruf lautet die Beschriftung **1 LLM-Aufruf**.
 - **Unbekannt** bedeutet, dass für die betreffende Token-Summe keine vollständigen Anbieterangaben vorliegen. Eingabe und Ausgabe werden unabhängig bewertet. Eine gemeldete **0** bleibt sichtbar und ist ein bekannter Wert. Es findet keine Schätzung statt.
 
-Die Auswahl wird unter `regesta-chatbot.show-token-usage` in `localStorage` gespeichert und beim Neuladen wiederhergestellt. Nur der gespeicherte Wert `true` schaltet die Anzeige ein; fehlende oder ungültige Werte lassen sie ausgeschaltet. Ist der Speicher nicht verfügbar, bleibt die Auswahl für die laufende Seite nutzbar. Es gibt keine Speicherung des Chatverlaufs über Seitenneuladungen hinweg.
+Die Auswahl wird unter `regesta-chatbot.show-token-usage` in `localStorage` gespeichert und beim Neuladen wiederhergestellt. Nur der gespeicherte Wert `true` schaltet die Anzeige ein; fehlende oder ungültige Werte lassen sie ausgeschaltet. Ist der Speicher nicht verfügbar, bleibt die Auswahl für die laufende Seite nutzbar. Die getrennte Speicherung des Chatverlaufs ist unten beschrieben.
 
 Umschalten wirkt sofort auf bereits abgeschlossene Antworten. Die Metadaten bleiben auch bei ausgeschalteter Anzeige an ihrer Nachricht gespeichert. Der Schalter sendet keine Anfrage und wird nicht an das Backend übertragen; dessen Token-Erfassung und Protokollierung laufen unabhängig davon weiter.
 
@@ -203,11 +205,10 @@ Bereits umgesetzt:
 
 **Vorbereitet, aber noch nicht vollständig integriert:**
 
-- Steckbrief-Daten aus Wikidata kommen an, Datenstrukturen für das Personennetzwerk
+- Registerdaten im Steckbrief (bisher Regesten der Antwort und Kennzahlen der im Netzwerk gewählten Person)
 
 **Noch ausstehend:**
 
-- Visualisierung von Personennetzwerk und Steckbrief
 - Erweiterte Quellenvalidierung und Visualisierungslogik
 - Automatisches Scrollen nur, wenn die Ansicht unten ist (#120)
 - Anzeige von Rechtsakten und Rollen aus der LLM-Ergänzung (#43, #47)
@@ -229,3 +230,88 @@ Für die Steckbrief- und Quellenansicht werden React und CSS ohne zusätzliche V
 Die einzelnen Visualisierungen werden als eigenständige React-Komponenten implementiert. Die zugrunde liegenden Datenmodelle bleiben unabhängig von den verwendeten Bibliotheken. Dadurch können einzelne Bibliotheken bei Bedarf ausgetauscht werden, ohne die Backend-Schnittstellen oder die übrige Anwendungsstruktur grundlegend verändern zu müssen.
 
 Leaflet und React Leaflet sind für die Karte integriert, Recharts für die Zeitleiste. Cytoscape.js ist für das Personennetzwerk vorgesehen.
+
+### Chat-Sitzungen (Issue #143, Stage 1 bis 3)
+
+„Neuer Chat“ legt eine Unterhaltung mit eigenen IDs, Zeitstempeln und Nachrichten an.
+Der vorläufige Titel stammt aus der ersten Frage. Nach der ersten erfolgreich abgeschlossenen Antwort wird daraus deterministisch ein kurzer Titel erzeugt (maximal 60 Zeichen, ohne weiteren LLM-Aufruf). Fehlgeschlagene Anfragen behalten den vorläufigen Titel. Die `session_id` bleibt für alle Requests dieser
+Unterhaltung gleich; unterschiedliche Chats verwenden unterschiedliche IDs.
+Chats und die aktive Chat-ID werden als versionierter Snapshot unter
+`regesta-chatbot.chats.v1` im Local Storage des Browsers gespeichert. Das ist unabhängig
+vom optionalen Backend-Protokoll `SESSION_LOG`: Lokales Löschen entfernt keine Backend-Logs.
+IDs, Titel, Zeitstempel und vollständige Nachrichten einschließlich Quellen, Zitatmarkierungen,
+Visualisierungen, Reasoning, Aktivitäten, Token-Verbrauch und Fehlerstatus bleiben erhalten.
+
+Während Streams laufen, wird höchstens einmal pro Sekunde ein Zwischenstand serialisiert.
+Erstellung, Auswahl, Umbenennen, Löschen und Statuswechsel einer Anfrage lösen zusätzlich eine Speicherung
+im nächsten Event-Loop-Durchlauf aus. `pagehide` und das Aushängen der App speichern noch offene
+Änderungen. Bei einem abrupten Browserabbruch kann der letzte Zwischenstand fehlen.
+Nach dem Neuladen werden laufende Antworten als fehlgeschlagen und laufende Aktivitäten als
+fehlerhaft markiert; eine deutsche Meldung kennzeichnet die unterbrochene Anfrage.
+
+Die Wiederherstellung prüft Version, IDs und verschachtelte Datenstrukturen. Ungültige oder
+unbekannte Formate werden nicht geladen und nicht überschrieben; die App startet mit einem
+neuen Chat im Speicher und zeigt einen Hinweis. Bei blockiertem oder vollem Local Storage
+erscheint ebenfalls ein nicht blockierender Hinweis. Weitere Schreibversuche werden bis zum
+Neuladen ausgesetzt. Die Token-Anzeigeeinstellung behält ihren separaten Speicherschlüssel.
+
+Streams laufen beim Wechsel im Hintergrund weiter. Jeder Request bindet seine Updates
+an die ursprüngliche Chat-ID und Assistant-Nachrichten-ID, einschließlich Fehlern und
+Abschluss. Pro Chat läuft höchstens ein Request; andere Chats bleiben benutzbar.
+Quellen, Visualisierungen, Tool-Aktivitäten und Token-Verbrauch bleiben Teil der jeweiligen
+Nachricht. Beim Wechsel wird die Detailauswahl zurückgesetzt; der Eingabeentwurf wird verworfen.
+Das Drei-Punkte-Menü jeder Chatzeile enthält „Umbenennen“, „JSON exportieren“ und „Löschen“. Es lässt sich mit Pfeiltasten bedienen und mit Escape schließen, ohne den aktiven Chat zu wechseln.
+„Löschen“ öffnet einen Bestätigungsdialog mit dem Chatnamen und dem Hinweis, dass die Aktion nicht rückgängig gemacht werden kann. Der Fokus liegt zunächst auf „Abbrechen“; ein Klick auf den Hintergrund löscht nichts. Beim Löschen des aktiven Chats wird ein vorhandener
+Chat gewählt oder ein neuer leerer Chat angelegt. Bereits gestartete Requests können noch
+enden; ihre Updates können gelöschte Chats nicht wiederherstellen.
+„Umbenennen“ öffnet einen modalen Dialog mit beschriftetem, vorausgefülltem Eingabefeld. Enter speichert, Escape oder „Abbrechen“
+verwirft die Eingabe. Beim Schließen kehrt der Fokus zum auslösenden Menütaster zurück; nach dem Löschen zum aktiven Chat. Leere Titel sind ungültig; Leerraum wird normalisiert. Manuelle Titel
+werden sofort angezeigt und gespeichert und niemals automatisch überschrieben. Ältere
+Snapshots ohne Titelherkunft bleiben lesbar.
+
+„JSON exportieren“ lädt genau den gewählten Chat mit allen Nachrichten und deren Metadaten
+als UTF-8-JSON herunter, auch wenn gerade ein anderer Chat angezeigt wird. Die Datei enthält
+`version: 1` und `chat`, einschließlich `session_id`, Zeitstempeln, Quellen/Zitatmarkierungen,
+Karte/Zeitleiste, Reasoning, Aktivitäten, Token-Verbrauch und Abschlussstatus. Ein laufender
+Chat wird als momentaner Zwischenstand exportiert. Modellmetadaten stehen dem aktuellen
+Frontend-Vertrag nicht zur Verfügung und werden nicht erfunden. Nur bekannte Frontend-Felder
+werden exportiert, keine Umgebungsvariablen oder Backend-Diagnostik. Texte der Unterhaltung
+bleiben unverändert. Der Dateiname verwendet die Chat-ID statt des frei gewählten Titels.
+Local Storage und Backend-`SESSION_LOG` werden durch den Export nicht verändert.
+
+Eine Synchronisierung zwischen
+mehreren geöffneten Browser-Tabs ist nicht implementiert; der letzte Schreibvorgang gewinnt.
+
+### Modell und Anfragedauer
+
+Der Chatkopf zeigt das aktuell konfigurierte Modell über `GET /api/model`. Der Endpunkt
+liefert ausschließlich die Modell-ID; bei Nichterreichbarkeit erscheint „nicht verfügbar“.
+Die Anzeige ist informativ und ändert kein Modell. Jede Assistentenantwort speichert ihr
+tatsächlich verwendetes Modell weiterhin in Chat-Daten und JSON-Export. Unter der Antwort
+erscheint die gesamte serverseitig gemessene Anfragedauer in Sekunden. Ist die Einstellung
+„Token-Verbrauch anzeigen“ aktiv, stehen Dauer und Token-Zahlen in derselben dezent
+formatierten Zeile. Bei fehlender Dauer erscheint kein geschätzter Wert.
+
+### Tool-Aufrufe prüfen
+
+Unter „Agent-Aktivität“ bleibt jeder MCP-Aufruf anhand seiner Tool-Call-ID
+als eigene aufklappbare Aktivität sichtbar. Die Details zeigen die für die Oberfläche
+freigegebenen Argumente und einen kompakten Ergebnisüberblick. Gleiche Tool-Namen mit
+gleichen normalisierten Argumenten werden ab dem zweiten Aufruf als „Wiederholt“ markiert;
+unterschiedliche Argumente bleiben eigenständige Aufrufe. Ältere gespeicherte Aktivitäten
+ohne Details zeigen „Nicht verfügbar“. Der Backend-Session-Trace behält weiterhin den
+vollständigen Tool-Inhalt; SSE sendet nur begrenzte Zusammenfassungen.
+
+### Chronologische Agent-Schritte und Antworten kopieren
+
+Der Stream sendet vor jeder LLM-Runde `round_start` mit einer fortlaufenden Rundennummer.
+Reasoning-Fragmente und Tool-Aufrufe werden in Empfangsreihenfolge dieser Runde
+zugeordnet. Ein Schritt ohne Reasoning zeigt seine Tool-Aufrufe trotzdem. Nach Abschluss
+oder Fehler klappen die Schritte ein; während des Streams bleibt der aktuelle Schritt
+offen. Die Details jedes Tools bleiben separat aufklappbar. Ältere Chats ohne `steps`
+verwenden ihre bisherigen Reasoning- und Tool-Felder als einen Schritt.
+
+Die Einstellung „Gedankengang und Tool-Aufrufe anzeigen“ steuert nur die Anzeige und wird
+getrennt von der Token-Einstellung im Local Storage gespeichert. „Antwort kopieren“ kopiert
+den sichtbaren Antworttext und zitierte Quellen als `Signatur (URL)`, soweit der Link
+vorhanden ist. Reasoning, Tool-Daten, Dauer und Token-Zahlen werden nicht kopiert.

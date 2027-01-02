@@ -59,3 +59,5 @@ class ChatResponse(BaseModel):
     sources: list[Source]
     visualization: Visualization = Field(default_factory=Visualization)
     usage: ChatTokenUsage
+    model: str | None = None
+    duration_seconds: float | None = None

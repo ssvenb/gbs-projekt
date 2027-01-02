@@ -20,7 +20,7 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
 | #22 Schnittstelle MCP ↔ Backend | Abschnitte 2–3 |
 | #24 Regeln gegen die Fallstricke | Abschnitt 4 |
 | #12 Read-only-Benutzer, Sicherheit | MCP-054–MCP-058 |
-| #43 `legal_acts` und `person_network` | MCP-064–MCP-067 |
+| #43 `legal_acts` und `person_network` | MCP-064–MCP-067, MCP-072–MCP-073 |
 | #44 Wikidata-MCP-Server | MCP-068–MCP-071 |
 | Transparenz-Trace (Vorgabe vom 11.12.) | MCP-005–MCP-007 |
 
@@ -253,10 +253,27 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
   mit `degree` und `community` (Louvain), die Kanten zwischen ihnen mit der Zahl gemeinsamer
   Regesten (`weight`), die Communities mit Größe und wichtigsten Mitgliedern und Kennzahlen des
   ganzen Netzes (`stats`). Abgelehnte Rollen zählen nicht (MCP-032). Eine unbekannte `entity_uuid`
-  ergibt ein leeres Netz.
+  oder ein Filter, der nichts übrig lässt (MCP-073), ergibt ein leeres Netz.
 - **MCP-067** Jede Kante von `person_network` muss bis zu drei gemeinsame Regesten mit den Feldern
   aus MCP-008 (`identifier`, `url`) als Beleg nennen, früheste zuerst. Gleiche Aufrufe beantwortet
-  der Server aus dem Speicher (die letzten 16 Netze).
+  der Server aus dem Speicher (die letzten 16 Netze); die Reihenfolge in `roles` spielt dabei keine
+  Rolle.
+- **MCP-072** Jede Kante von `person_network` muss im Feld `roles` ihre bis zu drei häufigsten
+  Rollenpaare nennen: `source_role` und `target_role` (Rolle der Person `source` bzw. `target`),
+  `source_origin` und `target_origin` (Herkunft der Rolle, `llm` oder `register`) und `count`, die Zahl
+  der gemeinsamen Regesten mit diesem Paar. Je Person und Regest gelten die Rollen der
+  LLM-Ergänzung, nur ohne solche die des Registers. Paare mit gleichen Rollen, aber anderer Herkunft
+  zählen getrennt. Jedes Paar zählt je Regest höchstens einmal; hat eine Person in einem Regest
+  mehrere Rollen, zählt es für mehrere Paare, die Summe der `count` kann also größer als `weight`
+  sein. Sortiert ist nach `count` absteigend, bei Gleichstand alphabetisch nach `source_role`,
+  `source_origin`, `target_role`, `target_origin`. *Ergänzt 24.12.2026, #43, für #48.*
+- **MCP-073** `person_network` muss zwei optionale Filter anbieten, die ohne Angabe nichts ändern und
+  in `query` stehen. Mit `roles` (nicht leere Liste; Werte wie `role` der anderen Tools, dazu
+  `chancery`) zählen nur Annotationen mit einer dieser Rollen, für Gewicht, Kennzahlen, Rollenpaare
+  und Belege; der Filter gilt vor dem Vorrang der LLM-Rollen (MCP-072). `entity_uuid` wählt die
+  Regesten weiter in jeder Rolle aus. Mit `min_weight` (ganze Zahl ab 1, Standard 1) fallen Paare mit
+  weniger gemeinsamen Regesten weg, bevor PageRank, `degree`, Louvain und `stats` berechnet werden.
+  *Ergänzt 24.12.2026, #43, für #48.*
 
 ### Für alle Tools
 
@@ -265,7 +282,7 @@ Anforderung entfällt. „Muss“ ist verbindlich. „Heft 4“ steht für RI XI
   mit Parametern enthalten, eingeleitet mit „Beispiel:“: damit auch kleine Modelle das richtige
   Tool wählen.
 - **MCP-053** Das JSON-Schema jedes Tools muss für jeden Parameter eine Beschreibung enthalten und
-  für Parameter mit fester Werteliste (`heft`, `type`, `role`, `source`, `group_by`) diese Liste
+  für Parameter mit fester Werteliste (`heft`, `type`, `role`, `roles`, `source`, `group_by`) diese Liste
   als `enum`.
 
 ## 5a. Wikidata-MCP-Server (#44)
@@ -344,5 +361,5 @@ Diese Tools sind als Schema vorgemerkt und werden erst in W4 als Anforderungen a
 
 | Tool | Parameter | Zweck |
 |---|---|---|
-| `legal_acts`, `person_network` | – | in W4 umgesetzt, siehe MCP-064 bis MCP-067 (#43) |
+| `legal_acts`, `person_network` | – | in W4 umgesetzt, siehe MCP-064 bis MCP-067, MCP-072 und MCP-073 (#43) |
 | Wikidata-MCP-Server | – | in W4 umgesetzt, siehe MCP-068 bis MCP-071 (#44) |

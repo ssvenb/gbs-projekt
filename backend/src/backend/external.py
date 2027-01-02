@@ -3,6 +3,7 @@
 Sie sind kein Beleg für Regesten und erscheinen nie in den Quellen einer Antwort.
 """
 
+import json
 import logging
 from typing import Literal
 
@@ -17,6 +18,10 @@ EXTERNAL_ONLY_NOTE = (
     "**Externe Quelle:** Diese Antwort stützt sich nur auf Wikidata, nicht auf die Regesta Imperii.\n\n"
 )
 
+EXTERNAL_FAILURE = json.dumps({"error": {
+    "code": "wikidata_unavailable", "message": "Wikidata ist gerade nicht erreichbar.", "parameter": None,
+}}, ensure_ascii=False)
+
 WIKIDATA_PROMPT = """
 Externe Quelle Wikidata:
 - search_wikidata und wikidata_profile liefern Angaben aus Wikidata, nicht aus den Regesta Imperii.
@@ -29,7 +34,8 @@ Externe Quelle Wikidata:
 - Schreibe Angaben aus Wikidata in einen eigenen Absatz, der mit „Externe Quelle: Wikidata“ beginnt, und
   nenne den Link url aus dem Steckbrief. Vermische sie nicht mit Aussagen aus Regesten und belege sie nicht
   mit einer Regestensignatur.
-- Schlägt ein Aufruf fehl, wiederhole ihn nicht. Sage, dass Wikidata gerade nicht erreichbar ist.
+- Schlägt ein Aufruf fehl, wiederhole ihn nicht. Beantworte die Frage aus den
+  Regesten und sage, dass Wikidata gerade nicht erreichbar ist.
 """
 
 _ITEM_URL = r"^https://www\.wikidata\.org/wiki/Q[0-9]+$"

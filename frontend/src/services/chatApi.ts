@@ -2,15 +2,15 @@ import type { StreamEvent } from '../types/stream'
 import type { Source } from '../types/source'
 import type { Visualization } from '../types/visualization'
 import type { TokenUsage } from '../types/chat'
-
-// One id per page load, so the backend can log all questions of a session together (#116).
-export const sessionId = crypto.randomUUID()
+import { ChatRequestError } from './chatErrors'
 
 export type ChatResponse = {
     answer: string
     sources: Source[]
     visualization: Visualization
     usage?: TokenUsage
+    model?: string
+    duration_seconds?: number
 }
 
 function isTokenCount(value: unknown): value is number {
@@ -39,7 +39,8 @@ function parseTokenUsage(payload: string): TokenUsage | undefined {
 }
 
 export async function sendChatMessage(
-    message: string
+    message: string,
+    sessionId: string
 ): Promise<ChatResponse> {
     const response = await fetch('/api/chat', {
         method: 'POST',
@@ -50,7 +51,7 @@ export async function sendChatMessage(
     })
 
     if (!response.ok) {
-        throw new Error(`Chat API request failed with status ${response.status}`)
+        throw new Error('Der KI-Dienst ist derzeit nicht verfügbar. Bitte versuche es später erneut.')
     }
 
     return await response.json() as ChatResponse
@@ -58,21 +59,28 @@ export async function sendChatMessage(
 
 export async function streamChatMessage(
     message: string,
+    sessionId: string,
     onEvent: (event: StreamEvent) => void,
     signal?: AbortSignal
 ): Promise<void> {
-    const response = await fetch('/api/chat/stream', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'text/event-stream'
-        },
-        body: JSON.stringify({ message, session_id: sessionId }),
-        signal,
-    })
+    let response: Response
+    try {
+        response = await fetch('/api/chat/stream', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'text/event-stream'
+            },
+            body: JSON.stringify({ message, session_id: sessionId }),
+            signal,
+        })
+    } catch (error) {
+        if (error instanceof TypeError) throw new ChatRequestError('network', undefined, error)
+        throw error
+    }
 
     if (!response.ok) {
-        throw new Error(`Streaming request failed with status ${response.status}`)
+        throw new ChatRequestError('http', response.status)
     }
 
     if(!response.body) {
@@ -107,7 +115,30 @@ export async function streamChatMessage(
             return
         }
 
-        const data = JSON.parse(payload)
+        let data: unknown
+        try { data = JSON.parse(payload) } catch {
+            if (eventName === 'metadata') return
+            throw new Error('Invalid SSE payload')
+        }
+        if (eventName === 'metadata') {
+            if (data === null || typeof data !== 'object' ||
+                !('model' in data) || typeof data.model !== 'string' || !data.model.trim() ||
+                !('duration_seconds' in data) || typeof data.duration_seconds !== 'number' ||
+                !Number.isFinite(data.duration_seconds) || data.duration_seconds < 0) return
+            onEvent({ event: 'metadata', data: { model: data.model, duration_seconds: data.duration_seconds } })
+            return
+        }
+        if (eventName === 'tool_start' || eventName === 'tool_end') {
+            if (data === null || typeof data !== 'object' ||
+                !('id' in data) || typeof data.id !== 'string') return
+            if (eventName === 'tool_start' && (!('name' in data) || typeof data.name !== 'string')) return
+            if (eventName === 'tool_end' && (!('status' in data) || !['success', 'error'].includes(String(data.status)))) return
+            const field = eventName === 'tool_start' ? 'arguments' : 'summary'
+            const toolData = data as Record<string, unknown>
+            if (field in toolData && (toolData[field] === null || typeof toolData[field] !== 'object' || Array.isArray(toolData[field]))) {
+                delete toolData[field]
+            }
+        }
 
         const event = {
             event: eventName,

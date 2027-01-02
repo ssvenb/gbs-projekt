@@ -11,9 +11,9 @@ Weiterführend:
 
 ## 1. Lokale Umgebung
 
-**Ganzer Stack mit Docker:** `backend/.env` aus `backend/.env.example` anlegen (`LLM_API_KEY` eintragen), dann im Repo-Root `docker compose up -d --build`. Compose startet Neo4j, importiert beim ersten Start die RI-Daten und die LLM-Ergänzung (`setup`) und startet danach MCP-Server (http://localhost:8001/mcp/), Wikidata-MCP-Server (http://localhost:8002/mcp/), Backend (http://localhost:8000) und Frontend (http://localhost:5173). Neo4j-Browser: http://localhost:7474 (`neo4j` / `password`).
+**Ganzer Stack mit Docker:** Die [Installationsanleitung im README](README.md#installation-mit-docker-compose) beschreibt Voraussetzungen, `.env` für Neo4j/MCP, `backend/.env` für das LLM, Erstimport, Prüfung und Fehlersuche. Compose startet Neo4j, importiert beim ersten Start die RI-Daten und die LLM-Ergänzung (`setup`) und startet danach MCP-Server (http://localhost:8001/mcp/), Wikidata-MCP-Server (http://localhost:8002/mcp/), Backend (http://localhost:8000) und Frontend (http://localhost:5173). Neo4j-Browser: http://localhost:7474 (`neo4j` / Passwort aus `.env`).
 
-**Erster Start mit Dump (#51):** Ist in `docker-compose.yml` ein Dump eingetragen (`DUMP_URL`, `DUMP_SHA256` beim Dienst `fetch-dump`), lädt der erste Start statt des Imports den Dump der geprüften Instanz: RI-alles, LLM-Ergänzung und Korrekturen. Der Download ist 1,45 GB groß. `fetch-dump` prüft die SHA-256, `restore` lädt den Dump mit `neo4j-admin` in den leeren Ordner `db/neo4j-data`, und danach überspringt `setup` den Import. Gemessen unter Windows mit dem Repo auf `C:\`: Download und Prüfung gut 3 Minuten, Laden 16 Minuten, Neo4j danach in knapp 2 Minuten bereit. Ohne Netz, ohne eingetragenen Dump oder bei falscher Prüfsumme läuft der Import wie bisher. Ablauf und neuen Dump veröffentlichen: [db/README.md, Abschnitt „Dump“](db/README.md#dump-51).
+**Erster Start mit Dump (#51):** Ist in `docker-compose.yml` ein Dump eingetragen (`DUMP_URL`, `DUMP_SHA256` beim Dienst `fetch-dump`), lädt der erste Start statt des Imports den Dump der geprüften Instanz: RI-alles, LLM-Ergänzung und Korrekturen. Der Download ist 1,45 GB groß. `fetch-dump` prüft die SHA-256, `restore` lädt den Dump mit `neo4j-admin` in den leeren Ordner `db/neo4j-data`, und danach überspringt `setup` den Import. Gemessen unter Windows mit dem Repo auf `C:\`: Download und Prüfung gut 3 Minuten, Laden 16 Minuten, Neo4j danach in knapp 2 Minuten bereit. Ohne verfügbaren Dump oder bei falscher Prüfsumme versucht `setup` den CSV-Import; für eine neue Installation müssen dann CSV und Importskript erreichbar sein. Ablauf und neuen Dump veröffentlichen: [db/README.md, Abschnitt „Dump“](db/README.md#dump-51).
 
 Der erste Import ohne Dump dauert gut 35 Minuten (unter Windows siehe Hinweis unten). `RI_alles.csv` lädt `fetch-script` vorab und geprüft, die übrigen Quellen (Register, Orte) lädt das Importskript live von gitlab.rlp.net.
 
@@ -47,24 +47,22 @@ Läuft der entsprechende Container schon, vorher stoppen (z. B. `docker compose 
   - Die Regeln ändern nur noch nicht korrigierte Annotationen, der Import der nachgeprüften Zahler nutzt `MERGE`. Bricht der Schritt ab, setzt der nächste Start ihn fort.
   - Eine neue Korrekturversion nimmt beim nächsten Start die alte zurück (`status_llm`, `year_ref_llm`) und wendet die neue an.
 - **Ausstellungsorte (#25):** Als vierten Schritt berichtigt `setup` bei jedem Start die Koordinaten der Ausstellungsorte in RI XIII ([fix-places.sh](db/import/fix-places.sh), [fix-places.cyp](db/import/fix-places.cyp)). Neue Orte kommen in die Tabelle der `.cyp`-Datei. Test: `bash db/import/test_fix_places.sh`.
-- **Sauber neu importieren:**
+- **Bewusst neu importieren:** Zuerst Logs und Import-Marker prüfen. Nur wenn ein neuer Aufbau wirklich nötig ist, die bisherige Datenbank nach dem Stoppen aus dem Projektordner **in ein gesichertes Verzeichnis außerhalb des Repositories verschieben** und erst dann neu starten. Den Sicherungsordner erst nach erfolgreicher Prüfung des Neuimports und einer gesonderten Backup-Entscheidung entfernen.
 
   ```sh
   docker compose down
-  rm -rf db/neo4j-data   # Linux: Ordner gehört dem Neo4j-Benutzer, dann
-                         # sudo rm -rf db/neo4j-data
+  mv db/neo4j-data ../gbs-projekt-neo4j-data-backup-$(date +%Y%m%d-%H%M%S)
   docker compose up -d
   ```
 
-  Unter Windows/macOS den Ordner `db/neo4j-data` im Explorer bzw. Finder löschen.
-- **Umstieg von einer älteren Version** (Daten im Docker-Volume `gbs-projekt_data`): Die neue Konfiguration nutzt das Volume nicht mehr. Beim ersten `docker compose up -d` nach dem Update ist `db/neo4j-data` leer, und der Import läuft **einmal neu** (Dauer siehe oben). Danach wird er übersprungen. Das alte Volume bleibt verwaist liegen. Es enthält oft Dubletten und hat keinen Marker, deshalb nicht übernehmen, sondern löschen, sobald der neue Import fertig ist:
+  Unter Windows/macOS den Ordner `db/neo4j-data` entsprechend an einen sicheren Ort außerhalb des Repositories verschieben. Scheitert `mv` wegen Rechten oder weil das Ziel schon existiert, **nicht** mit Löschen oder `sudo rm` fortfahren; erst Rechte und Backup klären.
+- **Umstieg von einer älteren Version** (Daten im Docker-Volume `gbs-projekt_data`): Die neue Konfiguration nutzt das Volume nicht mehr. Beim ersten `docker compose up -d` nach dem Update ist `db/neo4j-data` leer, und der Import läuft **einmal neu** (Dauer siehe oben). Danach wird er übersprungen. Das alte Volume bleibt erhalten. Vor einer späteren, bewussten Bereinigung seinen Inhalt, seine Zuordnung und ein Backup prüfen:
 
   ```sh
   docker volume ls | grep _data       # Name prüfen, meist gbs-projekt_data
-  docker volume rm gbs-projekt_data
   ```
 
-  Alternativ in Docker Desktop unter „Volumes“ löschen.
+  Ein altes Volume nicht allein aufgrund seines Namens entfernen; es kann die einzige Kopie früherer Daten sein.
 - **Windows:** Unter Docker Desktop für Windows kann der Bind-Mount den Import und die Datenbank deutlich verlangsamen, wenn das Repo auf einem Windows-Laufwerk (`C:\…`) liegt. Schneller ist es, das Repo im WSL-2-Dateisystem zu klonen (z. B. `~/gbs-projekt` in Ubuntu) und `docker compose` dort zu starten. Beobachtet (Dezember 2026, Repo auf `C:\`): Allein die HTML-Konvertierung der 1,37 Mio. Texte lief mit etwa 8.700 Texten pro Minute (rund 2,5 Stunden), der ganze Import dauerte mehrere Stunden statt gut 35 Minuten. Einen Vergleichslauf im WSL-2-Dateisystem gibt es noch nicht.
 - **Feste Datenfassung:** Der Import lädt `RI_alles.csv` fest in der Fassung vom 2026-12-11 (gitlab-Commit `8ae81a60`, mit RI XIII H. 39/40). Der Dienst `fetch-script` ([db/import/fetch-import-script.sh](db/import/fetch-import-script.sh)) lädt diese Datei (333 MB) selbst mit Wiederholungen ins Volume `ri-data`, prüft ihre SHA-256-Summe und schreibt die URL im RAMEN-Skript auf die lokale Kopie um (`file:///ri/RI_alles-8ae81a60.csv`). Grund: Lud Neo4j die Datei per `LOAD CSV` direkt von gitlab, hielt es einen abgebrochenen Download für das Dateiende und brach den Import ab („null property value for 'uid' … which is the last row in the file“). Eine gültige Kopie in `ri-data` wird wiederverwendet; für einen frischen Download `docker volume rm gbs-projekt_ri-data`. Beim Ändern des Pins URL, Prüfsumme und Dateiname im Skript gemeinsam anpassen. Scheitert ein Download, stimmt die Prüfsumme nicht oder greift der Pin nicht mehr (URL upstream geändert), legt er kein Importskript ab. `setup` meldet den Grund dann nur, wenn ein Import nötig ist. Eine fertige Datenbank startet weiter. Grund für den Pin: Eine neue Fassung kann den Import brechen. So enthielt die Fassung vom 2026-12-10 (`ee185d4d`) Oxygen-Bearbeitungsmarken (`<?oxy_insert_start …?>`, z. B. in RCI Nördlingen n. 2037), an denen `atag.text.import.html` mit `Unknown node type: <!--?oxy_insert_end-->` scheiterte; `8ae81a60` entfernt sie und importiert vollständig (214.290 Regesten). Vorher war `182ce5fc` (Juni 2026, ohne H. 39/40) gepinnt; ältere geprüfte Werte in Aufgabe 1 und den MCP-Tests beziehen sich auf diese Fassung. Für RI XIII H. 33 und 35–40 enthält das Register `RI_013.xml` keine Einträge, diese Regesten haben keine Register-Entities. Die übrigen Quellen (Orte, Register) werden weiter live geladen. Den Pin erst ändern, wenn die neue Fassung nachweislich vollständig importiert.
 - **Tests** (brauchen Docker, laufen gegen Wegwerf-Container):
@@ -143,7 +141,7 @@ Eine CI gibt es noch nicht; die Prüfungen laufen lokal.
 ### MCP-Server
 
 - Cypher-Abfragen beachten die Fallstricke aus [Aufgabe 2](docs/meilenstein1.md#aufgabe-2-fallstricke-des-modells), u. a. Chmel-Dubletten und mehrfache Registerverknüpfungen.
-- Der MCP-Server greift als eigener Benutzer `mcp` auf Neo4j zu (#12). `setup` legt ihn mit `db/import/create-mcp-user.sh` an bzw. setzt sein Passwort (`MCP_NEO4J_PASSWORD` in `docker-compose.yml`). Die Community Edition kennt keine Rollen, jeder Benutzer darf schreiben. Lesend bleibt der Zugriff, weil der MCP-Server nur Lesetransaktionen ausführt (`execute_read` mit `READ_ACCESS`); Neo4j weist Schreibabfragen darin ab. Geprüft in `mcp/tests/test_db.py` und `db/import/test_create_mcp_user.sh`.
+- Der MCP-Server greift als eigener Benutzer `mcp` auf Neo4j zu (#12). `setup` legt ihn mit `db/import/create-mcp-user.sh` an bzw. setzt sein Passwort (`MCP_NEO4J_PASSWORD` in der lokalen `.env`, Vorlage `.env.example`). Die Community Edition kennt keine Rollen, jeder Benutzer darf schreiben. Lesend bleibt der Zugriff, weil der MCP-Server nur Lesetransaktionen ausführt (`execute_read` mit `READ_ACCESS`); Neo4j weist Schreibabfragen darin ab. Geprüft in `mcp/tests/test_db.py` und `db/import/test_create_mcp_user.sh`.
 - Tool-Namen, Parameter und Rückgabeformate sind Schnittstelle zum Backend: Änderungen nur in Absprache und mit Anpassung der Doku.
 
 ### Backend und Frontend

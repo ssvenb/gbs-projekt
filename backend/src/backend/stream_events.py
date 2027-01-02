@@ -1,5 +1,5 @@
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -11,14 +11,20 @@ class TextDelta(BaseModel):
     text: str
 
 
+class RoundStart(BaseModel):
+    round: int
+
+
 class ToolStart(BaseModel):
     id: str
     name: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
 
 
 class ToolEnd(BaseModel):
     id: str
     status: Literal["success", "error"]
+    summary: dict[str, Any] = Field(default_factory=dict)
 
 
 class SourcesData(BaseModel):
@@ -33,11 +39,17 @@ class ErrorData(BaseModel):
     message: str
 
 
+class RequestMetadata(BaseModel):
+    model: str
+    duration_seconds: float
+
+
 class DoneData(BaseModel):
     pass
 
 
 StreamEventName = Literal[
+    "round_start",
     "reasoning_delta",
     "answer_delta",
     "tool_start",
@@ -45,6 +57,7 @@ StreamEventName = Literal[
     "sources",
     "visualization",
     "usage",
+    "metadata",
     "error",
     "done",
 ]

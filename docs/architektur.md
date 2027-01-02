@@ -1,6 +1,6 @@
 # Architektur der Anwendung – Regesta-Imperii-Chatbot
 
-**Stand:** 22.12.2026
+**Stand:** 02.01.2027
 
 Beschreibt das System, wie es heute auf `main` läuft. Der Entwurf aus Meilenstein 1 steht in [Aufgabe 3](meilenstein1.md#aufgabe-3-systemarchitektur). Einzelheiten stehen in den Dokus der Bereiche, auf die jeder Abschnitt verweist.
 
@@ -81,10 +81,10 @@ SSE-Ereignisse und JSON-Format: [backend/README.md, Schnittstelle](../backend/RE
 | Karte | nur `itinerary` | Ausstellungsorte mit Anzahl, Koordinaten aus RI-Places, für RI XIII berichtigt und ergänzt (#25); Regesten ohne Ort werden gezählt, nicht gezeichnet |
 | Zeitleiste | nur `count_regesta` mit `group_by` `year` oder `decade` | ein Klick auf einen Balken lädt die Regesten über `POST /api/timeline/regesta`, ohne LLM, über `search_regesta` |
 | zusätzliche Quellen zu Karte und Zeitleiste | `search_regesta` mit den Filtern der Abfrage, vom Backend selbst aufgerufen | bis zu 100 Regesten (größte Seite des MCP-Servers); sie gehen nicht an das LLM und belegen keine Zitate (#110) |
-| Steckbrief (Daten in `visualization.profile`, Darstellung folgt mit #49) | `wikidata_profile` | externe Quelle, jeder Eintrag mit `source.external: true`; kein Beleg für Regesten |
+| Steckbrief (externer Teil) | `wikidata_profile` | externe Quelle, jeder Eintrag mit `source.external: true`; kein Beleg für Regesten |
 | Token-Anzeige | Antworten des LLM-Dienstes | Summen je Anfrage im Ereignis `usage` |
 
-Personennetzwerk und Steckbrief sind als Reiter angelegt, aber noch ohne Daten. Die LLM-Ergänzung (Rechtsakte) ist in der Datenbank, aber noch über kein Tool erreichbar (#43).
+Das Personennetzwerk kommt aus `person_network`. Der Steckbrief zeigt getrennt davon die Regesten der Antwort, die im Netzwerk gewählte Person und die Angaben aus Wikidata. Rechtsakte aus der LLM-Ergänzung liefert `legal_acts` (#43).
 
 ## Grenzen und Schutzmaßnahmen
 

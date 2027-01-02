@@ -60,7 +60,8 @@ Links steht der **Chat**, rechts die **Ansichten** (auf schmalen Bildschirmen da
 - **Karte:** Bei Fragen nach Ausstellungsorten zeigt sie die Orte mit der Zahl der Regesten. Regesten ohne Ort werden gezählt, aber nicht gezeichnet. Unter der Antwort erscheint dann **Karte anzeigen**.
 - **Zeitleiste:** Bei Fragen nach der Entwicklung über die Zeit zeigt sie Regesten je Jahr oder Jahrzehnt. Ein Klick auf einen Balken listet die Regesten dieses Zeitraums.
 - **Token-Anzeige:** Unter **Einstellungen** im Chatkopf lässt sich „Token-Verbrauch anzeigen“ einschalten. Dann steht unter jeder Antwort, wie viel Text an das Sprachmodell ging und zurückkam. Das zeigt, was eine Frage „kostet“.
-- **Personennetzwerk** und **Steckbrief** sind noch leer.
+- **Personennetzwerk** zeigt Personen, die gemeinsam in Regesten stehen.
+- **Steckbrief** zeigt Daten aus den Regesten und, deutlich getrennt, Angaben aus Wikidata (externe Quelle), z. B. nach „Wer war Kaspar Schlick?“.
 
 Jede Frage wird **für sich** beantwortet. Der Chatbot kennt frühere Fragen nicht; Rückfragen wie „Und im Jahr danach?“ funktionieren deshalb nicht. Neu laden der Seite leert den Chat.
 

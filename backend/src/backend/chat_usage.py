@@ -1,10 +1,12 @@
 import logging
+import time
 from asyncio import CancelledError
 from types import TracebackType
 from typing import Literal, Self
 from uuid import uuid4
 
 from backend.models import ChatTokenUsage
+from backend.stream_events import RequestMetadata
 from backend.session_log import SessionEntry, write_session_entry
 from backend.token_usage import LLMTokenUsage, RequestTokenUsage
 
@@ -30,6 +32,7 @@ class ChatUsage:
         session_id: str | None = None,
         question: str = "",
     ) -> None:
+        self._started = time.monotonic()
         self._request_id = uuid4().hex
         self._mode = mode
         self._model = model or "unknown"
@@ -56,6 +59,9 @@ class ChatUsage:
             self.finish("cancelled")
         else:
             self.finish("failed")
+
+    def metadata(self) -> RequestMetadata:
+        return RequestMetadata(model=self._model, duration_seconds=max(0.0, time.monotonic() - self._started))
 
     def public_usage(self) -> ChatTokenUsage:
         return ChatTokenUsage(
